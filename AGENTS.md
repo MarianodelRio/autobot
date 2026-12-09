@@ -25,7 +25,7 @@ Detalle: [`docs/arquitectura/mapa-del-codigo.md`](docs/arquitectura/mapa-del-cod
 Los mismos que `[checks]` en `.factory/config.toml`. Todos desde la raíz.
 
 - Entorno: `make local` (requisitos, `.env`, BD, migraciones, demos); `make up` levanta los contenedores.
-- Test: `make test` (necesita la BD local); `make test-fast` sin BD. Mientras se implementa, solo los tests relacionados; al final, la suite entera (en la Factory, `swfactory task verify`) y otra vez CI en el PR. Cada worktree de Orca tiene su propia BD de test (`orca.yaml`, `make test-db`).
+- Test: `make test` (toda la suite; necesita la BD local); `make test-fast` sin BD. En local, solo los tests relacionados: `make test-relacionados`, que es lo que ejecuta `swfactory task verify`. La suite entera la pasa CI en el PR, y un cambio no está terminado sin CI en verde. Cada worktree de Orca tiene su propia BD de test (`orca.yaml`, `make test-db`).
 - Lint: `ruff check`, `ruff format --check` e `import-linter` en `apps/backend`; `pnpm -C apps/panel check`.
 - Typecheck: `uv run mypy` en `apps/backend`; `pnpm -C apps/panel typecheck`.
 - Build: `make docs-check`; `pnpm -C apps/panel build`.

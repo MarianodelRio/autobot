@@ -79,13 +79,21 @@ ngrok: ## Abre el túnel al puerto 8000 (NGROK_DOMAIN en .env o en la línea de 
 
 ##@ Calidad
 
-.PHONY: test test-fast test-db test-db-drop check fix api
+.PHONY: test test-fast test-relacionados test-db test-db-drop check fix api
 
 test: ## uv run pytest
 	$(PYTEST)
 
 test-fast: ## pytest -m "not db", sin base de datos levantada
 	$(PYTEST) -m "not db"
+
+# El `test` de `.factory/config.toml`: en local, solo los tests relacionados con el cambio
+# frente a origin/main; la suite entera la pasa CI (apps/backend/tests/helpers/relacionados.py).
+test-relacionados: ## pytest solo de los tests relacionados con el cambio frente a origin/main (toda la suite si toca algo común)
+	@sel="$$(cd apps/backend && PYTHONPATH=src:. uv run --quiet python -m tests.helpers.relacionados)" || exit 1; \
+	if [ "$$sel" = TODAS ]; then echo "test-relacionados: el cambio toca algo común, toda la suite"; $(PYTEST); \
+	elif [ -z "$$sel" ]; then echo "test-relacionados: ningún test del backend relacionado con el cambio (la suite entera la pasa CI)"; \
+	else echo "test-relacionados: $$(echo $$sel | wc -w) ficheros de test"; $(PYTEST) $$sel; fi
 
 # Nombre de la BD de test de este checkout: `test_autobot`, o con sufijo propio en un
 # worktree de git (apps/backend/tests/helpers/bd_worktree.py).

@@ -14,7 +14,7 @@ Cómo se escribe el código y los tests en este repo, en lo que no comprueba ya 
 ## Tests
 
 - Organización, marcadores y cómo ejecutar uno solo: [tests](desarrollo/tests.md).
-- Mientras se implementa se pasan solo los tests relacionados con el cambio; al final, la suite entera (en la Factory, `swfactory task verify`) y otra vez CI en el PR.
+- En local se pasan solo los tests relacionados con el cambio (en la Factory, `swfactory task verify` ejecuta `make test-relacionados`); la suite entera la pasa CI en el PR, y el cambio no está terminado hasta que CI está en verde.
 - Cada pack tiene su escenario de conversación y cada cambio de su flujo lo actualiza; los escenarios comprueban los límites de canal.
 - Una tabla nueva con RLS entra en el test genérico de aislamiento ([migraciones y RLS](desarrollo/migraciones-y-rls.md)).
 

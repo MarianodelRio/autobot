@@ -72,8 +72,21 @@ flowchart TD
 ## 1. CI (`.github/workflows/ci.yml`)
 
 Se ejecuta en cada `push` a `main` y en cada pull request. En ramas distintas de `main`
-cancela la ejecución anterior; en `main` no. Nueve jobs corren en paralelo y `image` espera
-a todos:
+cancela la ejecución anterior; en `main` no. Primero, `changes`
+(`deploy/scripts/ci_cambios.py`) decide qué jobs pesados hacen falta. Los demás corren
+siempre, en paralelo, y `image` espera a todos:
+
+- **En un PR**, según los ficheros que cambian: `test` se salta si el cambio solo toca
+  `.factory/`, `.claude/`, `.agents/`, `apps/panel/` (salvo `openapi.json`) o los `.md` de la
+  raíz; `panel`, si no toca `apps/panel/`; `deploy-smoke`, si no toca `deploy/`,
+  `apps/backend/`, `.github/` ni el `Dockerfile` o el `Caddyfile` del panel. Un cambio en
+  `ci.yml` los pasa todos.
+- **En un push a `main`** que integra un PR, si el árbol del commit es idéntico al de la
+  cabeza del PR (el PR estaba al día con `main`) y su CI terminó en verde, no repite ninguno
+  de los tres: solo corren los baratos e `image`. Si no, en un push directo o con un PR
+  desactualizado, decide por los ficheros, como en un PR, frente al commit anterior.
+- Ante cualquier duda (sin base, error de git o de la API de GitHub) los pasa todos. Un job
+  saltado no bloquea `image`; uno que falla, sí.
 
 | Job | Qué comprueba |
 |---|---|

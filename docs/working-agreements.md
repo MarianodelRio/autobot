@@ -19,7 +19,7 @@ Cómo queremos que trabajen los agentes. Una línea por acuerdo, con fecha y ori
 
 ## Tests
 
-- Mientras se implementa, solo los tests relacionados; al final, la suite entera (en la Factory, `swfactory task verify`) y otra vez CI; sustituye a «en local, solo los tests relacionados; la suite entera la pasa CI». (2026-12-09, decisión de la persona)
+- En local, solo los tests relacionados (`make test-relacionados`, también en `swfactory task verify`); la suite entera la pasa CI en el PR, que solo repite en `main` lo que el PR no cubre. Sustituye a «al final, la suite entera en `task verify` y otra vez CI»: con varias tareas a la vez la suite local se repetía y competía por la CPU. (2026-12-09, decisión de la persona)
 
 ## Comunicación
 

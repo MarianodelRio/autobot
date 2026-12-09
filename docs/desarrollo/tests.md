@@ -57,7 +57,20 @@ DJANGO_SETTINGS_MODULE=config.settings_dev uv run pytest -k "otro_dia and telegr
 
 Los tests con BD usan `test_<nombre>`, que crea `init-roles.sh` junto con los roles. Aplican las migraciones como `fp_owner`, ejecutan `apply_grants` y consultan como `fp_app`, es decir, bajo RLS.
 
-Mientras se implementa se pasan solo los tests relacionados con el cambio; al final, la suite entera (en la Software Factory, `swfactory task verify` la ejecuta con `make test`) y otra vez CI en el PR.
+En local se pasan solo los tests relacionados con el cambio, y la suite entera la pasa CI en el PR: en la Software Factory, `swfactory task verify` ejecuta `make test-relacionados`, no `make test`. El cambio no está terminado hasta que CI está en verde.
+
+### `make test-relacionados`
+
+Elige los tests a partir de los ficheros que difieren de `origin/main` (con lo no confirmado y los ficheros nuevos). La regla vive en `apps/backend/tests/helpers/relacionados.py`:
+
+| Si cambia… | Se pasan |
+|---|---|
+| Algo común: un `conftest.py`, `pyproject.toml`, `uv.lock`, `src/config/`, `src/autobot/db/`, una migración, un `apps.py` o `urls.py`, `tests/fixtures/`, `deploy/postgres/` | Toda la suite |
+| Un módulo Python de `src/` o de `tests/` | Los tests que lo importan, directamente o a través de un solo módulo intermedio de `src/`. Los helpers de `tests/` no cuentan como intermedios. El grafo de imports sale de `grimp`, el mismo de `import-linter` |
+| Otro fichero dentro de un paquete de `src/` (plantillas, YAML) | Como si cambiara todo ese paquete |
+| Cualquier otro fichero (`docs/`, `deploy/`, `Makefile`…) | Los tests cuyo código cita su nombre o su carpeta |
+
+Es una heurística: no ve lo que Django carga por nombre (señales, tareas, URLs incluidas con texto), así que puede dejar fuera algún test. Para eso está la suite entera de CI. Si no elige ninguno, lo dice y no falla.
 
 ### Worktrees de Orca
 

@@ -14,7 +14,33 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # lint, test and audit run in parallel; `image` waits for all of them.
+  # `changes` decide qué jobs pesados (test, panel, deploy-smoke) hacen falta: según los
+  # ficheros cambiados, y en `main` no repite los del PR si su árbol es el mismo y su CI
+  # terminó en verde (deploy/scripts/ci_cambios.py). El resto corre siempre, en paralelo;
+  # `image` espera a todos y también corre cuando alguno se ha saltado.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      backend: ${{ steps.decidir.outputs.backend }}
+      panel: ${{ steps.decidir.outputs.panel }}
+      deploy: ${{ steps.decidir.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: decidir
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: python3 deploy/scripts/ci_cambios.py
+
   lint:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -75,6 +101,8 @@ jobs:
         run: PYTHONPATH=src uv run lint-imports
 
   test:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -215,6 +243,8 @@ jobs:
         run: '"$RUNNER_TEMP/actionlint/actionlint" -color'
 
   panel:
+    needs: changes
+    if: needs.changes.outputs.panel == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -264,6 +294,8 @@ jobs:
     # catches a compose file that no longer parses, or a backup/restore that no
     # longer round-trips, before it reaches `main` instead of at the next real
     # restore. Runs in parallel with `lint`/`test`/`panel`; `image` waits for it too.
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -316,7 +348,9 @@ jobs:
         run: AUTOBOT_RESTORE_TEST_SKIP_BUILD=true bash deploy/scripts/restore-test.sh
 
   image:
-    needs: [lint, test, audit, panel, docs, forbidden-terms, deploy-smoke, secrets-scan, dockerfile-lint]
+    needs: [changes, lint, test, audit, panel, docs, forbidden-terms, deploy-smoke, secrets-scan, dockerfile-lint]
+    # A job saltado por `changes` no bloquea la imagen; uno que falla o se cancela, sí.
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
