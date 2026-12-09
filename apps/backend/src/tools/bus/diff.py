@@ -453,17 +453,20 @@ def _comparar_observaciones_paso(
     modelo_anterior: Modelo,
     modelo_actual: Modelo,
 ) -> list[str]:
+    # El prefijo siempre termina en ": "; aquí se usa con coma, como antes del
+    # refactor a prefijo (p.ej. "..., lunes a viernes, en Pueblo B: ...").
+    base = prefijo.rstrip(": ")
     mensajes: list[str] = []
     obs_ant = set(paso_ant.observaciones)
     obs_act = set(paso_act.observaciones)
     for oid in sorted(obs_act - obs_ant):
         mensajes.append(
-            f"{prefijo}en {nombre_parada}: se añade la observación "
+            f"{base}, en {nombre_parada}: se añade la observación "
             f"«{_texto_observacion(oid, modelo_actual, modelo_anterior)}»."
         )
     for oid in sorted(obs_ant - obs_act):
         mensajes.append(
-            f"{prefijo}en {nombre_parada}: se quita la observación "
+            f"{base}, en {nombre_parada}: se quita la observación "
             f"«{_texto_observacion(oid, modelo_actual, modelo_anterior)}»."
         )
     return mensajes

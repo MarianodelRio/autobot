@@ -282,9 +282,9 @@ def test_observacion_anadida_en_paso() -> None:
     anterior = _modelo({"l1": _linea(viajes=(v_ant,))})
     actual = _modelo({"l1": _linea(viajes=(v_act,))})
     mensajes = diff.comparar(anterior, actual)
-    assert any(
-        "en Pueblo B: se añade la observación «Este autobús entra en el pueblo.»" in m
-        for m in mensajes
+    assert (
+        "Línea 1, anual, lunes a viernes, en Pueblo B: se añade la observación "
+        "«Este autobús entra en el pueblo.»." in mensajes
     )
 
 
@@ -297,9 +297,9 @@ def test_observacion_quitada_en_paso() -> None:
     anterior = _modelo({"l1": _linea(viajes=(v_ant,))})
     actual = _modelo({"l1": _linea(viajes=(v_act,))})
     mensajes = diff.comparar(anterior, actual)
-    assert any(
-        "en Pueblo B: se quita la observación «Este autobús entra en el pueblo.»" in m
-        for m in mensajes
+    assert (
+        "Línea 1, anual, lunes a viernes, en Pueblo B: se quita la observación "
+        "«Este autobús entra en el pueblo.»." in mensajes
     )
 
 
@@ -746,11 +746,18 @@ def _viaje_especial(
     codigos: Sequence[str] = ("AAA", "BBB", "CCC"),
     tabla: Tabla | None = None,
     especial: str = "navidad",
+    obs_por_paso: dict[str, Sequence[str]] | None = None,
 ) -> Viaje:
     if tabla is None:
         tabla = _tabla_especial(linea=linea, codigos=codigos, especial=especial)
+    obs_por_paso = obs_por_paso or {}
     pasos = tuple(
-        Paso(parada=codigo, llegada=hora, salida=hora)
+        Paso(
+            parada=codigo,
+            llegada=hora,
+            salida=hora,
+            observaciones=tuple(obs_por_paso.get(codigo, ())),
+        )
         for codigo, hora in zip(codigos, horas, strict=False)
     )
     return Viaje(linea=linea, temporada="", dias="", tabla=tabla, pasos=pasos, especial=especial)
@@ -842,3 +849,16 @@ def test_especial_sin_cambios_no_genera_mensajes() -> None:
     especial = _especial(viajes=(_viaje_especial(),))
     modelo = _modelo({"l1": _linea()}, especiales={"navidad": especial})
     assert diff.comparar(modelo, modelo) == []
+
+
+def test_especial_observacion_de_paso_anadida() -> None:
+    tabla = _tabla_especial()
+    v_ant = _viaje_especial(tabla=tabla)
+    v_act = _viaje_especial(tabla=tabla, obs_por_paso={"BBB": ("entra_en_pueblo",)})
+    ant = _modelo({"l1": _linea()}, especiales={"navidad": _especial(viajes=(v_ant,))})
+    act = _modelo({"l1": _linea()}, especiales={"navidad": _especial(viajes=(v_act,))})
+    mensajes = diff.comparar(ant, act)
+    assert (
+        "Línea 1, especial «Navidad», en Pueblo B: se añade la observación "
+        "«Este autobús entra en el pueblo.»." in mensajes
+    )
