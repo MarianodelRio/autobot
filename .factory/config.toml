@@ -5,9 +5,9 @@ min_version = "1.4.229"
 
 [checks]
 test = "make test-relacionados"
-lint = "cd apps/backend && uv run ruff check . && uv run ruff format --check . && PYTHONPATH=src uv run lint-imports && cd ../.. && pnpm -C apps/panel check"
-typecheck = "cd apps/backend && uv run mypy && cd ../.. && pnpm -C apps/panel typecheck"
-build = "make docs-check && pnpm -C apps/panel build"
+lint = "bash -c 'cd apps/backend && uv run ruff check . && uv run ruff format --check . && PYTHONPATH=src uv run lint-imports && cd ../.. && pnpm -C apps/panel check'"
+typecheck = "bash -c 'cd apps/backend && uv run mypy && cd ../.. && pnpm -C apps/panel typecheck'"
+build = "bash -c 'make docs-check && pnpm -C apps/panel build'"
 
 [review]
 quality = "auto"
