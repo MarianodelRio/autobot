@@ -331,8 +331,9 @@ def _resolver_fecha(horarios: Horarios, origen: str, destino: str, fecha: date) 
                 _acumular(agrupadas, linea.id, tramo)
             continue
 
-        # Sin especial o `refuerzo`: el horario normal, que en un día de sin
-        # servicio general no da nada (solo llegan aquí líneas en refuerzo).
+        # Sin especial o `refuerzo`: el horario normal. En un día de sin servicio
+        # general no da nada: las líneas no afectadas quedan cortadas y un
+        # refuerzo solo aporta los viajes de su especial.
         if not sin_servicio_general:
             festivo_local = _tramos_normales(
                 horarios, entrada, fecha, info, agrupadas, lineas_sin_datos, temporadas_usadas
