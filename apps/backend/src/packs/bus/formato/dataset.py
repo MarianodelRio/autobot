@@ -18,6 +18,7 @@ from pathlib import Path
 from packs.bus.formato.buses import InfoViaje, avisos_mismo_bus, validar_buses
 from packs.bus.formato.calendario import validar_calendario
 from packs.bus.formato.comun import PREFIJO_LINEA, SUFIJO_LINEA_MARGEN, validar_id_de_canal
+from packs.bus.formato.especiales import validar_especiales
 from packs.bus.formato.linea import LINEA_ID_RE, validar_linea
 from packs.bus.formato.localidades import (
     validar_localidades_paradas,
@@ -60,11 +61,13 @@ def validar(directorio: Path | str) -> Resultado:
     calendario = validar_calendario(directorio, errores, avisos, localidades)
 
     lineas: dict[str, Linea] = {}
+    ids_lineas: set[str] = set()
     paradas_usadas: set[str] = set()
     infos_viaje: list[InfoViaje] = []
     if lineas_dir.is_dir():
         for path in sorted(lineas_dir.glob("*.yaml")):
             lid = path.stem
+            ids_lineas.add(lid)
             if not LINEA_ID_RE.match(lid):
                 errores.append(
                     f"{path}: id de línea inválido '{lid}' (el nombre del "
@@ -122,6 +125,14 @@ def validar(directorio: Path | str) -> Resultado:
     validar_buses(infos_viaje, paradas, localidades, errores)
     avisos_mismo_bus(infos_viaje, paradas, lineas, avisos)
 
+    especiales = validar_especiales(
+        directorio, lineas, ids_lineas, paradas, observaciones, calendario, errores, avisos
+    )
+    for especial in especiales.values():
+        for viaje in especial.viajes:
+            for paso in viaje.pasos:
+                paradas_usadas.add(paso.parada)
+
     paradas_sin_usar = sorted(set(paradas.keys()) - paradas_usadas)
     if paradas_sin_usar:
         avisos.append(f"Paradas definidas que ninguna línea usa: {paradas_sin_usar}")
@@ -177,5 +188,6 @@ def validar(directorio: Path | str) -> Resultado:
         pendientes=pendientes_paradas,
         no_vendibles=no_vendibles,
         calendario=calendario,
+        especiales=especiales,
     )
     return Resultado(modelo=modelo, errores=errores, avisos=avisos)

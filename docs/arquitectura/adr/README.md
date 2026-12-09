@@ -27,6 +27,7 @@ flowchart LR
     A8 --> A27["027 alta y configuración"]
     A7["007 bot de dueños"] --> A29["029 menú de operador"]
     A5 --> A17["017 instalación y traslado"]
+    A3 --> A32["032 horarios especiales en bus"]
 ```
 
 | ADR | Título | Estado | Fecha | Modificado o sustituido por |
@@ -59,3 +60,4 @@ flowchart LR
 | [029](ADR-029-menu-de-operador.md) | Menú de operador en el bot de avisos, solo consulta | vigente | 2026-11-24 | Amplía el ADR-007 |
 | [030](ADR-030-registro-siempre-al-dia.md) | Registro de negocios siempre al día | vigente | 2026-11-25 | Modifica el ADR-009 (caché) |
 | [031](ADR-031-incidencias-como-bandeja.md) | Incidencias como bandeja: condición y evento, «Lo he revisado» y «Descartar» | vigente | 2026-11-25 | Modifica el ADR-026 y el ADR-008 |
+| [032](ADR-032-horarios-especiales-por-periodo-en-bus.md) | Horarios especiales por periodo en `bus` | vigente | 2026-12-09 | |

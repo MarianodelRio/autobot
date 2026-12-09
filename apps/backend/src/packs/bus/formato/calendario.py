@@ -34,7 +34,7 @@ CAMPOS_CALENDARIO_PERMITIDOS = CAMPOS_CALENDARIO_OBLIGATORIOS | {
 CAMPOS_CURSO_OBLIGATORIOS = {"inicio_clases", "fin_clases", "vacaciones", "no_lectivos"}
 
 
-def _parse_fecha(txt: str) -> date | None:
+def parse_fecha(txt: str) -> date | None:
     """Fecha con año real 'DD/MM/AAAA'. Distinto del rango año-independiente
     'DD/MM - DD/MM' de las temporadas de línea."""
     m = FECHA_RE.match(txt.strip())
@@ -47,7 +47,7 @@ def _parse_fecha(txt: str) -> date | None:
         return None
 
 
-def _parse_rango_fechas(txt: str) -> tuple[date, date] | None:
+def parse_rango_fechas(txt: str) -> tuple[date, date] | None:
     m = RANGO_FECHA_RE.match(txt.strip())
     if not m:
         return None
@@ -86,7 +86,7 @@ def _validar_festivos(datos: dict[str, Any], ctx: _Contexto) -> dict[date, str]:
         ctx.errores.append(f"{ctx.path}: 'festivos' debe ser un mapa no vacío")
         festivos_raw = {}
     for fecha_txt, nombre in festivos_raw.items():
-        fecha = _parse_fecha(str(fecha_txt))
+        fecha = parse_fecha(str(fecha_txt))
         if fecha is None:
             ctx.errores.append(
                 f"{ctx.path}: festivo con fecha inválida '{fecha_txt}' (se esperaba 'DD/MM/AAAA')"
@@ -103,7 +103,7 @@ def _validar_festivos(datos: dict[str, Any], ctx: _Contexto) -> dict[date, str]:
 def _validar_fecha_de_curso(curso_raw: dict[str, Any], campo: str, ctx: _Contexto) -> date | None:
     if campo not in curso_raw:
         return None
-    fecha = _parse_fecha(str(curso_raw[campo]))
+    fecha = parse_fecha(str(curso_raw[campo]))
     if fecha is None:
         ctx.errores.append(f"{ctx.path}: 'curso.{campo}' con fecha inválida '{curso_raw[campo]}'")
         return None
@@ -145,7 +145,7 @@ def _validar_curso(
         errores.append(f"{path}: 'curso.vacaciones' debe ser una lista")
         vacaciones_raw = []
     for rango_txt in vacaciones_raw:
-        rango = _parse_rango_fechas(str(rango_txt))
+        rango = parse_rango_fechas(str(rango_txt))
         if rango is None:
             errores.append(f"{path}: 'curso.vacaciones' con rango inválido '{rango_txt}'")
             continue
@@ -163,7 +163,7 @@ def _validar_curso(
         errores.append(f"{path}: 'curso.no_lectivos' debe ser una lista")
         no_lectivos_raw = []
     for fecha_txt in no_lectivos_raw:
-        fecha = _parse_fecha(str(fecha_txt))
+        fecha = parse_fecha(str(fecha_txt))
         if fecha is None:
             errores.append(f"{path}: 'curso.no_lectivos' con fecha inválida '{fecha_txt}'")
             continue
@@ -199,7 +199,7 @@ def _validar_festivos_locales(
             continue
         de_la_localidad: dict[date, str] = {}
         for fecha_txt, nombre in mapa.items():
-            fecha = _parse_fecha(str(fecha_txt))
+            fecha = parse_fecha(str(fecha_txt))
             if fecha is None:
                 errores.append(
                     f"{path}: 'festivos_locales.{loc_id}' con fecha inválida "
@@ -277,7 +277,7 @@ def _validar_vigencia(
     datos: dict[str, Any], path: Path, errores: list[str]
 ) -> tuple[date, date] | None:
     vigencia_raw = datos["vigencia"]
-    rango_vigencia = _parse_rango_fechas(str(vigencia_raw))
+    rango_vigencia = parse_rango_fechas(str(vigencia_raw))
     if rango_vigencia is None:
         errores.append(
             f"{path}: 'vigencia' con rango inválido '{vigencia_raw}' (se "
