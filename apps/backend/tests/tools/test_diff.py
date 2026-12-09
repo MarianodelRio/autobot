@@ -834,11 +834,15 @@ def test_especial_viaje_anadido_quitado_y_hora_cambiada() -> None:
     v1 = _viaje_especial(horas=("07:00", "07:10", "07:20"))
     v2 = _viaje_especial(horas=("09:00", "09:10", "09:20"))
     v2_modificado = _viaje_especial(horas=("09:05", "09:10", "09:20"))
+    v3_nuevo = _viaje_especial(horas=("11:00", "11:10", "11:20"))
 
     ant = _modelo({"l1": _linea()}, especiales={"navidad": _especial(viajes=(v1, v2))})
-    act = _modelo({"l1": _linea()}, especiales={"navidad": _especial(viajes=(v2_modificado,))})
+    act = _modelo(
+        {"l1": _linea()}, especiales={"navidad": _especial(viajes=(v2_modificado, v3_nuevo))}
+    )
     mensajes = diff.comparar(ant, act)
     assert any("Línea 1, especial «Navidad»: viaje quitado" in m and "07:00" in m for m in mensajes)
+    assert any("Línea 1, especial «Navidad»: viaje añadido" in m and "11:00" in m for m in mensajes)
     assert any(
         "Línea 1, especial «Navidad»: Sale de Pueblo A: de las 09:00 a las 09:05." in m
         for m in mensajes
