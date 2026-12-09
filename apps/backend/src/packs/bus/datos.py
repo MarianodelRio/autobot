@@ -27,7 +27,9 @@ def cargar(directorio: Path | str, pueblos_menu: list[str]) -> Datos:
     """Carga `horarios/` y resuelve `pueblos_menu` contra las localidades
     reales. Lanza `RuntimeError` con el nombre del pueblo si no se encuentra
     (exacto, sin prefijo ni errata), está duplicado, o no tiene ningún viaje
-    en `horarios.localidad_viajes`."""
+    en `horarios.localidad_viajes`. Ese índice incluye los viajes de
+    `especiales/`: un pueblo al que solo llegan viajes especiales se acepta (y
+    el bot lo ofrece todo el año, con «sin servicio» fuera de sus fechas)."""
     horarios = loader.cargar(directorio)
     modelo = horarios.modelo
 

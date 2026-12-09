@@ -414,7 +414,13 @@ def _descripcion_dia(consulta: query.Consulta, es_hoy: bool) -> str:
     es_festivo = (
         consulta.info_dia is not None and consulta.info_dia.es_festivo
     ) or consulta.festivo_local is not None
-    prefijo = "festivo · " if es_festivo else ""
+    # un especial ese día gana sobre el festivo (como en la cabecera del resultado)
+    if consulta.especiales:
+        prefijo = "especial · "
+    elif es_festivo:
+        prefijo = "festivo · "
+    else:
+        prefijo = ""
     sufijo = " · puede haber más" if consulta.lineas_sin_datos else ""
 
     if consulta.estado == "con_salidas":
