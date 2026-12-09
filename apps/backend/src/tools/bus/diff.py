@@ -11,17 +11,20 @@ dos `Modelo`s reales.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
 from core.dates import MONTHS_ES, WEEKDAY_LABEL, minutes_of
 from packs.bus.formato import DIAS_INDIVIDUALES, GRUPOS_DIA
-from packs.bus.modelo import Linea, Modelo, Paso, Viaje
+from packs.bus.modelo import Especial, Linea, Modelo, Paso, Viaje
 
 _ESTADOS_EN_PALABRAS = {
     "horario": "hay servicio",
     "sin_servicio": "sin servicio",
     "sin_datos": "sin datos",
+    "refuerzo": "refuerzo (lo habitual, más viajes extra)",
+    "habitual": "lo habitual",
 }
 
 # Orden estable de las clases de día para recorrer los cambios de "dias".
@@ -111,9 +114,9 @@ def _firma_tabla(viaje: Viaje) -> tuple[str, str, str | None, str | None]:
     return (viaje.temporada, viaje.dias, primera, ultima)
 
 
-def _agrupar_por_firma(linea: Linea) -> dict[tuple[Any, ...], list[Viaje]]:
+def _agrupar_por_firma(viajes: Sequence[Viaje]) -> dict[tuple[Any, ...], list[Viaje]]:
     grupos: dict[tuple[Any, ...], list[Viaje]] = {}
-    for v in linea.viajes:
+    for v in viajes:
         grupos.setdefault(_firma_tabla(v), []).append(v)
     return grupos
 
@@ -237,52 +240,37 @@ def _comparar_viajes(
 ) -> list[str]:
     mensajes: list[str] = []
 
-    grupos_ant = _agrupar_por_firma(anterior)
-    grupos_act = _agrupar_por_firma(actual)
+    grupos_ant = _agrupar_por_firma(anterior.viajes)
+    grupos_act = _agrupar_por_firma(actual.viajes)
 
     for firma in sorted(
         set(grupos_ant) | set(grupos_act),
         key=lambda f: (f[0], f[1], f[2] or "", f[3] or ""),
     ):
         temporada, dias, _primera, _ultima = firma
+        prefijo = f"{nombre_linea}, {temporada}, {clase_en_palabras(dias)}: "
         viajes_ant = grupos_ant.get(firma)
         viajes_act = grupos_act.get(firma)
 
         if viajes_ant is None:
             assert viajes_act is not None  # la firma está en uno de los dos
             resumen = "; ".join(_extremos_viaje(modelo_actual, v) for v in viajes_act)
-            mensajes.append(
-                f"{nombre_linea}, {temporada}, {clase_en_palabras(dias)}: "
-                f"tabla añadida ({resumen})."
-            )
+            mensajes.append(f"{prefijo}tabla añadida ({resumen}).")
             continue
         if viajes_act is None:
             resumen = "; ".join(_extremos_viaje(modelo_anterior, v) for v in viajes_ant)
-            mensajes.append(
-                f"{nombre_linea}, {temporada}, {clase_en_palabras(dias)}: "
-                f"tabla quitada ({resumen})."
-            )
+            mensajes.append(f"{prefijo}tabla quitada ({resumen}).")
             continue
 
         mensajes.extend(
-            _comparar_tabla(
-                nombre_linea,
-                temporada,
-                dias,
-                viajes_ant,
-                viajes_act,
-                modelo_anterior,
-                modelo_actual,
-            )
+            _comparar_tabla(prefijo, viajes_ant, viajes_act, modelo_anterior, modelo_actual)
         )
 
     return mensajes
 
 
 def _comparar_tabla(
-    nombre_linea: str,
-    temporada: str,
-    dias: str,
+    prefijo: str,
     viajes_ant: list[Viaje],
     viajes_act: list[Viaje],
     modelo_anterior: Modelo,
@@ -310,27 +298,13 @@ def _comparar_tabla(
 
     for viaje_ant, viaje_act in pares:
         mensajes.extend(
-            _comparar_viaje_pareado(
-                nombre_linea,
-                temporada,
-                dias,
-                viaje_ant,
-                viaje_act,
-                modelo_anterior,
-                modelo_actual,
-            )
+            _comparar_viaje_pareado(prefijo, viaje_ant, viaje_act, modelo_anterior, modelo_actual)
         )
 
     for viaje_act in sorted(restante_act, key=_hora_primer_paso):
-        mensajes.append(
-            f"{nombre_linea}, {temporada}, {clase_en_palabras(dias)}: "
-            f"viaje añadido ({_extremos_viaje(modelo_actual, viaje_act)})."
-        )
+        mensajes.append(f"{prefijo}viaje añadido ({_extremos_viaje(modelo_actual, viaje_act)}).")
     for viaje_ant in sorted(restante_ant, key=_hora_primer_paso):
-        mensajes.append(
-            f"{nombre_linea}, {temporada}, {clase_en_palabras(dias)}: "
-            f"viaje quitado ({_extremos_viaje(modelo_anterior, viaje_ant)})."
-        )
+        mensajes.append(f"{prefijo}viaje quitado ({_extremos_viaje(modelo_anterior, viaje_ant)}).")
 
     return mensajes
 
@@ -353,9 +327,7 @@ def _posicion(indice: int, total: int) -> str:
 
 
 def _comparar_viaje_pareado(
-    nombre_linea: str,
-    temporada: str,
-    dias: str,
+    prefijo: str,
     viaje_ant: Viaje,
     viaje_act: Viaje,
     modelo_anterior: Modelo,
@@ -369,7 +341,6 @@ def _comparar_viaje_pareado(
     for indice, paso_act in enumerate(viaje_act.pasos):
         nombre_parada = _nombre_parada(modelo_actual, paso_act.parada)
         paso_ant = pasos_ant_por_codigo.get(paso_act.parada)
-        prefijo = f"{nombre_linea}, {temporada}, {clase_en_palabras(dias)}: "
         if paso_ant is None:
             if paso_act.llegada != paso_act.salida:
                 mensajes.append(
@@ -384,37 +355,19 @@ def _comparar_viaje_pareado(
         )
         mensajes.extend(
             _comparar_observaciones_paso(
-                nombre_linea,
-                temporada,
-                dias,
-                nombre_parada,
-                paso_ant,
-                paso_act,
-                modelo_anterior,
-                modelo_actual,
+                prefijo, nombre_parada, paso_ant, paso_act, modelo_anterior, modelo_actual
             )
         )
 
     for paso_ant in viaje_ant.pasos:
         if paso_ant.parada not in pasos_act_por_codigo:
             nombre_parada = _nombre_parada(modelo_anterior, paso_ant.parada)
-            mensajes.append(
-                f"{nombre_linea}, {temporada}, {clase_en_palabras(dias)}: ya no "
-                f"para en {nombre_parada}."
-            )
+            mensajes.append(f"{prefijo}ya no para en {nombre_parada}.")
 
     mensajes.extend(
-        _comparar_observaciones_viaje(
-            nombre_linea,
-            temporada,
-            dias,
-            viaje_ant,
-            viaje_act,
-            modelo_anterior,
-            modelo_actual,
-        )
+        _comparar_observaciones_viaje(prefijo, viaje_ant, viaje_act, modelo_anterior, modelo_actual)
     )
-    mensajes.extend(_comparar_bus(nombre_linea, temporada, dias, viaje_ant, viaje_act))
+    mensajes.extend(_comparar_bus(prefijo, viaje_ant, viaje_act))
     return mensajes
 
 
@@ -465,13 +418,10 @@ def _comparar_horas_paso(
 
 
 def _comparar_bus(
-    nombre_linea: str,
-    temporada: str,
-    dias: str,
+    prefijo: str,
     viaje_ant: Viaje,
     viaje_act: Viaje,
 ) -> list[str]:
-    prefijo = f"{nombre_linea}, {temporada}, {clase_en_palabras(dias)}: "
     if viaje_ant.bus == viaje_act.bus:
         return []
     if viaje_ant.bus is None:
@@ -496,9 +446,7 @@ def _texto_observacion(oid: str, actual: Modelo, anterior: Modelo) -> str:
 
 
 def _comparar_observaciones_paso(
-    nombre_linea: str,
-    temporada: str,
-    dias: str,
+    prefijo: str,
     nombre_parada: str,
     paso_ant: Paso,
     paso_act: Paso,
@@ -510,23 +458,19 @@ def _comparar_observaciones_paso(
     obs_act = set(paso_act.observaciones)
     for oid in sorted(obs_act - obs_ant):
         mensajes.append(
-            f"{nombre_linea}, {temporada}, {clase_en_palabras(dias)}, en "
-            f"{nombre_parada}: se añade la observación "
+            f"{prefijo}en {nombre_parada}: se añade la observación "
             f"«{_texto_observacion(oid, modelo_actual, modelo_anterior)}»."
         )
     for oid in sorted(obs_ant - obs_act):
         mensajes.append(
-            f"{nombre_linea}, {temporada}, {clase_en_palabras(dias)}, en "
-            f"{nombre_parada}: se quita la observación "
+            f"{prefijo}en {nombre_parada}: se quita la observación "
             f"«{_texto_observacion(oid, modelo_actual, modelo_anterior)}»."
         )
     return mensajes
 
 
 def _comparar_observaciones_viaje(
-    nombre_linea: str,
-    temporada: str,
-    dias: str,
+    prefijo: str,
     viaje_ant: Viaje,
     viaje_act: Viaje,
     modelo_anterior: Modelo,
@@ -537,16 +481,10 @@ def _comparar_observaciones_viaje(
     obs_act = set(viaje_act.observaciones)
     for oid in sorted(obs_act - obs_ant):
         texto = _texto_observacion(oid, modelo_actual, modelo_anterior)
-        mensajes.append(
-            f"{nombre_linea}, {temporada}, {clase_en_palabras(dias)}: se añade "
-            f"la observación «{texto}»."
-        )
+        mensajes.append(f"{prefijo}se añade la observación «{texto}».")
     for oid in sorted(obs_ant - obs_act):
         texto = _texto_observacion(oid, modelo_actual, modelo_anterior)
-        mensajes.append(
-            f"{nombre_linea}, {temporada}, {clase_en_palabras(dias)}: se quita "
-            f"la observación «{texto}»."
-        )
+        mensajes.append(f"{prefijo}se quita la observación «{texto}».")
     return mensajes
 
 
@@ -642,8 +580,27 @@ def _fecha_dia_mes(d: date) -> str:
     return f"{d.day} de {MONTHS_ES[d.month - 1]}"
 
 
-def _fecha_larga(d: date) -> str:
+def fecha_larga(d: date) -> str:
     return f"{_fecha_dia_mes(d)} de {d.year}"
+
+
+def fechas_en_palabras(fechas: frozenset[date]) -> str:
+    """Las fechas de un `Especial` (ya expandidas, con año), agrupadas en
+    rangos contiguos: 'del 24 al 25 de diciembre de 2026; el 1 de enero de
+    2027'. Usa `fecha_larga` para que cada extremo lleve el año."""
+    rangos: list[tuple[date, date]] = []
+    for f in sorted(fechas):
+        if rangos and (f - rangos[-1][1]).days == 1:
+            rangos[-1] = (rangos[-1][0], f)
+        else:
+            rangos.append((f, f))
+    partes = []
+    for inicio, fin in rangos:
+        if inicio == fin:
+            partes.append(f"el {fecha_larga(inicio)}")
+        else:
+            partes.append(f"del {fecha_larga(inicio)} al {fecha_larga(fin)}")
+    return "; ".join(partes)
 
 
 def _comparar_calendario(anterior: Modelo, actual: Modelo) -> list[str]:
@@ -656,9 +613,9 @@ def _comparar_calendario(anterior: Modelo, actual: Modelo) -> list[str]:
     fest_ant = set(cal_ant.festivos.items())
     fest_act = set(cal_act.festivos.items())
     for fecha, nombre in sorted(fest_act - fest_ant):
-        mensajes.append(f"Se añade el festivo «{nombre}» ({_fecha_larga(fecha)}).")
+        mensajes.append(f"Se añade el festivo «{nombre}» ({fecha_larga(fecha)}).")
     for fecha, nombre in sorted(fest_ant - fest_act):
-        mensajes.append(f"Se quita el festivo «{nombre}» ({_fecha_larga(fecha)}).")
+        mensajes.append(f"Se quita el festivo «{nombre}» ({fecha_larga(fecha)}).")
 
     def _nombre_localidad(lid: str) -> str:
         for modelo in (anterior, actual):
@@ -672,12 +629,12 @@ def _comparar_calendario(anterior: Modelo, actual: Modelo) -> list[str]:
     for lid, fecha, nombre in sorted(locales_act - locales_ant):
         mensajes.append(
             f"Se añade el festivo local «{nombre}» en {_nombre_localidad(lid)} "
-            f"({_fecha_larga(fecha)})."
+            f"({fecha_larga(fecha)})."
         )
     for lid, fecha, nombre in sorted(locales_ant - locales_act):
         mensajes.append(
             f"Se quita el festivo local «{nombre}» en {_nombre_localidad(lid)} "
-            f"({_fecha_larga(fecha)})."
+            f"({fecha_larga(fecha)})."
         )
 
     sin_ant = cal_ant.sin_servicio_todas_las_lineas
@@ -702,7 +659,7 @@ def _comparar_calendario(anterior: Modelo, actual: Modelo) -> list[str]:
         ("El calendario deja de valer", cal_ant.vigencia_fin, cal_act.vigencia_fin),
     ):
         if v_ant != v_act:
-            mensajes.append(f"{etiqueta} pasa del {_fecha_larga(v_ant)} al {_fecha_larga(v_act)}.")
+            mensajes.append(f"{etiqueta} pasa del {fecha_larga(v_ant)} al {fecha_larga(v_act)}.")
     return mensajes
 
 
@@ -767,6 +724,107 @@ def _comparar_textos_observaciones(anterior: Modelo, actual: Modelo) -> list[str
     return mensajes
 
 
+def _agrupar_viajes_por_linea(especial: Especial) -> dict[str, list[Viaje]]:
+    por_linea: dict[str, list[Viaje]] = {}
+    for viaje in especial.viajes:
+        por_linea.setdefault(viaje.linea, []).append(viaje)
+    return por_linea
+
+
+def _comparar_tablas_especial(
+    nombre_especial: str,
+    viajes_ant: dict[str, list[Viaje]],
+    viajes_act: dict[str, list[Viaje]],
+    modelo_anterior: Modelo,
+    modelo_actual: Modelo,
+    nombres_lineas: dict[str, str],
+) -> list[str]:
+    """Altas, bajas y cambios de los viajes de un especial, agrupados por
+    línea y luego por tabla (mismos extremos), igual que `_comparar_viajes`
+    pero sin temporada ni clase de día (un viaje especial no las tiene)."""
+    mensajes: list[str] = []
+    for lid in sorted(set(viajes_ant) | set(viajes_act)):
+        nombre_linea = nombres_lineas.get(lid, lid)
+        grupos_ant = _agrupar_por_firma(viajes_ant.get(lid, []))
+        grupos_act = _agrupar_por_firma(viajes_act.get(lid, []))
+        for firma in sorted(
+            set(grupos_ant) | set(grupos_act), key=lambda f: (f[2] or "", f[3] or "")
+        ):
+            prefijo = f"{nombre_linea}, especial «{nombre_especial}»: "
+            v_ant = grupos_ant.get(firma)
+            v_act = grupos_act.get(firma)
+            if v_ant is None:
+                assert v_act is not None  # la firma está en uno de los dos
+                resumen = "; ".join(_extremos_viaje(modelo_actual, v) for v in v_act)
+                mensajes.append(f"{prefijo}tabla añadida ({resumen}).")
+                continue
+            if v_act is None:
+                resumen = "; ".join(_extremos_viaje(modelo_anterior, v) for v in v_ant)
+                mensajes.append(f"{prefijo}tabla quitada ({resumen}).")
+                continue
+            mensajes.extend(_comparar_tabla(prefijo, v_ant, v_act, modelo_anterior, modelo_actual))
+    return mensajes
+
+
+def _comparar_especiales(anterior: Modelo, actual: Modelo) -> list[str]:
+    """Especial añadido, quitado, con fechas o estados cambiados, y sus
+    viajes añadidos/quitados/con horas cambiadas."""
+    mensajes: list[str] = []
+    nombres_lineas = {
+        lid: linea.nombre for lid, linea in {**anterior.lineas, **actual.lineas}.items()
+    }
+    for eid in sorted(set(anterior.especiales) | set(actual.especiales)):
+        esp_ant = anterior.especiales.get(eid)
+        esp_act = actual.especiales.get(eid)
+        if esp_ant is None:
+            assert esp_act is not None  # el id está en una de las dos versiones
+            mensajes.append(
+                f"Se añade el especial «{esp_act.nombre}» ({fechas_en_palabras(esp_act.fechas)})."
+            )
+            continue
+        if esp_act is None:
+            mensajes.append(
+                f"Se quita el especial «{esp_ant.nombre}» ({fechas_en_palabras(esp_ant.fechas)})."
+            )
+            continue
+
+        prefijo = f"Especial «{esp_act.nombre}»: "
+        if esp_ant.nombre != esp_act.nombre:
+            mensajes.append(f"{prefijo}antes se llamaba «{esp_ant.nombre}».")
+        if esp_ant.fechas != esp_act.fechas:
+            mensajes.append(
+                f"{prefijo}las fechas pasan de {fechas_en_palabras(esp_ant.fechas)} "
+                f"a {fechas_en_palabras(esp_act.fechas)}."
+            )
+        if esp_ant.resto != esp_act.resto:
+            mensajes.append(
+                f"{prefijo}'Resto de líneas' pasa de {estado_en_palabras(esp_ant.resto)} "
+                f"a {estado_en_palabras(esp_act.resto)}."
+            )
+        for lid in sorted(set(esp_ant.lineas) | set(esp_act.lineas)):
+            estado_ant = esp_ant.estado(lid)
+            estado_act = esp_act.estado(lid)
+            if estado_ant == estado_act:
+                continue
+            nombre_linea = nombres_lineas.get(lid, lid)
+            mensajes.append(
+                f"{prefijo}{nombre_linea} pasa de {estado_en_palabras(estado_ant)} "
+                f"a {estado_en_palabras(estado_act)}."
+            )
+
+        mensajes.extend(
+            _comparar_tablas_especial(
+                esp_act.nombre,
+                _agrupar_viajes_por_linea(esp_ant),
+                _agrupar_viajes_por_linea(esp_act),
+                anterior,
+                actual,
+                nombres_lineas,
+            )
+        )
+    return mensajes
+
+
 def comparar(anterior: Modelo, actual: Modelo) -> list[str]:
     """Devuelve una lista de frases en lenguaje de negocio con las
     diferencias entre `anterior` y `actual`. Ambos deben ser `Modelo`s reales
@@ -775,13 +833,14 @@ def comparar(anterior: Modelo, actual: Modelo) -> list[str]:
     antes de llamar aquí).
 
     Orden: bloque general (paradas y localidades, calendario, textos de
-    observaciones, avisos agrupados) y después línea a línea."""
+    observaciones, avisos agrupados, especiales) y después línea a línea."""
     mensajes: list[str] = []
     mensajes.extend(_comparar_paradas_y_localidades(anterior, actual))
     mensajes.extend(_comparar_calendario(anterior, actual))
     mensajes.extend(_comparar_textos_observaciones(anterior, actual))
     frases_agrupadas, agrupados = _avisos_agrupados(anterior, actual)
     mensajes.extend(frases_agrupadas)
+    mensajes.extend(_comparar_especiales(anterior, actual))
 
     ids_lineas = sorted(set(anterior.lineas) | set(actual.lineas))
     for lid in ids_lineas:

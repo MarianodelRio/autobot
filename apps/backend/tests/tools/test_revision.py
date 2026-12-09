@@ -715,3 +715,79 @@ pendientes: []""",
     assert "lunes a viernes" in seccion
     assert "<td>sabado</td>" not in seccion
     assert "<td>lunes-viernes</td>" not in seccion
+
+
+# ── Horarios especiales (AC-09) ────────────────────────────────────────────
+
+CALENDARIO_CON_SIN_SERVICIO = """\
+vigencia: 01/01/2026 - 31/08/2027
+
+festivos:
+  25/12/2026: Navidad
+
+curso:
+  inicio_clases: 10/09/2026
+  fin_clases: 22/06/2027
+  vacaciones: []
+  no_lectivos: []
+
+sin_servicio_todas_las_lineas:
+  - 25/12
+
+pendientes: []
+"""
+
+ESPECIAL_NAVIDAD = """\
+nombre: Navidad
+fechas:
+  - 24/12/2026 - 25/12/2026
+resto: sin_servicio
+lineas:
+  linea-prueba: horario
+horarios:
+  - linea: linea-prueba
+    tabla: |
+      AAA    BBB    CCC
+      09:00  09:10  09:20
+"""
+
+
+def _build_repo_con_especial(tmp_path: Path) -> Path:
+    repo_root = tmp_path / "repo"
+    horarios_dir = repo_root / DATASET
+    (horarios_dir / "lineas").mkdir(parents=True)
+    (horarios_dir / "paradas.yaml").write_text(
+        (FIXTURES / "paradas_base.yaml").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (horarios_dir / "observaciones.yaml").write_text(
+        (FIXTURES / "observaciones_base.yaml").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (horarios_dir / "calendario.yaml").write_text(CALENDARIO_CON_SIN_SERVICIO, encoding="utf-8")
+    (horarios_dir / "lineas" / "linea-prueba.yaml").write_text(LINEA_YAML, encoding="utf-8")
+    (horarios_dir / "especiales").mkdir()
+    (horarios_dir / "especiales" / "navidad.yaml").write_text(ESPECIAL_NAVIDAD, encoding="utf-8")
+    return repo_root
+
+
+def test_revision_pinta_la_seccion_de_horarios_especiales(tmp_path: Path) -> None:
+    repo_root = _build_repo_con_especial(tmp_path)
+    resultado = validar_horarios(repo_root / DATASET)
+    assert resultado.errores == []
+    html_ = revision.generar_html(modelo_de(resultado), None, None, None, "01/01/2026")
+
+    inicio = html_.index("Horarios especiales")
+    seccion = html_[inicio : html_.index("Así aparecen las líneas en el bot")]
+
+    assert "<h3>Navidad</h3>" in seccion
+    assert "del 24 de diciembre de 2026 al 25 de diciembre de 2026" in seccion
+    assert "Línea de prueba" in seccion and "hay servicio" in seccion
+    assert "Resto de líneas" in seccion and "sin servicio" in seccion
+    assert "09:00" in seccion and "09:10" in seccion and "09:20" in seccion
+    assert "Sustituye el sin servicio general del 25/12/2026." in seccion
+
+
+def test_revision_sin_especiales_no_pinta_la_seccion(tmp_path: Path) -> None:
+    repo_root = _build_repo(tmp_path)
+    assert revision.main([SLUG, "--solo-html"], repo_root=repo_root) == 0
+    html_ = (repo_root / "var" / "revision" / SLUG / "horarios.html").read_text(encoding="utf-8")
+    assert "Horarios especiales" not in html_

@@ -16,7 +16,17 @@ from packs.bus.loader import (
     calcular_lineas_pueblos,
 )
 from packs.bus.messages import msg_no_vendible
-from packs.bus.modelo import Linea, Localidad, Modelo, Parada, Paso, Resultado, Tabla, Viaje
+from packs.bus.modelo import (
+    Especial,
+    Linea,
+    Localidad,
+    Modelo,
+    Parada,
+    Paso,
+    Resultado,
+    Tabla,
+    Viaje,
+)
 from tools._paths import REPO_ROOT
 from tools.bus import diff
 from tools.bus.tenant import TenantDesconocido, dataset_dir, published_dir
@@ -335,6 +345,62 @@ def _render_seccion_linea(
     return "".join(partes)
 
 
+def _render_tabla_estados_especial(modelo: Modelo, especial: Especial) -> str:
+    """Línea -> estado, con la fila fija "Resto de líneas" para el estado
+    que toman las líneas no nombradas (AC-09)."""
+    filas = []
+    for lid in sorted(especial.lineas, key=lambda lid: modelo.lineas[lid].nombre):
+        nombre = modelo.lineas[lid].nombre
+        estado = html.escape(diff.estado_en_palabras(especial.lineas[lid]))
+        filas.append(f"<tr><td>{html.escape(nombre)}</td><td>{estado}</td></tr>")
+    filas.append(
+        "<tr><td><i>Resto de líneas</i></td>"
+        f"<td>{html.escape(diff.estado_en_palabras(especial.resto))}</td></tr>"
+    )
+    return (
+        "<table class='estado-especial'><thead><tr><th>Línea</th><th>Estado</th></tr></thead>"
+        f"<tbody>{''.join(filas)}</tbody></table>"
+    )
+
+
+def _render_tabla_horario_especial(modelo: Modelo, especial: Especial, tabla: Tabla) -> str:
+    viajes_tabla = [v for v in especial.viajes if v.tabla is tabla]
+    if not tabla.paradas or not viajes_tabla:
+        return ""
+    linea = modelo.lineas[tabla.linea]
+    origen = _nombre_parada(modelo, tabla.paradas[0])
+    destino = _nombre_parada(modelo, tabla.paradas[-1])
+    titulo = f"{html.escape(linea.nombre)} — de {html.escape(origen)} a {html.escape(destino)}"
+    return f"<h4>{titulo}</h4>{_render_tabla_horario(modelo, linea, tabla, viajes_tabla)}"
+
+
+def _render_seccion_especial(modelo: Modelo, especial: Especial) -> str:
+    partes = [
+        f"<h3>{html.escape(especial.nombre)}</h3>",
+        f"<p>Fechas: {html.escape(diff.fechas_en_palabras(especial.fechas))}</p>",
+        _render_tabla_estados_especial(modelo, especial),
+    ]
+    calendario = modelo.calendario
+    if calendario is not None:
+        for fecha in sorted(especial.fechas):
+            if (fecha.month, fecha.day) in calendario.sin_servicio_todas_las_lineas:
+                partes.append(f"<p>Sustituye el sin servicio general del {_fecha_es(fecha)}.</p>")
+    for tabla in especial.tablas:
+        partes.append(_render_tabla_horario_especial(modelo, especial, tabla))
+    return "".join(partes)
+
+
+def _render_seccion_especiales(modelo: Modelo) -> str:
+    """ "Horarios especiales": una subsección por especial, en orden de id
+    (AC-09). Nada si el dataset no tiene `especiales/`."""
+    if not modelo.especiales:
+        return ""
+    partes = ["<h2>Horarios especiales</h2>"]
+    for eid in sorted(modelo.especiales):
+        partes.append(_render_seccion_especial(modelo, modelo.especiales[eid]))
+    return "".join(partes)
+
+
 def _render_seccion_pueblos(modelo: Modelo) -> str:
     """ "Así aparecen las líneas en el bot": por cada línea, en el orden
     de la lista del bot, su título, la descripción que ve el cliente (misma
@@ -561,6 +627,8 @@ def generar_html(
         for _, linea in sorted(actual_modelo.lineas.items())
     )
 
+    especiales_html = _render_seccion_especiales(actual_modelo)
+
     pueblos_html = "<h2>Así aparecen las líneas en el bot</h2>" + _render_seccion_pueblos(
         actual_modelo
     )
@@ -572,7 +640,8 @@ def generar_html(
     return (
         "<!DOCTYPE html><html><head><meta charset='utf-8'>"
         f"<style>{_ESTILO}</style></head><body>"
-        f"{portada}{cambios_html}{secciones}{pueblos_html}{pendientes_html}{calendario_html}"
+        f"{portada}{cambios_html}{secciones}{especiales_html}"
+        f"{pueblos_html}{pendientes_html}{calendario_html}"
         "</body></html>"
     )
 

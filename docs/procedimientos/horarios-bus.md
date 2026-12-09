@@ -67,6 +67,48 @@ Si la entrada en vigor es futura, prepara y revisa las copias locales, pero espe
 fecha para subir y aplicar. Los cambios de código o de la plantilla inicial sí llevan
 commit, con sus tests, por separado.
 
+## Horarios especiales (periodos con fecha)
+
+Un especial sustituye, para las líneas que nombra y solo en sus fechas, el horario normal
+(fiestas, Navidad, un cambio puntual de una feria local). Formato y prioridad frente al
+horario normal: [../referencia/packs/bus.md](../referencia/packs/bus.md#horarios-especiales);
+decisión registrada en
+[ADR-032](../arquitectura/adr/ADR-032-horarios-especiales-por-periodo-en-bus.md).
+
+**Añadirlo:**
+
+1. Tras el paso 2 de arriba (bajar y editar), crea `var/datos/<nombre>/timetable/especiales/<id>.yaml`
+   (id en `a-z0-9-`, por ejemplo `navidad-2026.yaml`) con `nombre`, `fechas` (rangos con año,
+   inclusivos), `resto` (`habitual` o `sin_servicio` para las líneas no nombradas) y `lineas`
+   (estado de cada línea que cambia: `horario`, `refuerzo`, `sin_servicio`, `sin_datos` o
+   `habitual`). Las líneas en `horario` o `refuerzo` llevan su tabla en `horarios:`, con el
+   mismo formato de celdas que una tabla de línea.
+2. `make bus-formatear NOMBRE=<nombre>` también realinea las tablas de `especiales/`;
+   `make bus-validar NOMBRE=<nombre>` valida el especial con las mismas reglas (fechas dentro
+   de la vigencia del calendario, sin solaparse con otro especial en la misma línea y fecha,
+   tablas bien formadas) y avisa si un especial ya tiene todas sus fechas pasadas: bórralo
+   entonces (ver «Retirarlo»).
+
+**Revisarlo con la empresa:** `make bus-revision NOMBRE=<nombre>` pinta una sección
+«Horarios especiales» en el PDF, una subsección por especial, con sus fechas en palabras, la
+tabla línea → estado (con la fila «Resto de líneas») y sus tablas de viajes, igual que las de
+línea. Si sus fechas sustituyen un día sin servicio general (`sin_servicio_todas_las_lineas`
+en `calendario.yaml`), lo dice explícitamente: confírmalo con la empresa como el resto del
+PDF (paso 5 de arriba). El diff frente a `.publicado` también detecta especial añadido,
+quitado, con fechas o estados cambiados, y viajes añadidos, quitados o con horas cambiadas.
+
+**Antes de subir un dataset con especiales, el código de este cambio (CHG-2) debe estar ya
+desplegado en producción.** Un servidor con el código anterior ignora el directorio
+`especiales/` y el bot daría el horario normal esos días, sin avisar del error. Si el
+despliegue aún no ha ocurrido, prepara y revisa el dataset en local (pasos 1–5) pero espera a
+subirlo (paso 6 de arriba) hasta confirmar el despliegue.
+
+**Retirarlo:** cuando todas las fechas de un especial ya han pasado (el aviso de
+`bus-validar` lo señala), borra su fichero `especiales/<id>.yaml`, repite formatear/validar y
+sube la versión sin él; no hace falta tocar nada más (las líneas no cambiaron). Si el periodo
+va a repetirse el año siguiente con las mismas líneas, conserva una copia local del fichero
+como plantilla y edítale solo las fechas la próxima vez.
+
 ## Verificación
 
 - Validador sin errores y confirmación de la empresa conservada.

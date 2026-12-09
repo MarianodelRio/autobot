@@ -12,6 +12,7 @@ from typing import Any
 
 from packs.bus.modelo import (
     Calendario,
+    Especial,
     Linea,
     Localidad,
     Modelo,
@@ -718,3 +719,126 @@ def test_texto_de_observacion_cambiado() -> None:
         m.startswith("El texto de la observación")
         for m in diff.comparar(ant, _modelo({}, observaciones=renombrada))
     )
+
+
+# ── Especiales ───────────────────────────────────────────────────────────────
+
+
+def _tabla_especial(
+    linea: str = "l1",
+    codigos: Sequence[str] = ("AAA", "BBB", "CCC"),
+    posicion: int = 0,
+    especial: str = "navidad",
+) -> Tabla:
+    return Tabla(
+        linea=linea,
+        temporada="",
+        dias="",
+        paradas=tuple(codigos),
+        posicion=posicion,
+        especial=especial,
+    )
+
+
+def _viaje_especial(
+    linea: str = "l1",
+    horas: Sequence[str] = ("07:00", "07:10", "07:20"),
+    codigos: Sequence[str] = ("AAA", "BBB", "CCC"),
+    tabla: Tabla | None = None,
+    especial: str = "navidad",
+) -> Viaje:
+    if tabla is None:
+        tabla = _tabla_especial(linea=linea, codigos=codigos, especial=especial)
+    pasos = tuple(
+        Paso(parada=codigo, llegada=hora, salida=hora)
+        for codigo, hora in zip(codigos, horas, strict=False)
+    )
+    return Viaje(linea=linea, temporada="", dias="", tabla=tabla, pasos=pasos, especial=especial)
+
+
+def _especial(
+    eid: str = "navidad",
+    nombre: str = "Navidad",
+    fechas: frozenset[date] = frozenset({date(2026, 12, 24)}),
+    resto: str = "sin_servicio",
+    lineas: dict[str, str] | None = None,
+    viajes: tuple[Viaje, ...] = (),
+) -> Especial:
+    tablas = tuple({v.tabla for v in viajes})
+    return Especial(
+        id=eid,
+        nombre=nombre,
+        fechas=fechas,
+        resto=resto,
+        lineas=dict(lineas if lineas is not None else {"l1": "horario"}),
+        tablas=tablas,
+        viajes=viajes,
+    )
+
+
+def test_especial_anadido() -> None:
+    ant = _modelo({"l1": _linea()})
+    act = _modelo({"l1": _linea()}, especiales={"navidad": _especial()})
+    mensajes = diff.comparar(ant, act)
+    assert any(
+        "Se añade el especial «Navidad» (el 24 de diciembre de 2026)." in m for m in mensajes
+    )
+
+
+def test_especial_quitado() -> None:
+    ant = _modelo({"l1": _linea()}, especiales={"navidad": _especial()})
+    act = _modelo({"l1": _linea()})
+    mensajes = diff.comparar(ant, act)
+    assert any(
+        "Se quita el especial «Navidad» (el 24 de diciembre de 2026)." in m for m in mensajes
+    )
+
+
+def test_especial_fechas_cambiadas() -> None:
+    ant = _modelo({"l1": _linea()}, especiales={"navidad": _especial()})
+    act = _modelo(
+        {"l1": _linea()},
+        especiales={"navidad": _especial(fechas=frozenset({date(2026, 12, 25)}))},
+    )
+    mensajes = diff.comparar(ant, act)
+    assert any(
+        "las fechas pasan de el 24 de diciembre de 2026 a el 25 de diciembre de 2026" in m
+        for m in mensajes
+    )
+
+
+def test_especial_resto_cambiado() -> None:
+    ant = _modelo({"l1": _linea()}, especiales={"navidad": _especial(resto="sin_servicio")})
+    act = _modelo({"l1": _linea()}, especiales={"navidad": _especial(resto="habitual")})
+    mensajes = diff.comparar(ant, act)
+    assert any("'Resto de líneas' pasa de sin servicio a lo habitual" in m for m in mensajes)
+
+
+def test_especial_estado_de_linea_cambiado() -> None:
+    ant = _modelo({"l1": _linea()}, especiales={"navidad": _especial(lineas={"l1": "horario"})})
+    act = _modelo(
+        {"l1": _linea()}, especiales={"navidad": _especial(lineas={"l1": "sin_servicio"})}
+    )
+    mensajes = diff.comparar(ant, act)
+    assert any("Línea 1 pasa de hay servicio a sin servicio" in m for m in mensajes)
+
+
+def test_especial_viaje_anadido_quitado_y_hora_cambiada() -> None:
+    v1 = _viaje_especial(horas=("07:00", "07:10", "07:20"))
+    v2 = _viaje_especial(horas=("09:00", "09:10", "09:20"))
+    v2_modificado = _viaje_especial(horas=("09:05", "09:10", "09:20"))
+
+    ant = _modelo({"l1": _linea()}, especiales={"navidad": _especial(viajes=(v1, v2))})
+    act = _modelo({"l1": _linea()}, especiales={"navidad": _especial(viajes=(v2_modificado,))})
+    mensajes = diff.comparar(ant, act)
+    assert any("Línea 1, especial «Navidad»: viaje quitado" in m and "07:00" in m for m in mensajes)
+    assert any(
+        "Línea 1, especial «Navidad»: Sale de Pueblo A: de las 09:00 a las 09:05." in m
+        for m in mensajes
+    )
+
+
+def test_especial_sin_cambios_no_genera_mensajes() -> None:
+    especial = _especial(viajes=(_viaje_especial(),))
+    modelo = _modelo({"l1": _linea()}, especiales={"navidad": especial})
+    assert diff.comparar(modelo, modelo) == []
