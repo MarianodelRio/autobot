@@ -1,0 +1,109 @@
+change: CHG-2
+design_digest: sha256:f74faf4b01f9829a2a8fc8441b95e2940e471515ee309ce792a21d3d8ab63bdc
+tasks:
+- id: CHG-2.1
+  title: Formato, modelo y validación de especiales/ + ADR-032 y referencia del pack
+  depends_on: []
+  complexity: complex
+  review:
+  - quality
+  - conformance
+  integrate: pr
+  scope:
+  - apps/backend/src/packs/bus/modelo.py
+  - apps/backend/src/packs/bus/formato/**
+  - apps/backend/tests/packs/bus/test_especiales_formato.py
+  - apps/backend/tests/packs/bus/fixtures/horarios_especiales/**
+  - docs/arquitectura/adr/ADR-032-*.md
+  - docs/arquitectura/adr/README.md
+  - docs/referencia/packs/bus.md
+  - mkdocs.yml
+  verification:
+    formato: bash -c 'cd apps/backend && uv run pytest tests/packs/bus/test_especiales_formato.py
+      -q'
+    intactos: git diff --quiet origin/main -- apps/backend/tests/packs/bus/test_query.py
+      apps/backend/tests/packs/bus/test_formato.py apps/backend/tests/packs/bus/test_messages.py
+      apps/backend/tests/packs/bus/test_calendario.py apps/backend/tests/packs/bus/test_loader.py
+  acceptance:
+    AC-01:
+      verification: formato
+    AC-02:
+      verification: formato
+    AC-03:
+      verification: formato
+    AC-11:
+      verification: intactos
+    AC-12: bash -c 'ls docs/arquitectura/adr/ADR-032-*.md && grep -q ADR-032 docs/arquitectura/adr/README.md
+      && grep -q ADR-032 mkdocs.yml && make docs-check'
+- id: CHG-2.2
+  title: Motor, loader, resumen y mensajes con especiales + plantilla demo y escenarios
+  depends_on:
+  - CHG-2.1
+  complexity: complex
+  review:
+  - quality
+  - conformance
+  integrate: pr
+  scope:
+  - apps/backend/src/packs/bus/loader.py
+  - apps/backend/src/packs/bus/query.py
+  - apps/backend/src/packs/bus/messages.py
+  - apps/backend/src/packs/bus/conversation.py
+  - apps/backend/src/packs/bus/datos.py
+  - apps/backend/src/packs/bus/pack.py
+  - apps/backend/src/packs/bus/template/datasets/timetable/especiales/**
+  - apps/backend/tests/packs/bus/test_especiales_query.py
+  - apps/backend/tests/packs/bus/test_especiales_mensajes.py
+  - apps/backend/tests/packs/bus/test_escenarios.py
+  - apps/backend/tests/packs/bus/test_demo_tenant.py
+  - apps/backend/tests/packs/bus/test_pack.py
+  - apps/backend/tests/packs/bus/fixtures/horarios_especiales_motor/**
+  - docs/referencia/packs/bus.md
+  verification:
+    motor: bash -c 'cd apps/backend && uv run pytest tests/packs/bus/test_especiales_query.py
+      -q'
+    intactos: git diff --quiet origin/main -- apps/backend/tests/packs/bus/test_query.py
+      apps/backend/tests/packs/bus/test_formato.py apps/backend/tests/packs/bus/test_messages.py
+      apps/backend/tests/packs/bus/test_calendario.py apps/backend/tests/packs/bus/test_loader.py
+  acceptance:
+    AC-04:
+      verification: motor
+    AC-05:
+      verification: motor
+    AC-06:
+      verification: motor
+    AC-07: bash -c 'cd apps/backend && uv run pytest tests/packs/bus/test_especiales_mensajes.py
+      -q'
+    AC-08: bash -c 'cd apps/backend && uv run pytest tests/packs/bus/test_escenarios.py
+      -q -k especial'
+    AC-10: bash -c 'cd apps/backend && uv run pytest tests/packs/bus/test_pack.py
+      -q -k especial'
+    AC-11:
+      verification: intactos
+- id: CHG-2.3
+  title: bus-formatear, bus-validar, bus-revision y diff con especiales + procedimiento
+  depends_on:
+  - CHG-2.1
+  complexity: normal
+  review:
+  - quality
+  - conformance
+  integrate: pr
+  scope:
+  - apps/backend/src/tools/bus/**
+  - apps/backend/tests/tools/test_bus_tools.py
+  - apps/backend/tests/tools/test_formatear.py
+  - apps/backend/tests/tools/test_revision.py
+  - apps/backend/tests/tools/test_diff.py
+  - apps/backend/tests/tools/test_bus_library.py
+  - docs/procedimientos/horarios-bus.md
+  acceptance:
+    AC-03: bash -c 'cd apps/backend && uv run pytest tests/tools/test_bus_tools.py
+      -q -k especial'
+    AC-09: bash -c 'cd apps/backend && uv run pytest tests/tools/test_formatear.py
+      tests/tools/test_revision.py tests/tools/test_diff.py -q -k especial'
+    AC-10: bash -c 'cd apps/backend && uv run pytest tests/tools/test_bus_library.py
+      -q -k especial'
+    AC-11:
+      check: test
+    AC-13: manual
