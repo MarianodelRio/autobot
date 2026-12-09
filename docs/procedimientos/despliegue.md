@@ -100,8 +100,9 @@ análisis pasa, las publica. Se etiquetan con el SHA completo:
 - `ghcr.io/<propietario>/autobot-panel:<sha>` desde `apps/panel/Dockerfile`: la SPA y su
   Caddy.
 
-Trivy falla con cualquier vulnerabilidad HIGH o CRITICAL con arreglo disponible. La capa de
-parches de Debian se rehace a diario (`SECURITY_UPDATES_DATE`), y una excepción solo se
+Trivy falla con cualquier vulnerabilidad HIGH o CRITICAL con arreglo disponible. Las capas de
+parches del sistema (Debian en el backend, Alpine en el Caddy del panel) se rehacen a diario
+(`SECURITY_UPDATES_DATE`), y una excepción solo se
 admite en `.trivyignore`, con su motivo y una fecha de caducidad. Solo se publican en los
 `push` a `main`, y las etiquetas son inmutables: el SHA es el único identificador de una
 versión.

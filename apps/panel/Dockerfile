@@ -31,7 +31,15 @@ RUN uv run --project apps/backend --only-group docs --frozen zensical build --st
     && test -f var/docs-site/index.html
 
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS runtime
-RUN adduser -S -D -H -u 10001 -s /sbin/nologin app
+# Parches de Alpine sobre la base fijada por digest: Caddy no la reconstruye a cada
+# arreglo y Trivy falla con cualquier HIGH/CRITICAL que ya lo tenga (busybox y OpenSSL,
+# 2026-12-09). Como en el backend, CI pasa la fecha del día para que la capa se rehaga
+# como mucho una vez al día y no se quede en caché para siempre.
+ARG SECURITY_UPDATES_DATE=unset
+# hadolint ignore=DL3017
+RUN echo "Alpine security updates as of ${SECURITY_UPDATES_DATE}" \
+    && apk upgrade --no-cache \
+    && adduser -S -D -H -u 10001 -s /sbin/nologin app
 COPY --from=build /app/dist /srv
 COPY --from=docs /repo/var/docs-site /srv/docs
 COPY apps/panel/Caddyfile /etc/caddy/Caddyfile

@@ -357,7 +357,9 @@ jobs:
           file: apps/panel/Dockerfile
           load: true
           tags: ${{ env.PANEL_IMAGE }}:${{ github.sha }}
-          build-args: VITE_GITHUB_REPO=${{ github.server_url }}/${{ github.repository }}
+          build-args: |
+            VITE_GITHUB_REPO=${{ github.server_url }}/${{ github.repository }}
+            SECURITY_UPDATES_DATE=${{ env.SECURITY_UPDATES_DATE }}
           cache-from: type=gha,scope=panel
           cache-to: type=gha,mode=max,scope=panel
       - name: Install Trivy (checksum verified)
