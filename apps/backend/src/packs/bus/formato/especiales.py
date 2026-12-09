@@ -119,12 +119,16 @@ def _validar_lineas(
     path: Path,
     ids_lineas: set[str],
     errores: list[str],
-) -> dict[str, str]:
+) -> tuple[dict[str, str], set[str]]:
+    """Estado declarado de cada línea nombrada, y el conjunto de líneas
+    conocidas cuyo estado es inválido: se excluyen de `estados` (no caen a
+    `resto` en silencio) para no arrastrar errores secundarios engañosos."""
     lineas_raw = datos["lineas"]
     estados: dict[str, str] = {}
+    invalidas: set[str] = set()
     if not isinstance(lineas_raw, dict):
         errores.append(f"{path}: 'lineas' debe ser un mapa línea -> estado")
-        return estados
+        return estados, invalidas
     for lid, estado in lineas_raw.items():
         lid = str(lid)
         if lid not in ids_lineas:
@@ -135,9 +139,10 @@ def _validar_lineas(
                 f"{path}: 'lineas.{lid}' con estado desconocido '{estado}' "
                 f"(se esperaba {sorted(ESTADOS_LINEA)})"
             )
+            invalidas.add(lid)
             continue
         estados[lid] = estado
-    return estados
+    return estados, invalidas
 
 
 def _etiqueta_tabla(path: Path, lid: str, indice: int, total: int) -> str:
@@ -238,6 +243,7 @@ def _validar_horarios(
     path: Path,
     eid: str,
     estados_linea: dict[str, str],
+    invalidas: set[str],
     resto: str | None,
     lineas: dict[str, Linea],
     ids_lineas: set[str],
@@ -278,6 +284,8 @@ def _validar_horarios(
         if lid not in ids_lineas:
             errores.append(f"{path}: 'horarios' referencia una línea desconocida '{lid}'")
             continue
+        if lid in invalidas:
+            continue  # ya tiene su error en 'lineas'; no arrastrar uno secundario
         estado_efectivo = estados_linea.get(lid, resto)
         if estado_efectivo not in ESTADOS_CON_TABLA:
             errores.append(
@@ -324,20 +332,20 @@ def _validar_especial(
     calendario: Calendario | None,
     errores: list[str],
     avisos: list[str],
-) -> Especial | None:
+) -> tuple[Especial | None, set[str]]:
     claves_desconocidas(datos, CAMPOS_ESPECIAL_PERMITIDOS, f"especial '{eid}'", path, errores)
     ausentes = CAMPOS_ESPECIAL_OBLIGATORIOS - set(datos.keys())
     if ausentes:
         errores.append(f"{path}: falta(n) campo(s) obligatorio(s): {sorted(ausentes)}")
-        return None
+        return None, set()
 
     nombre = _validar_nombre(datos, path, errores)
     fechas = _validar_fechas(datos, path, calendario, errores)
     resto = _validar_resto(datos, path, errores)
-    estados_linea = _validar_lineas(datos, path, ids_lineas, errores)
+    estados_linea, invalidas = _validar_lineas(datos, path, ids_lineas, errores)
 
     if nombre is None or resto is None:
-        return None
+        return None, invalidas
 
     if calendario is not None:
         for f in sorted(fechas):
@@ -351,6 +359,7 @@ def _validar_especial(
         path,
         eid,
         estados_linea,
+        invalidas,
         resto,
         lineas,
         ids_lineas,
@@ -360,7 +369,7 @@ def _validar_especial(
         avisos,
     )
 
-    return Especial(
+    especial = Especial(
         id=eid,
         nombre=nombre,
         fechas=fechas,
@@ -369,6 +378,7 @@ def _validar_especial(
         tablas=tuple(tablas_resultado.tablas),
         viajes=tuple(tablas_resultado.viajes),
     )
+    return especial, invalidas
 
 
 def validar_especiales(
@@ -397,7 +407,7 @@ def validar_especiales(
         datos = cargar_yaml(path, errores)
         if datos is None:
             continue
-        especial = _validar_especial(
+        especial, invalidas = _validar_especial(
             eid,
             datos,
             path,
@@ -412,7 +422,7 @@ def validar_especiales(
         if especial is None:
             continue
         for fecha in especial.fechas:
-            for lid in ids_lineas:
+            for lid in ids_lineas - invalidas:
                 if especial.estado(lid) == "habitual":
                     continue
                 clave = (lid, fecha)

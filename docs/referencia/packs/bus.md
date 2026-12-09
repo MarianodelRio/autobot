@@ -240,6 +240,17 @@ viajes que se repiten cada temporada. Dos especiales no pueden afectar a la mism
 un especial con una fecha dentro de `sin_servicio_todas_las_lineas` lo sustituye para las líneas
 que afecta.
 
+Para una línea y una fecha, el motor mira en este orden: 1) el especial que la afecta esa fecha
+(si hay uno); 2) `sin_servicio_todas_las_lineas`; 3) si la fecha está fuera de la vigencia del
+calendario; 4) el horario normal (temporada → clase de día → tablas). El especial gana porque una
+fecha concreta de una línea es más específica que la regla anual.
+
+Cuando hay especiales, la cabecera del resultado es `📅 <Día> dd/mm · horario especial
+(<nombre 1> · <nombre 2>)`, con los nombres en el orden de sus ids, por delante del festivo y de
+la temporada; se recorta a `📅 <Día> dd/mm · horario especial` si la línea completa superaría los
+120 caracteres. La fila de ese día en la lista de 7 días empieza por `especial · ` en vez de
+`festivo · `.
+
 ## Resumen mensual al dueño
 
 El pack declara un único gancho `summary` para el resumen periódico al dueño

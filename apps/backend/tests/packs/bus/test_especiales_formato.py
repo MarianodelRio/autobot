@@ -162,6 +162,47 @@ def test_especial_valido_completo(tmp_path: Path) -> None:
     assert especial.tablas[0] not in linea_a.tablas
 
 
+def test_especial_valido_con_varios_estados(tmp_path: Path) -> None:
+    especial = """\
+nombre: Varios estados
+fechas:
+  - 24/12/2026
+resto: sin_servicio
+lineas:
+  linea-a: horario
+  linea-b: refuerzo
+  linea-c: sin_datos
+  linea-d: habitual
+horarios:
+  - linea: linea-a
+    tabla: |
+      AAA    BBB    CCC
+      07:00  07:10  07:20
+  - linea: linea-b
+    tabla: |
+      AAA    BBB    CCC
+      07:30  07:40  07:50
+"""
+    horarios_dir = _build(
+        tmp_path,
+        lineas={
+            "linea-a": LINEA_BASE,
+            "linea-b": LINEA_BASE.replace("Línea de prueba", "Línea B"),
+            "linea-c": LINEA_BASE.replace("Línea de prueba", "Línea C"),
+            "linea-d": LINEA_BASE.replace("Línea de prueba", "Línea D"),
+        },
+        especiales={"varios-estados": especial},
+    )
+    resultado = formato.validar(horarios_dir)
+    especial_modelo = modelo_de(resultado).especiales["varios-estados"]
+    assert resultado.errores == []
+    assert especial_modelo.estado("linea-a") == "horario"
+    assert especial_modelo.estado("linea-b") == "refuerzo"
+    assert especial_modelo.estado("linea-c") == "sin_datos"
+    assert especial_modelo.estado("linea-d") == "habitual"
+    assert especial_modelo.estado("linea-sin-nombrar") == "sin_servicio"  # resto
+
+
 def test_sin_especiales_no_cambia_nada(tmp_path: Path) -> None:
     horarios_dir = _build(tmp_path)
     resultado = formato.validar(horarios_dir)
@@ -478,3 +519,4 @@ horarios:
     resultado = formato.validar(horarios_dir)
     assert resultado.errores == []
     assert not any("Paradas definidas que ninguna línea usa" in a for a in resultado.avisos)
+    assert not any("Localidades definidas que ninguna línea usa" in a for a in resultado.avisos)
