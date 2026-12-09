@@ -217,13 +217,13 @@ fechas:                       # fechas o rangos con año, inclusivos, sin repeti
   - 31/12/2026 - 01/01/2027
 resto: sin_servicio           # obligatorio: habitual | sin_servicio (líneas no nombradas)
 lineas:                       # obligatorio (puede ser {}): estado de cada línea nombrada
-  adamuz-cordoba: horario
-  pozoblanco-estacion-ave: sin_servicio
+  linea-a: horario
+  linea-b: sin_servicio
 horarios:                     # opcional: tablas de las líneas en horario o refuerzo
-  - linea: adamuz-cordoba
+  - linea: linea-a
     tabla: |
-      ALG    ADA    VFC    RAB    COR
-      06:30  06:40  06:55  07:20  07:35
+      AAA    BBB    CCC
+      06:30  06:40  06:55
 ```
 
 | Estado de la línea | Esas fechas… |

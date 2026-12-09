@@ -9,7 +9,7 @@ solapes) y cada temporada asigna cada **clase de día** (`lunes`…`domingo`, `f
 `horario`, `sin_servicio` o `sin_datos`. La única excepción con fecha concreta es
 `sin_servicio_todas_las_lineas` (`calendario.yaml`, `DD/MM` que se repite cada año), que corta
 el servicio de todas las líneas ese día. No hay forma de decir «en estas fechas concretas, esta
-línea tiene otro horario»: la empresa del primer cliente `bus` (`autocares-ss`) envía un horario
+línea tiene otro horario»: la empresa del primer cliente `bus` envía un horario
 completo distinto para el 24, 25 y 31 de diciembre y el 1 de enero, que sustituye al normal en
 sus 15 líneas, y habrá casos de una o dos líneas (ferias locales) que cambian o añaden viajes
 unos días.
