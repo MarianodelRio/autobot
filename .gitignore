@@ -28,3 +28,7 @@ staticfiles/
 
 # The operator's private notes and keys (IP, SSH alias, Google key...): never committed
 /privado/
+
+# Software Factory: live state (swfactory) and personal Claude Code settings
+.factory/state/
+.claude/settings.local.json

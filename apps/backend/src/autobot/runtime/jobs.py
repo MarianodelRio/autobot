@@ -5,7 +5,7 @@ this module (PROCRASTINATE_AUTODISCOVER_MODULE_NAME = "runtime.jobs"), so every 
 declared here. The rest of `autobot.runtime` is imported inside each job because it
 defers jobs through this module.
 
-Rules for every job (CLAUDE.md): arguments, locks and logs carry only ids, never phone
+Rules for every job (AGENTS.md): arguments, locks and logs carry only ids, never phone
 numbers, user ids or personal data; every job is idempotent.
 """
 

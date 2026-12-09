@@ -8,7 +8,7 @@ antes del primer despliegue o cuando uno falle. Preparar la VPS (una sola vez) e
 
 !!! warning "Aprobaciones"
     Ningún agente despliega a producción ni ejecuta comandos contra el servidor
-    (`CLAUDE.md`). Despliega siempre una persona, y el entorno `production` de GitHub
+    (`AGENTS.md`). Despliega siempre una persona, y el entorno `production` de GitHub
     exige además la aprobación de un revisor.
 
 ## Objetivo, cuándo y requisitos
@@ -26,14 +26,16 @@ antes del primer despliegue o cuando uno falle. Preparar la VPS (una sola vez) e
 Todo desde el portátil, en el clon del repo. El detalle de cada paso está en las secciones
 siguientes.
 
-1. **Revisar y subir:** `git status`, `git diff`, commit en `main` y `git push origin main`.
+1. **Integrar en `main`:** el cambio va en su rama y su PR; con el CI del PR en verde, la persona
+   hace el squash-merge (`gh pr merge --squash --delete-branch`; un agente nunca lo ejecuta) y
+   `git switch main && git pull`.
 2. **Esperar al CI** (15-20 min):
 
     ```bash
     gh run watch $(gh run list --workflow ci.yml --branch main --limit 1 --json databaseId -q '.[0].databaseId') --exit-status
     ```
 
-3. **Lanzar:** `git fetch && make deploy` (se niega si el CI de `origin/main` no está en verde).
+3. **Lanzar:** `make deploy` (hace `git fetch` y se niega si el CI de `origin/main` no está en verde).
 4. **Aprobar** en GitHub: «Review deployments» → `production` → «Approve and deploy».
 
     ```bash
@@ -106,8 +108,8 @@ versión.
 
 ## 2. De `make deploy` a la VPS
 
-1. **`make deploy`** (desde el portátil, tras `git fetch`; `SHA=<sha>` para uno concreto)
-   comprueba que el CI de ese SHA terminó en `success` y lanza `gh workflow run deploy.yml`.
+1. **`make deploy`** (desde el portátil; sin `SHA`, hace `git fetch` y usa `origin/main`;
+   `SHA=<sha>` para uno concreto) comprueba que el CI de ese SHA terminó en `success` y lanza `gh workflow run deploy.yml`.
 2. **Workflow `deploy.yml`:** espera la aprobación del entorno `production` (restringido a
    `main`); un segundo despliegue espera al primero; comprueba que el SHA es ancestro de
    `origin/main` y que sus dos imágenes existen en GHCR (si no, no toca la VPS); y entra por

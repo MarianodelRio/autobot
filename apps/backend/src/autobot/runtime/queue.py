@@ -46,7 +46,7 @@ def enqueue(
     it is inserted at once). `priority`: higher runs first among ready jobs of the queue
     (Procrastinate's, default 0). Returns the job id; raises `AlreadyEnqueued` if
     `queueing_lock` is taken (only that attempt is rolled back, never the caller's
-    transaction). `args` are ids only (CLAUDE.md)."""
+    transaction). `args` are ids only (AGENTS.md)."""
     extra: dict[str, Any] = {}
     if lock is not None:
         extra["lock"] = lock

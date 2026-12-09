@@ -8,7 +8,7 @@ la recuperación en [restaurar.md](restaurar.md). Decisión: ADR-017.
 
 !!! warning "Aprobaciones"
     Es un cambio de infraestructura del servidor: requiere aprobación humana explícita, y
-    ningún agente lo ejecuta contra un servidor real (`CLAUDE.md`).
+    ningún agente lo ejecuta contra un servidor real (`AGENTS.md`).
 
 ## Objetivo, cuándo y requisitos
 

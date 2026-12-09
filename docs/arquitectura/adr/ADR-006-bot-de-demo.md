@@ -62,7 +62,7 @@ negocio real.
 - Un cliente real nunca aparece en el selector de demo ni acepta campos de prueba en
   su documento de negocio; la validación del esquema los rechaza.
 - Cada pack nuevo necesita su propio negocio de demo y su escenario de conversación
-  antes de poder enseñarse (regla añadida a `CLAUDE.md`).
+  antes de poder enseñarse (regla añadida a `AGENTS.md`, antes `CLAUDE.md`).
 - Encender o apagar una puerta es solo una variable de entorno; encender o apagar un
   negocio de demo es su `status`, igual que cualquier otro negocio.
 - Las dos puertas se pueden probar en local: la de Telegram con un bot de desarrollo

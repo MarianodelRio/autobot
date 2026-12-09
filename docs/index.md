@@ -67,7 +67,7 @@ Después, según lo que vayas a hacer: [Añadir un pack](desarrollo/anadir-un-pa
 | Cambiar horarios, servicios, textos | Ficha del cliente en el panel, sin desplegar |
 | Subir horarios de `bus` | `make bus-subir NOMBRE=x DIR=var/datos/x COMMENT=… PROD=1` ([Horarios de bus](procedimientos/horarios-bus.md)) |
 | Cambiar los horarios de un cliente | Ficha del cliente → Horarios → Aplicar |
-| Desplegar un cambio | Commit en `main`, CI en verde, `make deploy` ([Despliegue](procedimientos/despliegue.md)) |
+| Desplegar un cambio | PR a `main` con squash-merge, CI en verde, `make deploy` ([Despliegue](procedimientos/despliegue.md)) |
 | Volver atrás | `make rollback` ([Volver atrás](incidencias/volver-atras.md)) |
 | Probar el despliegue en local | `make localprod-up` ([Entorno local](desarrollo/entorno-local.md)) |
 | Ampliar la máquina o cambiar de proveedor | Ampliarla en el proveedor, o `make server-migrate FROM= TO=` ([Traslado](procedimientos/traslado.md)) |
@@ -76,4 +76,15 @@ Después, según lo que vayas a hacer: [Añadir un pack](desarrollo/anadir-un-pa
 
 Desde la raíz del repo, `make docs` sirve el sitio en local; `make docs-check` lo construye en modo estricto (un enlace roto falla) y es lo que ejecuta CI. En el panel, la sección Docs sirve el mismo sitio ([ADR-018](arquitectura/adr/ADR-018-documentacion-en-el-panel.md)). Cómo se escribe y se mantiene: [Documentación](desarrollo/documentacion.md).
 
-Las reglas para trabajar en el repo (idioma, forma de trabajo, reglas obligatorias) están en `CLAUDE.md`, en la raíz.
+Las reglas para trabajar en el repo (idioma, forma de trabajo, reglas obligatorias) están en `AGENTS.md`, en la raíz; `CLAUDE.md` solo lo importa.
+
+## Para agentes
+
+Resúmenes breves que leen los agentes de la Software Factory; enlazan a las páginas de arriba en vez de repetirlas.
+
+| Página | Para qué sirve |
+|---|---|
+| [Producto](product.md) | Qué es, para quién y qué no es. |
+| [Arquitectura (resumen)](architecture.md) | Stack, módulos, invariantes y flujos, con enlaces a Conceptos. |
+| [Convenciones](conventions.md) | Cómo se escribe el código y los tests, y trampas conocidas. |
+| [Acuerdos de trabajo](working-agreements.md) | Cómo queremos que trabajen los agentes. |

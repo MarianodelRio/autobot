@@ -72,7 +72,12 @@ plugins:
       lang: es
 
 nav:
-  - Inicio: README.md
+  - Inicio: index.md
+  - Para agentes:
+      - product.md
+      - architecture.md
+      - conventions.md
+      - working-agreements.md
   - Conceptos:
       - arquitectura/vision-general.md
       - arquitectura/mapa-del-codigo.md

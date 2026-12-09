@@ -28,7 +28,7 @@ El resto es opcional y se explica en los pasos siguientes: `periodic`, `health`,
 
 `handle_message` recibe el contexto y el mensaje y devuelve un `PackResult` (respuestas, estado nuevo y acciones); el diagrama del contrato está en [Packs](../arquitectura/packs.md#el-contrato-corepackpy). Las respuestas se construyen con los helpers de `core/ui.py` (`buttons_msg`, `list_msg`, `section`, `row`, `paginate`), que ya respetan los límites.
 
-Reglas que el pack debe respetar (están en `CLAUDE.md`):
+Reglas que el pack debe respetar (están en `AGENTS.md`):
 
 - **Nunca adivinar en silencio:** o hay una respuesta única, o se pregunta.
 - **Idempotencia:** toda acción lleva una clave de `ctx.idem` (`event(...)` por evento, `stable(...)` para lo periódico). Reintentar el mismo mensaje no puede duplicar efectos.

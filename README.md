@@ -43,12 +43,12 @@ make help      # todos los objetivos
 apps/backend/   Backend Django (src/, tests/, pyproject.toml, Dockerfile)
 apps/panel/     Panel interno (React, TypeScript, Vite)
 deploy/         Compose por entorno, scripts, systemd, Caddy, PostgreSQL
-docs/           Documentación (docs/README.md); sitio con mkdocs.yml
+docs/           Documentación (docs/index.md); sitio con mkdocs.yml
 var/            Ficheros de ejecución, ignorados por git
 privado/        Notas locales, ignoradas por git
-CLAUDE.md       Reglas para trabajar en el repo
+AGENTS.md       Reglas para trabajar en el repo (CLAUDE.md lo importa)
 ```
 
 ## Documentación
 
-Índice por intención en [docs/README.md](docs/README.md). Se publica como sitio con `make docs` (o `make docs-check` para validar enlaces) y, desplegado, el panel la sirve en `/docs/`. Reglas de trabajo: [CLAUDE.md](CLAUDE.md).
+Índice por intención en [docs/index.md](docs/index.md). Se publica como sitio con `make docs` (o `make docs-check` para validar enlaces) y, desplegado, el panel la sirve en `/docs/`. Reglas de trabajo: [AGENTS.md](AGENTS.md).

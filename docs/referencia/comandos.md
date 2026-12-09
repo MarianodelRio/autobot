@@ -40,6 +40,8 @@ sobre el servidor de producción (instalación dentro de la VM, el resto por SSH
 |---|---|
 | `make test` | `uv run pytest` |
 | `make test-fast` | `pytest -m "not db"`, sin base de datos levantada |
+| `make test-db` | Crea o pone al día la BD de test de este checkout dentro del contenedor `db` (`init-roles.sh` con `POSTGRES_TEST_DB`): `test_autobot` en el checkout principal, una propia con sufijo en un worktree de git. La ejecuta el setup de `orca.yaml` |
+| `make test-db-drop` | Borra la BD de test propia de un worktree; se niega con la del checkout principal |
 | `make check-prod-config` | Ejecuta `apps/backend/src/tools/ops/check_prod_config.py`: prueba el allowlist de Caddy contra un *upstream* local y el endurecimiento del compose de producción (credenciales por servicio, capacidades, redes) |
 | `make check` | Puerta de calidad del backend: `ruff check`, `ruff format --check`, `mypy`, `import-linter`, `pytest` |
 | `make fix` | `ruff check --fix` y `ruff format` en el backend, `biome check --write` en `apps/panel/`, y `make api` |
@@ -98,7 +100,7 @@ sobre el servidor de producción (instalación dentro de la VM, el resto por SSH
 
 | Comando | Qué hace |
 |---|---|
-| `make deploy [SHA=]` | Sin `SHA`, usa `origin/main`; comprueba con `gh` que su CI está en verde y lanza el workflow de despliegue |
+| `make deploy [SHA=]` | Sin `SHA`, hace `git fetch` y usa `origin/main`; comprueba con `gh` que su CI está en verde y lanza el workflow de despliegue |
 | `make rollback` | Lee del servidor el `previous` del último despliegue correcto y, con confirmación, ejecuta `make deploy SHA=<previous>`; se niega a encadenar un segundo rollback sobre el SHA roto |
 | `make backup-now` | Ejecuta `deploy/scripts/backup.sh` en el servidor por SSH |
 | `make backup-prune [ARGS="--dry-run"]` | Ejecuta `deploy/scripts/backup-prune.sh` **en tu máquina** (nunca en el servidor): caduca los snapshots viejos con una credencial con permiso de borrado que no vive en el servidor (ADR-021; ver [backups](../procedimientos/backups.md)) |

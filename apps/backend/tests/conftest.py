@@ -4,6 +4,8 @@ fp_app cannot create databases or tables, so Django's usual test setup (create a
 through `default`) is replaced: the test database `test_<name>` already exists (created by
 deploy/postgres/init-roles.sh with POSTGRES_TEST_DB), both aliases point to it with their
 own roles, and the migrations run as fp_owner. Tests therefore query as fp_app, under RLS.
+En un worktree de git la base lleva un sufijo propio y la crea `make test-db`
+(`tests/helpers/bd_worktree.py`).
 """
 
 from collections.abc import Iterator
@@ -13,8 +15,10 @@ import pytest
 from django.conf import settings
 from django.core.management import call_command
 from django.core.management.commands import flush
-from django.db import connections
+from django.db import OperationalError, connections
 from pytest_django import DjangoDbBlocker
+
+from tests.helpers.bd_worktree import nombre_bd_test
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -34,11 +38,19 @@ def django_db_setup(django_db_blocker: DjangoDbBlocker) -> Iterator[None]:
         if alias not in settings.DATABASES:
             continue
         name = settings.DATABASES[alias]["NAME"]
-        test_name = f"test_{name}"
+        test_name = nombre_bd_test(name)
         connections[alias].close()
         connections[alias].settings_dict["NAME"] = test_name
         settings.DATABASES[alias]["NAME"] = test_name
     with django_db_blocker.unblock():
+        try:
+            connections["owner"].ensure_connection()
+        except OperationalError as exc:
+            pytest.exit(
+                f"No se puede abrir la base de test {settings.DATABASES['owner']['NAME']!r}: "
+                f"{exc}\n¿Está levantado `db` (`make up`) y creada esa base (`make test-db`)?",
+                returncode=1,
+            )
         call_command("migrate", database="owner", verbosity=0, interactive=False)
         # Mirrors deploy.sh/restore.sh: a migration cannot assume every third-party app's
         # migrations (e.g. otp_totp's) already ran, so the final state is only correct

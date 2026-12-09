@@ -44,7 +44,7 @@ Quién los encola y con qué argumentos:
 
 ### Los trabajos reciben solo ids
 
-Regla de `CLAUDE.md`: **argumentos, candados y logs llevan ids, nunca teléfonos, ids de usuario ni datos personales**. La tabla de trabajos no tiene RLS y la lee quien pueda leer esa tabla, así que un trabajo lleva `tenant_id` y `event_id` / `outbound_id` / `notification_id`; el worker recarga lo que necesita de la base con `tenant_tx`. Los argumentos de `process_event` son solo `(tenant_id, event_id)`; los de `send_message`, `(tenant_id, outbound_id)`.
+Regla de `AGENTS.md`: **argumentos, candados y logs llevan ids, nunca teléfonos, ids de usuario ni datos personales**. La tabla de trabajos no tiene RLS y la lee quien pueda leer esa tabla, así que un trabajo lleva `tenant_id` y `event_id` / `outbound_id` / `notification_id`; el worker recarga lo que necesita de la base con `tenant_tx`. Los argumentos de `process_event` son solo `(tenant_id, event_id)`; los de `send_message`, `(tenant_id, outbound_id)`.
 
 ## Encolar dentro de la transacción
 

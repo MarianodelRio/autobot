@@ -79,13 +79,25 @@ ngrok: ## Abre el túnel al puerto 8000 (NGROK_DOMAIN en .env o en la línea de 
 
 ##@ Calidad
 
-.PHONY: test test-fast check fix api
+.PHONY: test test-fast test-db test-db-drop check fix api
 
 test: ## uv run pytest
 	$(PYTEST)
 
 test-fast: ## pytest -m "not db", sin base de datos levantada
 	$(PYTEST) -m "not db"
+
+# Nombre de la BD de test de este checkout: `test_autobot`, o con sufijo propio en un
+# worktree de git (apps/backend/tests/helpers/bd_worktree.py).
+TEST_DB = $$(cd apps/backend && uv run --quiet python -m tests.helpers.bd_worktree)
+
+test-db: ## Crea o pone al día la BD de test de este checkout en el contenedor db (en un worktree, una propia)
+	docker compose exec -T -e POSTGRES_TEST_DB="$(TEST_DB)" db bash /docker-entrypoint-initdb.d/init-roles.sh
+
+test-db-drop: ## Borra la BD de test propia de este worktree; nunca la del checkout principal
+	@name="$(TEST_DB)"; \
+	if [ "$$name" = test_autobot ]; then echo "test-db-drop: solo borra la BD de test de un worktree" >&2; exit 1; fi; \
+	docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 --no-psqlrc -U "$${POSTGRES_USER:-postgres}" -d postgres -c "DROP DATABASE IF EXISTS \"$$1\" WITH (FORCE)"' sh "$$name"
 
 check: ## Puerta de calidad del backend: ruff, mypy, import-linter, pytest
 	$(BACKEND) uv run ruff check .
@@ -212,17 +224,22 @@ server-migrate: ## Traslada el despliegue de FROM a TO (FROM= TO= [ONLY=paso])
 
 ##@ Producción
 
-SHA ?= $(shell git rev-parse origin/main)
+# Empty by default: `make deploy` then fetches and deploys origin/main, so a squash-merge
+# made on GitHub is never missed for want of a `git fetch`.
+SHA ?=
 
 .PHONY: deploy rollback backup-now backup-prune restore-test prod-manage prod-compose
 
-deploy: ## Lanza el despliegue si el CI del SHA está en verde ([SHA=])
-	@conclusion=$$(gh run list --workflow ci.yml --commit $(SHA) --json conclusion -q '.[0].conclusion'); \
+deploy: ## Lanza el despliegue si el CI del SHA está en verde ([SHA=]; sin SHA, origin/main tras git fetch)
+	@sha="$(SHA)"; \
+	if [ -z "$$sha" ]; then git fetch -q origin main && sha=$$(git rev-parse origin/main) || exit 1; fi; \
+	conclusion=$$(gh run list --workflow ci.yml --commit "$$sha" --json conclusion -q '.[0].conclusion'); \
 	if [ "$$conclusion" != success ]; then \
-		echo "CI for $(SHA) is not green (got: '$$conclusion'); refusing to deploy" >&2; \
+		echo "CI for $$sha is not green (got: '$$conclusion'); refusing to deploy" >&2; \
 		exit 1; \
-	fi
-	gh workflow run deploy.yml -f sha="$(SHA)"
+	fi; \
+	echo "Deploying $$sha"; \
+	gh workflow run deploy.yml -f sha="$$sha"
 
 # Reads the last successful deployment's `previous` SHA from the server and redeploys
 # it, with confirmation. Needs the operation SSH key (`~/.ssh/config` alias $(HOST)).

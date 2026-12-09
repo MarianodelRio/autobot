@@ -1,0 +1,17 @@
+# Orca: prepara cada worktree nuevo (cada tarea de la Software Factory va en el suyo) para
+# que los checks de `.factory/config.toml` puedan ejecutarse ahí. Lo explica
+# docs/desarrollo/tests.md («Worktrees de Orca»).
+scripts:
+  setup: |
+    set -eu
+    cd "$ORCA_WORKTREE_PATH"
+    # El .env del checkout principal (ignorado por git): docker compose lo necesita para
+    # encontrar el proyecto local. Enlace, no copia: los secretos quedan en un solo sitio.
+    if [ -f "$ORCA_ROOT_PATH/.env" ] && [ ! -e .env ]; then ln -s "$ORCA_ROOT_PATH/.env" .env; fi
+    pnpm -C apps/panel install --frozen-lockfile
+    (cd apps/backend && uv sync --frozen --quiet)
+    # Una BD de test propia en el PostgreSQL local; necesita el contenedor db levantado.
+    make test-db || echo "orca.yaml: no se pudo crear la BD de test (¿está levantado db? make up); después, make test-db" >&2
+  archive: |
+    cd "$ORCA_WORKTREE_PATH"
+    make test-db-drop || true

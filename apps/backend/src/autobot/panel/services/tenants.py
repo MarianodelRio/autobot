@@ -5,7 +5,7 @@ Every read here is scoped to one tenant; `tenant_tx` is used where the query reu
 platform code that already opens one (`activation.checklist`, `runtime.summary.
 build_summary`). Everywhere else, cross-tenant tables (`tenant_document_version`,
 `tenant_dataset_version`, `tenant_secret`) are read `.using("owner")`, same as
-`tenancy.store` (CLAUDE.md, ADR-009): they carry no `tenant_id` RLS of their own.
+`tenancy.store` (AGENTS.md, ADR-009): they carry no `tenant_id` RLS of their own.
 """
 
 from datetime import datetime
@@ -357,7 +357,7 @@ def update_secrets(slug: str, *, secrets: dict[str, str], actor: str) -> Secrets
     re-registers the webhook right after: a changed `bot_token` or
     `webhook_secret` otherwise leaves the old one in place and the panel still
     says "Registrado". Never inside `store.set_secrets`'s own transaction (no open
-    transaction during a call to Telegram, CLAUDE.md)."""
+    transaction during a call to Telegram, AGENTS.md)."""
     store.set_secrets(slug, secrets=secrets, actor=actor)
     tenant = get_tenant_or_404(slug)
     if tenant.document.channel is None or tenant.document.channel.type != "telegram":

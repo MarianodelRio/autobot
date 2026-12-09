@@ -1,0 +1,37 @@
+<!-- factory-template: docs/conventions.md@2 -->
+# Convenciones
+
+Cómo se escribe el código y los tests en este repo, en lo que no comprueba ya un linter. Léela al implementar y al revisar. Las reglas obligatorias están en `AGENTS.md`.
+
+## Código
+
+- Todo en español: código nuevo, identificadores, comentarios, documentación, commits y PR. El código existente en inglés no se traduce porque sí.
+- Python 3.14: `except A, B:` sin paréntesis es válido (PEP 758). Comprueba la sintaxis con `uv run python3`, no con el Python del sistema.
+- A `core/` solo sube lo que usan los dos packs y las utilidades genéricas sin lógica de negocio.
+- La API del panel se cambia en el backend y se regenera con `make api` (esquema, tipos del panel y `docs/referencia/api-panel.md`).
+- Un objetivo de `make`, un comando de `manage.py` o una variable de entorno nuevos se documentan en `docs/referencia/`: lo comprueban los tests de `apps/backend/tests/repo/`.
+
+## Tests
+
+- Organización, marcadores y cómo ejecutar uno solo: [tests](desarrollo/tests.md).
+- Mientras se implementa se pasan solo los tests relacionados con el cambio; al final, la suite entera (en la Factory, `swfactory task verify`) y otra vez CI en el PR.
+- Cada pack tiene su escenario de conversación y cada cambio de su flujo lo actualiza; los escenarios comprueban los límites de canal.
+- Una tabla nueva con RLS entra en el test genérico de aislamiento ([migraciones y RLS](desarrollo/migraciones-y-rls.md)).
+
+## Commits y ramas
+
+- Todo cambio va en su rama y en un PR a `main`, también fuera de la Factory; nunca force-push de una rama compartida. Commit y push solo cuando la persona lo pida.
+- Rama `<área>/<slug-corto>` (las de la Factory, como las crea `swfactory`). El título del PR, con prefijo de área (`Panel:`, `Docs:`, `Tests:`…), es el mensaje del commit en `main`.
+- El mensaje del commit es `<Área>: <resumen>` y su cuerpo dice qué cambia, por qué y cómo se ha verificado; `gh pr create --fill` (lo usa `/factory-quick`) lo toma como título y descripción del PR. El PR de una tarea lo abre `swfactory task publish` con título `CHG-N.M: …` y descripción en inglés: antes del squash se ajustan con `gh pr edit` (pendiente en swfactory#34).
+- La persona integra con squash-merge, con el CI en verde, y se borra la rama. Reglas completas en `AGENTS.md` («Forma de trabajo»).
+
+## Decisiones (ADR)
+
+- Van en `docs/arquitectura/adr/ADR-NNN-slug.md` (siguiente número libre, sin rellenar huecos), a partir de `plantilla.md` y en español; se añaden al índice `docs/arquitectura/adr/README.md` y al `nav` de `mkdocs.yml`. Las referencias de la Factory a `docs/decisions/` y a su plantilla en inglés no aplican aquí (pendiente en swfactory#32).
+- Un ADR se puede corregir o ampliar en su sitio, con su `**Estado:**` al día; uno nuevo solo cuando la decisión cambia de verdad, y el antiguo pasa a `**Estado:** sustituida por ADR-NNN`.
+
+## Trampas conocidas
+
+- Zensical no admite `README.md` e `index.md` en la misma carpeta: el índice de `docs/` es `docs/index.md`. (2026-12-09, `/factory-init`)
+- `make docs-check` falla con una página que no está en el `nav` o con un enlace Markdown a un fichero fuera de `docs/`. ([documentación](desarrollo/documentacion.md))
+- Las tareas comparten el PostgreSQL local, pero cada worktree tiene su propia base de test (`test_autobot_<hash>`), que crea `make test-db` desde el setup de `orca.yaml`; necesita el contenedor `db` levantado. Si `make test` no encuentra la base, `make test-db` en el worktree. ([tests](desarrollo/tests.md#worktrees-de-orca); 2026-12-09, aviso de `swfactory doctor`)

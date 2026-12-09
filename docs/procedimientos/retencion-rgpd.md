@@ -7,7 +7,7 @@ antes de tocar la limpieza automática.
 
 !!! warning "Aprobación humana explícita"
     Actuar sobre datos de producción (exportar, olvidar, purgar, activar la limpieza)
-    requiere aprobación humana explícita y lo ejecuta una persona (`CLAUDE.md`). Ningún
+    requiere aprobación humana explícita y lo ejecuta una persona (`AGENTS.md`). Ningún
     agente lo hace. `contact_forget` y `tenant_purge` son irreversibles.
 
 ## Objetivo, cuándo y requisitos

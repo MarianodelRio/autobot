@@ -17,11 +17,11 @@ Ambos usan el grupo de dependencias `docs` del backend (`zensical==0.1.3` en `ap
 
 - La navegación vive en `nav` de `mkdocs.yml`. Una página que no está ahí no aparece en el menú: añade la ruta al `nav` en el mismo cambio.
 - Las carpetas no siguen el nombre de la sección del menú: `docs/arquitectura/` es **Conceptos**, `docs/arquitectura/adr/` es **Decisiones** y `docs/procedimientos/` es **Operación**.
-- `docs/README.md` es la página de Inicio.
+- `docs/index.md` es la página de Inicio (antes `docs/README.md`; Zensical no admite los dos en la misma carpeta).
 
 ## Convenciones
 
-- Español claro, frases cortas. Código, identificadores y comandos, en inglés.
+- Español claro, frases cortas. Todo en español, también el código y los identificadores nuevos; los comandos y nombres de herramientas se citan tal cual.
 - Cada página empieza con un párrafo de "qué es y cuándo leerla", sigue con secciones `##` y termina con "Dónde está el código" y/o "Relacionado".
 - **Referencias a código** en backticks, con la ruta desde la raíz y el símbolo, sin números de línea: `apps/backend/src/core/pack.py` (`Pack`). No uses enlaces Markdown a ficheros fuera de `docs/`: rompen la build estricta.
 - **Enlaces entre páginas**: relativos a otro `.md`, con ancla si hace falta (`../procedimientos/despliegue.md#seccion`).

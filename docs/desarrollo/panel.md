@@ -89,7 +89,7 @@ La API del panel vive en `apps/backend/src/autobot/panel/` y se sirve en `/api/p
 
 Pasos:
 
-1. **Servicio.** Escribe la lógica en `services/`. Las consultas del panel van **siempre con `.using("owner")` explícito**: el rol `fp_owner` es el único que salta RLS y está permitido solo aquí, en migraciones, comandos de operación y `tenancy.store` (`CLAUDE.md`). Nunca sin ese `using`.
+1. **Servicio.** Escribe la lógica en `services/`. Las consultas del panel van **siempre con `.using("owner")` explícito**: el rol `fp_owner` es el único que salta RLS y está permitido solo aquí, en migraciones, comandos de operación y `tenancy.store` (`AGENTS.md`). Nunca sin ese `using`.
 2. **Auditoría.** Toda escritura registra un evento con `autobot.ops.audit.record(actor=..., action="<área>.<verbo>", summary=..., tenant_id=..., target_type=..., target_id=...)`, **en la misma transacción** que el cambio (`transaction.atomic(using="owner")`): o se guardan los dos o ninguno. `details` no admite claves con forma de secreto (`token`, `password`…). Un ejemplo completo en `services/demo_invites.py` (`create_invite`).
 3. **Router.** Define los `Schema` de entrada y salida, valida los límites en la entrada (`Field(ge=..., le=...)`) y llama al servicio con `actor=request.user.username`. Errores esperados: `ApiError(code, message, status)` (`panel/errors.py`), que sale como `{"code", "message", "details"}`; los de validación salen como 422.
 4. **Autenticación.** No hay que hacer nada: `api = NinjaAPI(..., auth=PanelAuth())` exige sesión con TOTP verificado en todas las rutas, y las escrituras llevan además el chequeo de CSRF. Solo `auth/csrf` y `auth/login` están fuera. No añadas `auth=None` a una ruta nueva.

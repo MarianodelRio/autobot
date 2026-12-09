@@ -46,7 +46,7 @@ Contratos y utilidades sin Django ni lógica de negocio.
 
 - `registry.py`: único punto por el que `autobot` llama a los packs.
 - `salon/`: pack de peluquería (`pack.py`, `conversation.py`, `booking.py`, `slots.py`, `sweep.py`, `config.py`, `template/`…).
-- `bus/`: pack de horarios de autobús, con identificadores en español heredados (`pack.py`, `conversation.py`, `matcher.py`, `loader.py`, `formato/`, `template/`…).
+- `bus/`: pack de horarios de autobús; conserva sus identificadores heredados en español (`pack.py`, `conversation.py`, `matcher.py`, `loader.py`, `formato/`, `template/`…).
 
 ### `apps/backend/src/config/`
 

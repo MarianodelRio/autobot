@@ -17,7 +17,7 @@
 # replaces the one of FROM in GitHub at the `finish` step.
 #
 # Idempotent per step; every destructive or externally-visible step asks for
-# confirmation first (CLAUDE.md: infrastructure changes need explicit approval).
+# confirmation first (AGENTS.md: infrastructure changes need explicit approval).
 # `--only=STEP` re-runs one step (useful after fixing something mid-migration).
 #
 # Usage: deploy/scripts/server-migrate.sh FROM TO [--only=STEP]

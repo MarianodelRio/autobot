@@ -57,6 +57,14 @@ DJANGO_SETTINGS_MODULE=config.settings_dev uv run pytest -k "otro_dia and telegr
 
 Los tests con BD usan `test_<nombre>`, que crea `init-roles.sh` junto con los roles. Aplican las migraciones como `fp_owner`, ejecutan `apply_grants` y consultan como `fp_app`, es decir, bajo RLS.
 
+Mientras se implementa se pasan solo los tests relacionados con el cambio; al final, la suite entera (en la Software Factory, `swfactory task verify` la ejecuta con `make test`) y otra vez CI en el PR.
+
+### Worktrees de Orca
+
+Cada tarea de la Software Factory va en su propio worktree, y varias pueden pasar la suite a la vez contra el mismo PostgreSQL local. Para que no se pisen, en un worktree enlazado de git la base de test lleva un sufijo sacado de su ruta (`test_autobot_<hash>`; la regla está en `apps/backend/tests/helpers/bd_worktree.py`). El checkout principal y CI siguen usando `test_autobot`.
+
+`orca.yaml`, en la raíz, es el script de setup que Orca ejecuta al crear cada worktree: enlaza el `.env` del checkout principal (lo necesita `docker compose`), instala las dependencias del panel y del backend y crea la base con `make test-db`, que necesita el contenedor `db` levantado (`make up`). Si no lo estaba, se repite `make test-db` en el worktree; sin la base, `make test` se detiene con un mensaje que lo dice. Al archivar el worktree, `make test-db-drop` borra su base; Orca solo ejecuta ese paso si se pide (`--run-hooks`), así que una base huérfana se borra a mano con el mismo comando desde su worktree antes de quitarlo.
+
 ## Qué hacen `conftest.py`, `helpers/` y `toy_pack`
 
 `apps/backend/tests/conftest.py`:
@@ -74,7 +82,7 @@ Los tests con BD usan `test_<nombre>`, que crea `init-roles.sh` junto con los ro
 
 ## Escenarios de conversación
 
-Cada pack debe tener su escenario de conversación, y cada cambio de su flujo lo actualiza (`CLAUDE.md`). El arnés está en `apps/backend/src/core/testing/harness.py` (`Conversation`). Reproduce cada turno como `process_event`, pero sin base de datos ni red:
+Cada pack debe tener su escenario de conversación, y cada cambio de su flujo lo actualiza (`AGENTS.md`). El arnés está en `apps/backend/src/core/testing/harness.py` (`Conversation`). Reproduce cada turno como `process_event`, pero sin base de datos ni red:
 
 ```mermaid
 flowchart LR

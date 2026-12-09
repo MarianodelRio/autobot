@@ -154,7 +154,7 @@ Son obligatorios para cada pack y cada cambio de su flujo. Usan el arnés `core/
 
 **`salon`** (peluquería) gestiona reservas sobre Google Calendar: pedir, mover y cancelar citas, con huecos libres comprobados de nuevo antes de escribir e ids deterministas para que reintentar no duplique. Declara un periódico `calendar_sweep` (cada 15 minutos: recordatorios y avisos de citas manuales), una comprobación de salud del calendario, dos plantillas de WhatsApp (confirmación y recordatorio), cuatro tipos de aviso al dueño y un resumen con citas e ingresos. Su configuración: [Pack salon](../referencia/packs/salon.md).
 
-**`bus`** (autobuses) responde consultas de horarios por origen, destino y día con un dataset versionado (`timetable`) que se sube a la biblioteca de datasets. No usa calendario ni tiene periódicos ni plantillas. Su configuración: [Pack bus](../referencia/packs/bus.md). Es la excepción a la regla de idioma del código: conserva identificadores en español (`Localidad`, `Viaje`).
+**`bus`** (autobuses) responde consultas de horarios por origen, destino y día con un dataset versionado (`timetable`) que se sube a la biblioteca de datasets. No usa calendario ni tiene periódicos ni plantillas. Su configuración: [Pack bus](../referencia/packs/bus.md). Conserva sus identificadores heredados en español (`Localidad`, `Viaje`); el resto del código existente está en inglés y no se traduce porque sí.
 
 Para crear un pack nuevo: [Añadir un pack](../desarrollo/anadir-un-pack.md).
 

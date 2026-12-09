@@ -3,7 +3,7 @@
 Lista de comprobación práctica para crear una tabla nueva con datos de cliente sin romper el aislamiento entre negocios. Léela antes de tocar un modelo o escribir una migración. El concepto (qué es RLS, qué roles hay y por qué) se explica en [Tenants y RLS](../arquitectura/tenants-y-rls.md); aquí solo está el procedimiento.
 
 !!! warning "Requiere aprobación humana"
-    Las migraciones que tocan RLS, roles o borrados necesitan aprobación humana explícita (`CLAUDE.md`). Una tabla nueva con políticas RLS es una de ellas: prepara el cambio, anota que espera aprobación y no lo des por cerrado sin ella.
+    Las migraciones que tocan RLS, roles o borrados necesitan aprobación humana explícita (`AGENTS.md`). Una tabla nueva con políticas RLS es una de ellas: prepara el cambio, anota que espera aprobación y no lo des por cerrado sin ella.
 
 ## Cómo están organizadas las migraciones
 

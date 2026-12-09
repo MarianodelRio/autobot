@@ -4,7 +4,7 @@ Un efecto es todo lo que sale de la base de datos y no se puede deshacer: un men
 
 ## Las reglas
 
-Vienen de `CLAUDE.md` y todo el código las sigue:
+Vienen de `AGENTS.md` y todo el código las sigue:
 
 - **Todo efecto externo es idempotente.** Repetir la operación con la misma clave no repite el efecto.
 - **Un envío ambiguo no se reintenta a ciegas.** Si no sabemos si salió, el estado es `unknown`: primero se concilia con el estado del proveedor y, si pasado el plazo no hay evidencia, se reenvía **una sola vez** y solo si su clase declara que un duplicado es inocuo; si no, decide una persona ([ADR-026](adr/ADR-026-conciliacion-de-envios-ambiguos.md)).
