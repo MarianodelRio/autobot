@@ -16,7 +16,6 @@ config:
   links: {}
   start_menu_towns: [Posadas, Córdoba, Almodóvar del Río, Palma del Río]
   next_day_search_days: 45
-  schedule_disclaimer: Horarios orientativos; confirma con la compañía.
 status: active
 demo:
   description: Consulta horarios entre pueblos
