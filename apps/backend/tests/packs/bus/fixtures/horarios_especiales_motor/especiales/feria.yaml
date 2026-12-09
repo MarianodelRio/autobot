@@ -1,0 +1,26 @@
+# Ids en orden distinto al de los nombres: `Consulta.especiales` sigue el de los ids.
+nombre: Feria de Alfa
+fechas:
+  - 10/03/2027 - 12/03/2027
+  - 14/03/2027
+resto: habitual
+lineas:
+  linea-horario: horario
+  linea-refuerzo: refuerzo
+  linea-sin-servicio: sin_servicio
+  linea-sin-datos: sin_datos
+  linea-epsilon: horario
+horarios:
+  - linea: linea-horario
+    tabla: |
+      AAA    BBB
+      09:15  09:45
+  - linea: linea-refuerzo
+    tabla: |
+      AAA    CCC
+      07:00  07:30
+      12:00  12:30
+  - linea: linea-epsilon
+    tabla: |
+      AAA    EEE
+      10:00  10:40

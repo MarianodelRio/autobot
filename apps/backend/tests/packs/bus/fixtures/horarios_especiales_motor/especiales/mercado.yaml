@@ -1,0 +1,11 @@
+nombre: Abastos de Eta
+fechas:
+  - 11/03/2027
+resto: habitual
+lineas:
+  linea-habitual: refuerzo
+horarios:
+  - linea: linea-habitual
+    tabla: |
+      AAA    BBB    GGG
+      13:00  13:20  13:40
