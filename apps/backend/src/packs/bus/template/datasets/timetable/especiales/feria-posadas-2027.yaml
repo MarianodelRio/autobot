@@ -1,0 +1,19 @@
+# horarios/especiales/feria-posadas-2027.yaml — demo-autobuses.
+# Especial inventado de tipo refuerzo: los días de la feria, la línea directa
+# mantiene su horario y añade un viaje de ida a mediodía y una vuelta de noche.
+nombre: Feria de Posadas
+fechas:
+  - 10/03/2027 - 12/03/2027
+resto: habitual
+lineas:
+  posadas-cordoba-directo: refuerzo
+horarios:
+  - linea: posadas-cordoba-directo
+    tabla: |
+      POS    COR
+      12:00  12:35
+
+  - linea: posadas-cordoba-directo
+    tabla: |
+      COR    POS
+      22:00  22:35

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.bus import formato
-from packs.bus.modelo import Linea, Localidad, Modelo, Viaje
+from packs.bus.modelo import Especial, Linea, Localidad, Modelo, Viaje
 
 
 class HorariosInvalidos(Exception):
@@ -40,8 +40,10 @@ class Horarios:
     # localidad -> viajes que paran en alguna parada de esa localidad
     localidad_viajes: dict[str, tuple[Viaje, ...]]
     # Todos los viajes, en el orden de `modelo.lineas` y, dentro de cada línea, de
-    # `linea.viajes`; `localidad_viajes_idx` son las posiciones (ascendentes) de
-    # `localidad_viajes` en esta tupla, un id entero estable para intersecar.
+    # `linea.viajes`, y después los de los especiales (por id de especial, en el
+    # orden de `especial.viajes`); `localidad_viajes_idx` son las posiciones
+    # (ascendentes) de `localidad_viajes` en esta tupla, un id entero estable para
+    # intersecar. `localidad_viajes` también incluye los viajes especiales.
     viajes: tuple[Viaje, ...] = ()
     localidad_viajes_idx: dict[str, tuple[int, ...]] = field(default_factory=dict)
     # línea -> fecha -> (nombre del festivo, id de localidad): los festivos
@@ -52,6 +54,10 @@ class Horarios:
     # pendientes), en orden alfabético por nombre normalizado. El propio dict
     # está ordenado por título de línea normalizado.
     lineas_pueblos: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # línea -> fecha -> (especial, estado efectivo de la línea en él), solo para
+    # los estados distintos de `habitual`: qué especial afecta a cada (línea,
+    # fecha). La validación garantiza como mucho uno.
+    especiales_por_linea: dict[str, dict[date, tuple[Especial, str]]] = field(default_factory=dict)
     # (origen, destino) -> lo que solo depende del par; lo rellena `query`.
     cache_pares: dict[tuple[str, str], Any] = field(
         default_factory=dict, init=False, repr=False, compare=False
@@ -127,6 +133,25 @@ def calcular_festivos_por_linea(
     return resultado
 
 
+def calcular_especiales_por_linea(
+    modelo: Modelo,
+) -> dict[str, dict[date, tuple[Especial, str]]]:
+    """línea -> fecha -> (especial, estado efectivo) de los especiales que
+    afectan a cada línea (estado distinto de `habitual`, contando `resto`).
+    Único sitio que lo decide; lo usa `cargar()`."""
+    resultado: dict[str, dict[date, tuple[Especial, str]]] = {}
+    for eid in sorted(modelo.especiales):
+        especial = modelo.especiales[eid]
+        for lid in modelo.lineas:
+            estado = especial.estado(lid)
+            if estado == "habitual":
+                continue
+            por_fecha = resultado.setdefault(lid, {})
+            for fecha in especial.fechas:
+                por_fecha.setdefault(fecha, (especial, estado))
+    return resultado
+
+
 def cargar(directorio: Path | str) -> Horarios:
     """Valida `horarios/` y construye `Horarios`. Lanza `HorariosInvalidos`
     si hay algún error; nunca devuelve un resultado parcial."""
@@ -144,17 +169,22 @@ def cargar(directorio: Path | str) -> Horarios:
     for codigo, parada in modelo.paradas.items():
         localidad_paradas.setdefault(parada.localidad, set()).add(codigo)
 
-    for linea in modelo.lineas.values():
-        for viaje in linea.viajes:
-            indice = len(todos)
-            todos.append(viaje)
-            localidades_del_viaje = {
-                modelo.paradas[paso.parada].localidad
-                for paso in viaje.pasos
-                if paso.parada in modelo.paradas
-            }
-            for localidad_id in localidades_del_viaje:
-                localidad_idx.setdefault(localidad_id, []).append(indice)
+    # Primero los viajes de las líneas y después los de los especiales: así el
+    # orden de los viajes normales no cambia respecto a un dataset sin especiales.
+    viajes_lineas = [v for linea in modelo.lineas.values() for v in linea.viajes]
+    viajes_especiales = [
+        v for eid in sorted(modelo.especiales) for v in modelo.especiales[eid].viajes
+    ]
+    for viaje in (*viajes_lineas, *viajes_especiales):
+        indice = len(todos)
+        todos.append(viaje)
+        localidades_del_viaje = {
+            modelo.paradas[paso.parada].localidad
+            for paso in viaje.pasos
+            if paso.parada in modelo.paradas
+        }
+        for localidad_id in localidades_del_viaje:
+            localidad_idx.setdefault(localidad_id, []).append(indice)
 
     return Horarios(
         modelo=modelo,
@@ -168,4 +198,5 @@ def cargar(directorio: Path | str) -> Horarios:
         localidad_viajes_idx={lid: tuple(indices) for lid, indices in localidad_idx.items()},
         festivos_por_linea=calcular_festivos_por_linea(modelo),
         lineas_pueblos=calcular_lineas_pueblos(modelo),
+        especiales_por_linea=calcular_especiales_por_linea(modelo),
     )

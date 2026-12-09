@@ -16,7 +16,7 @@ from packs.bus import conversation
 from packs.bus.config import BusConfig
 from packs.bus.datos import Datos
 from packs.bus.loader import HorariosInvalidos
-from packs.bus.pack import DATASET_DIR, load_data, pack
+from packs.bus.pack import DATASET_DIR, TIMETABLE_DATASET, dataset_summary, load_data, pack
 from tests.packs.bus.demo import CONFIG, HORARIOS_FICTICIOS
 
 
@@ -93,6 +93,65 @@ def test_load_data_falla_con_un_dataset_invalido(tmp_path: Path) -> None:
     (tenant / DATASET_DIR / "paradas.yaml").write_text("localidades: [\n", encoding="utf-8")
     with pytest.raises(HorariosInvalidos):
         load_data(sample_tenant(), CONFIG, tenant)
+
+
+# Dos especiales con los ids en orden inverso al de sus nombres; `feria` lleva
+# un viaje a Zarfe, una localidad sin ninguna línea normal.
+ESPECIALES = {
+    "a-feria.yaml": """\
+nombre: Zoco de Riomayor
+fechas:
+  - 10/03/2027 - 11/03/2027
+resto: habitual
+lineas:
+  pozoluengo-riomayor: refuerzo
+horarios:
+  - linea: pozoluengo-riomayor
+    tabla: |
+      POZ    RIO    ZAR
+      12:00  12:45  13:00
+""",
+    "b-obras.yaml": """\
+nombre: Abril sin Odalla
+fechas:
+  - 05/04/2027
+resto: habitual
+lineas:
+  riomayor-odalla: sin_servicio
+""",
+}
+
+
+def _con_especiales(tmp_path: Path) -> Path:
+    tenant = _tenant_dir(tmp_path)
+    especiales = tenant / DATASET_DIR / "especiales"
+    especiales.mkdir()
+    for nombre, contenido in ESPECIALES.items():
+        (especiales / nombre).write_text(contenido, encoding="utf-8")
+    return tenant
+
+
+def test_dataset_summary_lista_los_especiales_por_nombre(tmp_path: Path) -> None:
+    resumen = dataset_summary(TIMETABLE_DATASET, _con_especiales(tmp_path) / DATASET_DIR)
+    assert resumen["especiales"] == ["Abril sin Odalla", "Zoco de Riomayor"]
+    assert "Zarfe" in resumen["pueblos"]
+
+
+def test_dataset_summary_sin_especiales_da_una_lista_vacia(tmp_path: Path) -> None:
+    sin = dataset_summary(TIMETABLE_DATASET, _tenant_dir(tmp_path / "sin") / DATASET_DIR)
+    con = dataset_summary(TIMETABLE_DATASET, _con_especiales(tmp_path / "con") / DATASET_DIR)
+    assert sin["especiales"] == []
+    assert sin["lineas"] == con["lineas"]
+    assert con["viajes"] == sin["viajes"] + 3  # el viaje especial pasa por 3 localidades
+
+
+def test_load_data_carga_especiales_y_acepta_un_pueblo_con_solo_viajes_especiales(
+    tmp_path: Path,
+) -> None:
+    config = BusConfig.model_validate(_config(start_menu_towns=["Riomayor", "Zarfe"]))
+    datos = load_data(sample_tenant(), config, _con_especiales(tmp_path))
+    assert set(datos.horarios.modelo.especiales) == {"a-feria", "b-obras"}
+    assert datos.menu_origen == ("riomayor", "zarfe")
 
 
 def test_declaracion() -> None:
