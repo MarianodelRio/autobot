@@ -236,32 +236,6 @@ def msg_resultado(
     destino_nombre: str,
     fecha: date,
     hoy: date | None = None,
-) -> str:
-    """El resultado de una consulta, cerrado con el aviso de horarios orientativos
-    (`cfg.schedule_disclaimer`) cuando el mensaje habla de horarios. El aviso siempre
-    cabe: el cuerpo se recorta antes para dejarle sitio."""
-    aviso = cfg.schedule_disclaimer.strip()
-    reserva = len(aviso) + 2 if aviso else 0
-    texto = _msg_resultado(
-        cfg, consulta, horarios, origen_nombre, destino_nombre, fecha, hoy, MAX_TEXT - reserva
-    )
-    if aviso and consulta.estado not in _SIN_AVISO:
-        return f"{texto}\n\n{aviso}"
-    return texto
-
-
-# Estados que no hablan de horarios: no llevan el aviso.
-_SIN_AVISO = frozenset({"no_vendible", "sin_trayecto"})
-
-
-def _msg_resultado(
-    cfg: BusConfig,
-    consulta: Consulta,
-    horarios: Horarios,
-    origen_nombre: str,
-    destino_nombre: str,
-    fecha: date,
-    hoy: date | None = None,
     limite: int = MAX_TEXT,
 ) -> str:
     """Mensaje de resultado. `consulta.estado` decide el
