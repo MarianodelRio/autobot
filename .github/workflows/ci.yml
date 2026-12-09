@@ -183,6 +183,16 @@ jobs:
         run: |
           uv export --locked --all-groups --no-emit-project --format requirements.txt -o "$RUNNER_TEMP/requirements.txt"
           uvx pip-audit==2.10.1 --disable-pip --require-hashes -r "$RUNNER_TEMP/requirements.txt"
+      # Aquí y no en `panel`: `audit` corre siempre, también cuando `changes` salta `panel`.
+      # Solo lee pnpm-lock.yaml; no instala dependencias.
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          package_json_file: apps/panel/package.json
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - name: pnpm audit (production dependencies)
+        run: pnpm -C apps/panel audit --prod --audit-level high
 
   forbidden-terms:
     runs-on: ubuntu-24.04
@@ -258,8 +268,6 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/panel/pnpm-lock.yaml
       - run: pnpm -C apps/panel install --frozen-lockfile
-      - name: pnpm audit (production dependencies)
-        run: pnpm -C apps/panel audit --prod --audit-level high
       - name: Generated API types are committed
         run: |
           pnpm -C apps/panel gen:api

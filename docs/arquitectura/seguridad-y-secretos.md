@@ -117,7 +117,7 @@ El trabajo `forbidden-terms` de CI ejecuta `deploy/scripts/check-forbidden-terms
 
 ## Cadena de suministro y análisis en CI
 
-CI no usa secretos propios: todos los jobs corren con `contents: read` y solo `image` añade `packages: write`. Qué se escanea y cómo tratar un fallo:
+CI no usa secretos propios: todos los jobs corren con `contents: read`; `changes` añade `actions: read` y `pull-requests: read` (consulta el CI del PR integrado) y solo `image` añade `packages: write`. Qué se escanea y cómo tratar un fallo:
 
 | Control | Qué hace | Si falla |
 |---|---|---|

@@ -56,8 +56,9 @@ eso las migraciones solo añaden.
 
 ```mermaid
 flowchart TD
-    A[push a main] --> B[CI: lint, test, audit, panel, forbidden-terms, deploy-smoke]
-    B -->|todos en verde| C[job image: autobot y autobot-panel por SHA en GHCR]
+    A[push a main] --> Z["CI: changes decide qué jobs pesados repetir"]
+    Z --> B[CI: lint, audit, forbidden-terms y, si hacen falta, test, panel, deploy-smoke]
+    B -->|ninguno en rojo| C[job image: autobot y autobot-panel por SHA en GHCR]
     C --> D["make deploy: CI verde para el SHA"]
     D --> E[gh workflow run deploy.yml]
     E --> F[entorno production: aprobación de un revisor]
@@ -92,11 +93,12 @@ siempre, en paralelo, y `image` espera a todos:
 |---|---|
 | `lint` | Que no haya datos de clientes ni ficheros de `var/` en git; `ruff check` y `ruff format --check`; `shellcheck` de `deploy/scripts/*.sh`, `deploy/postgres/*.sh` y `apps/backend/src/tools/*/*.sh`; `mypy`; `import-linter` (capas de `core`, `integrations` y `packs`) |
 | `test` | PostgreSQL 18 de servicio con los roles de `init-roles.sh`; `pytest`; `makemigrations --check` y `lintmigrations`; que `apps/panel/openapi.json` esté al día con el backend |
-| `audit` | `pip-audit` sobre las dependencias bloqueadas de `uv.lock` |
+| `changes` | Decide qué jobs pesados hacen falta (arriba); no comprueba nada |
+| `audit` | `pip-audit` sobre las dependencias bloqueadas de `uv.lock` y `pnpm audit --prod --audit-level high` sobre las del panel. Corre siempre |
 | `secrets-scan` | `gitleaks` sobre todo el historial de git, con `.gitleaks.toml` |
 | `dockerfile-lint` | `hadolint` sobre los dos Dockerfile y `actionlint` sobre los workflows |
 | `forbidden-terms` | `deploy/scripts/check-forbidden-terms.py`: ningún fichero versionado contiene nombres de clientes reales (solo se guardan sus hashes) |
-| `panel` | En `apps/panel/`: tipos de la API (`schema.d.ts`) y `routeTree.gen.ts` versionados y al día, `biome`, `tsc`, `vitest`, el build y `pnpm audit --prod --audit-level high` |
+| `panel` | En `apps/panel/`: tipos de la API (`schema.d.ts`) y `routeTree.gen.ts` versionados y al día, `biome`, `tsc`, `vitest` y el build |
 | `deploy-smoke` | Que `compose.yaml` + `compose.prod.yaml` y los de local sean válidos; que los dos Caddyfile pasen `caddy validate` con las imágenes reales; que `make restore-test` (copia de seguridad y restauración completas) funcione sobre la imagen recién construida |
 
 !!! note

@@ -32,7 +32,7 @@ haz un `restic check` completo antes de fiarte del repositorio.
 
 ## Dependencias
 
-No hay Dependabot: las subidas se hacen a mano, en un commit con CI en verde. Las auditorías (`pip-audit`, `pnpm audit`, Trivy sobre la imagen) solo se ejecutan con cada push a `main`, así que un mes sin commits es un mes sin revisar vulnerabilidades nuevas.
+No hay Dependabot: las subidas se hacen a mano, en un commit con CI en verde. Las auditorías (`pip-audit`, `pnpm audit`, Trivy sobre la imagen) solo se ejecutan con cada PR y cada push a `main`, siempre, aunque `changes` salte otros jobs, así que un mes sin commits es un mes sin revisar vulnerabilidades nuevas.
 
 - **Backend:** `uv lock --upgrade` en `apps/backend/` (o `--upgrade-package <nombre>`) y `make check`.
 - **Panel:** `pnpm -C apps/panel outdated` y `pnpm -C apps/panel update`, con sus tests.
