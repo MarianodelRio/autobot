@@ -1,0 +1,36 @@
+change: CHG-1
+design_digest: sha256:b852a18099b71cb9d4f8ef08a093e4dceaaaab136570919fab745e9de3634e1e
+tasks:
+- id: CHG-1.1
+  title: Remove schedule_disclaimer from BusConfig and message formatting
+  depends_on: []
+  complexity: normal
+  review:
+  - quality
+  - conformance
+  scope:
+  - apps/backend/src/packs/bus/config.py
+  - apps/backend/src/packs/bus/messages.py
+  - apps/backend/src/packs/bus/template/document.yaml
+  - apps/backend/tests/packs/bus/test_legal.py
+  integrate: pr
+  acceptance:
+    AC-01: bash -c "! grep -rn 'schedule_disclaimer\|DEFAULT_DISCLAIMER' apps/backend/src/packs/bus"
+    AC-02: uv run pytest apps/backend/tests/packs/bus/test_legal.py apps/backend/tests/packs/bus/test_escenarios.py
+- id: CHG-1.2
+  title: Drop the panel field and update pack documentation
+  depends_on:
+  - CHG-1.1
+  complexity: trivial
+  review:
+  - quality
+  scope:
+  - apps/backend/src/autobot/panel/services/forms.py
+  - apps/panel/openapi.json
+  - docs/referencia/packs/bus.md
+  - docs/desarrollo/anadir-un-pack.md
+  integrate: pr
+  acceptance:
+    AC-03: bash -c "! grep -n 'schedule_disclaimer' apps/backend/src/autobot/panel/services/forms.py"
+    AC-04: bash -c "! grep -n 'schedule_disclaimer\|orientativ' docs/referencia/packs/bus.md
+      docs/desarrollo/anadir-un-pack.md && make docs-check"
