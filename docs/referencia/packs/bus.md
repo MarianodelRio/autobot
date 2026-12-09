@@ -203,6 +203,43 @@ Bajar, editar, validar y subir una versión nueva (`make bus-*`, la biblioteca y
 aplicación a cada cliente) es un procedimiento: está en
 [horarios de bus](../../procedimientos/horarios-bus.md).
 
+### Horarios especiales
+
+`especiales/<id>.yaml` (directorio opcional, un fichero por periodo, id `a-z0-9-`) declara, con
+fechas concretas **con año**, que una o varias líneas dejan de seguir su horario normal esos
+días ([ADR-032](../../arquitectura/adr/ADR-032-horarios-especiales-por-periodo-en-bus.md)):
+
+```yaml
+# especiales/navidad-2026.yaml
+nombre: Navidad y Año Nuevo   # visible al cliente, 1-40 caracteres
+fechas:                       # fechas o rangos con año, inclusivos, sin repetir día
+  - 24/12/2026 - 25/12/2026
+  - 31/12/2026 - 01/01/2027
+resto: sin_servicio           # obligatorio: habitual | sin_servicio (líneas no nombradas)
+lineas:                       # obligatorio (puede ser {}): estado de cada línea nombrada
+  linea-a: horario
+  linea-b: sin_servicio
+horarios:                     # opcional: tablas de las líneas en horario o refuerzo
+  - linea: linea-a
+    tabla: |
+      AAA    BBB    CCC
+      06:30  06:40  06:55
+```
+
+| Estado de la línea | Esas fechas… |
+|---|---|
+| `horario` | solo las tablas del especial; su horario normal no cuenta |
+| `refuerzo` | lo que daría sin el especial, más las tablas del especial |
+| `sin_servicio` | no tiene servicio |
+| `sin_datos` | «horario no disponible» |
+| `habitual` | como si no hubiera especial (incluido el sin servicio general) |
+
+Una tabla de `horarios` usa el mismo formato de celdas que las de línea, con `linea:` en vez de
+`temporada:`/`dias:`; no admite `bus:`, ni la observación `solo_viernes_lectivo`, propias de
+viajes que se repiten cada temporada. Dos especiales no pueden afectar a la misma (línea, fecha);
+un especial con una fecha dentro de `sin_servicio_todas_las_lineas` lo sustituye para las líneas
+que afecta.
+
 ## Resumen mensual al dueño
 
 El pack declara un único gancho `summary` para el resumen periódico al dueño
@@ -234,8 +271,9 @@ Su dataset es ficticio. Al crear un negocio desde la plantilla se vacían `busin
 ## Dónde está el código
 
 - `apps/backend/src/packs/bus/formato/`: el único parser y validador del dataset (`validar()`), un módulo por
-  fichero (`localidades`, `calendario`, `observaciones`, `linea` y `tabla`, `buses`) más `temporadas` y
-  `normalizar`, que usa también el motor de consulta. El modelo (`Modelo`, `Linea`, `Viaje`…) está en `modelo.py`.
+  fichero (`localidades`, `calendario`, `observaciones`, `linea` y `tabla`, `buses`, `especiales`) más
+  `temporadas` y `normalizar`, que usa también el motor de consulta. El modelo (`Modelo`, `Linea`, `Viaje`,
+  `Especial`…) está en `modelo.py`.
 - `loader.py` calcula al cargar los índices (`localidad_viajes`, `lineas_pueblos`, `lineas_con_pueblos`) y
   `query.py` guarda por par origen-destino lo que no depende de la fecha, para que listar siete días o buscar
   el siguiente día con salidas no repita el trabajo.

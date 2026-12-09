@@ -37,7 +37,7 @@ Comportamiento actual, verificado en el código:
   `revision._render_tabla_horario` y `diff._comparar_tabla` se pueden reutilizar con otros viajes;
   `validar.main` no admite inyectar la fecha de hoy).
 
-Motivo: la empresa del primer cliente `bus` (`autocares-ss`) ha enviado un horario completo
+Motivo: la empresa del primer cliente `bus` (`cliente-bus`) ha enviado un horario completo
 distinto para el 24, 25 y 31 de diciembre de 2026 y el 1 de enero de 2027 (los cuatro días,
 confirmado por la empresa), que sustituye al normal en sus 15 líneas. Habrá también casos de
 una o dos líneas (ferias locales) que cambian o **añaden** viajes unos días.
@@ -172,10 +172,10 @@ fechas:                       # fechas o rangos con año, inclusivos, sin repeti
   - 31/12/2026 - 01/01/2027
 resto: sin_servicio           # obligatorio: habitual | sin_servicio
 lineas:                       # obligatorio (puede ser {}): estado de cada línea nombrada
-  adamuz-cordoba: horario
-  pozoblanco-estacion-ave: sin_servicio
+  linea-a: horario
+  linea-b: sin_servicio
 horarios:                     # opcional
-  - linea: adamuz-cordoba
+  - linea: linea-a
     tabla: |
       ALG    ADA    VFC    RAB    COR
       06:30  06:40  06:55  07:20  07:35
@@ -438,11 +438,11 @@ principal cuando CHG-2.1 y CHG-2.3 estén en `main`; el paso g necesita las tres
 
 | Paso | Quién |
 |---|---|
-| a. Versión vigente bajada a `var/datos/autocares-ss/timetable/` (`make bus-bajar … PROD=1`) | persona — hecho el 2026-12-09 |
-| b. Excel guardado en `var/datos/autocares-ss/excel/HORARIOS NAVIDAD 2026.xlsx` (ignorado por git) | agente — hecho el 2026-12-09 |
-| c. Transcribir a `especiales/navidad-2026.yaml`: fechas 24/12/2026, 25/12/2026, 31/12/2026 y 01/01/2027; las 15 líneas con su estado (`pozoblanco-estacion-ave: sin_servicio`); ignorar las filas ocultas (BELAL‑POZ 8, 10, 14, 16) y la columna de notas internas; nombres del Excel a códigos de `paradas.yaml` | agente, en local, a petición |
-| d. Lista de dudas para la empresa: celdas amarillas (¿a demanda?), horas con `*` («no tiene parada en El Pedrera»), «pasa por Rivero» / «parada dentro de Los Mochos», Badajoz solo con el tramo Córdoba–Zafra, erratas, y el texto del Excel «25 DICIEMBRE Y 1 DE ENERO – NO HAY SERVICIOS» frente a la confirmación de que esos días hay servicio | agente la prepara, persona la pregunta |
-| e. `make bus-formatear`, `make bus-validar` y `make bus-revision NOMBRE=autocares-ss` → PDF con el diff | agente, en local |
+| a. Versión vigente bajada a `var/datos/cliente-bus/timetable/` (`make bus-bajar … PROD=1`) | persona — hecho el 2026-12-09 |
+| b. Excel guardado en `var/datos/cliente-bus/excel/HORARIOS NAVIDAD 2026.xlsx` (ignorado por git) | agente — hecho el 2026-12-09 |
+| c. Transcribir a `especiales/navidad-2026.yaml`: fechas 24/12/2026, 25/12/2026, 31/12/2026 y 01/01/2027; las 15 líneas con su estado (`linea-b: sin_servicio`); ignorar las filas ocultas (BELAL‑POZ 8, 10, 14, 16) y la columna de notas internas; nombres del Excel a códigos de `paradas.yaml` | agente, en local, a petición |
+| d. Lista de dudas para la empresa: celdas amarillas (¿a demanda?), horas con `*` («no tiene parada en El Pedrera»), «pasa por Rivero» / «parada dentro de Vallehondo», Badajoz solo con el tramo Córdoba–Zafra, erratas, y el texto del Excel «25 DICIEMBRE Y 1 DE ENERO – NO HAY SERVICIOS» frente a la confirmación de que esos días hay servicio | agente la prepara, persona la pregunta |
+| e. `make bus-formatear`, `make bus-validar` y `make bus-revision NOMBRE=cliente-bus` → PDF con el diff | agente, en local |
 | f. Confirmación escrita de la empresa sobre el PDF | persona (real, no se simula) |
 | g. Desplegar el código de CHG-2 (las tres tareas) | persona |
 | h. `make bus-subir … PROD=1` y «Aplicar» en el panel del cliente | persona (aprobación de datos de producción) |

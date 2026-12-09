@@ -169,4 +169,5 @@ nav:
       - arquitectura/adr/ADR-029-menu-de-operador.md
       - arquitectura/adr/ADR-030-registro-siempre-al-dia.md
       - arquitectura/adr/ADR-031-incidencias-como-bandeja.md
+      - arquitectura/adr/ADR-032-horarios-especiales-por-periodo-en-bus.md
       - arquitectura/adr/plantilla.md

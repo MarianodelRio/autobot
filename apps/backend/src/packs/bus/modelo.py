@@ -65,22 +65,24 @@ class Tabla:
     una tabla por `Tabla`, nunca mezcla tablas."""
 
     linea: str  # id de línea
-    temporada: str
-    dias: str
+    temporada: str  # "" en una tabla de especial (ver `especial`)
+    dias: str  # "" en una tabla de especial
     paradas: tuple[str, ...]  # cabecera ordenada, tal cual escrita
     posicion: int  # orden de aparición en el fichero, 0-based
+    especial: str | None = None  # id de especial si es una tabla de `especiales/<id>.yaml`
 
 
 @dataclass(frozen=True)
 class Viaje:
     linea: str  # id de línea
-    temporada: str
-    dias: str  # clave de días de esta tabla concreta
+    temporada: str  # "" en un viaje de especial (ver `especial`)
+    dias: str  # "" en un viaje de especial
     tabla: Tabla
     observaciones: tuple[str, ...] = ()  # ids de observaciones de ámbito viaje
     pendientes: tuple[str, ...] = ()
     pasos: tuple[Paso, ...] = ()
     bus: str | None = None  # id de `bus:<id>`: mismo autobús declarado
+    especial: str | None = None  # id de especial si viene de `especiales/<id>.yaml`
 
 
 @dataclass(frozen=True)
@@ -131,6 +133,26 @@ class Linea:
         return self.nombre_corto or self.nombre
 
 
+@dataclass(frozen=True)
+class Especial:
+    """Un fichero `especiales/<id>.yaml`: horario por periodo con fechas
+    concretas (con año) que sustituye, para las líneas que nombra, el
+    horario normal esos días. Las líneas no nombradas toman `resto`."""
+
+    id: str
+    nombre: str
+    fechas: frozenset[date]  # fechas con año, ya expandidas desde los rangos
+    resto: str  # "habitual" | "sin_servicio": estado de las líneas no nombradas
+    lineas: dict[str, str]  # id de línea -> estado declarado explícitamente
+    tablas: tuple[Tabla, ...] = ()
+    viajes: tuple[Viaje, ...] = ()
+
+    def estado(self, linea_id: str) -> str:
+        """Estado efectivo de `linea_id` en este especial: el declarado, o
+        `resto` si la línea no se nombra."""
+        return self.lineas.get(linea_id, self.resto)
+
+
 @dataclass
 class Modelo:
     localidades: dict[str, Localidad]
@@ -145,6 +167,9 @@ class Modelo:
     # `formato.validar()` siempre lo rellena si no hay errores. Los tests
     # construyen Modelo(...) a mano sin validar y dependen de este valor por defecto.
     calendario: Calendario | None = None
+    # id de especial -> Especial, desde `especiales/<id>.yaml`. Vacío si el
+    # dataset no tiene ese directorio.
+    especiales: dict[str, Especial] = field(default_factory=dict)
 
 
 @dataclass
