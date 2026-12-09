@@ -61,7 +61,7 @@ compatibility" below — that is a manual, human step, not part of this change).
   `bash -c "! grep -rn 'schedule_disclaimer\|DEFAULT_DISCLAIMER' apps/backend/src/packs/bus apps/backend/src/autobot/panel/services/forms.py apps/backend/src/packs/bus/template"`
 - AC-02: No schedule-result message ends with a disclaimer line, in any `Consulta.estado`
   (including the two states that never had one) — verified by:
-  `uv run pytest apps/backend/tests/packs/bus/test_legal.py apps/backend/tests/packs/bus/test_escenarios.py`
+  `bash -c "cd apps/backend && uv run pytest tests/packs/bus/test_legal.py tests/packs/bus/test_escenarios.py"`
 - AC-03: The panel's `bus` "Horarios y búsqueda" section no longer lists
   `config.schedule_disclaimer` as a field — verified by:
   `bash -c "! grep -n 'schedule_disclaimer' apps/backend/src/autobot/panel/services/forms.py"`
@@ -155,7 +155,7 @@ config is saved, nothing breaks in the other direction.
   integrate: pr
   acceptance:
     AC-01: bash -c "! grep -rn 'schedule_disclaimer\|DEFAULT_DISCLAIMER' apps/backend/src/packs/bus"
-    AC-02: uv run pytest apps/backend/tests/packs/bus/test_legal.py apps/backend/tests/packs/bus/test_escenarios.py
+    AC-02: bash -c "cd apps/backend && uv run pytest tests/packs/bus/test_legal.py tests/packs/bus/test_escenarios.py"
 
 - id: CHG-1.2
   title: Drop the panel field and update pack documentation

@@ -1,5 +1,5 @@
 change: CHG-1
-design_digest: sha256:b852a18099b71cb9d4f8ef08a093e4dceaaaab136570919fab745e9de3634e1e
+design_digest: sha256:0f6cae74201f81dba8b869bf92ee55d5b4d7c85aee20d487419d70ac9ee8352d
 tasks:
 - id: CHG-1.1
   title: Remove schedule_disclaimer from BusConfig and message formatting
@@ -16,7 +16,8 @@ tasks:
   integrate: pr
   acceptance:
     AC-01: bash -c "! grep -rn 'schedule_disclaimer\|DEFAULT_DISCLAIMER' apps/backend/src/packs/bus"
-    AC-02: uv run pytest apps/backend/tests/packs/bus/test_legal.py apps/backend/tests/packs/bus/test_escenarios.py
+    AC-02: bash -c "cd apps/backend && uv run pytest tests/packs/bus/test_legal.py
+      tests/packs/bus/test_escenarios.py"
 - id: CHG-1.2
   title: Drop the panel field and update pack documentation
   depends_on:

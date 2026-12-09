@@ -1,8 +1,8 @@
 {
   "change": "CHG-1",
-  "design_digest": "sha256:b852a18099b71cb9d4f8ef08a093e4dceaaaab136570919fab745e9de3634e1e",
+  "design_digest": "sha256:0f6cae74201f81dba8b869bf92ee55d5b4d7c85aee20d487419d70ac9ee8352d",
   "approved_by": "marianorio24@gmail.com",
-  "approved_at": "2026-12-09T17:53:04Z",
-  "method": "board",
-  "message": "approve CHG-1 (board)"
+  "approved_at": "2026-12-09T19:18:06Z",
+  "method": "chat",
+  "message": "apruebo CHG-1"
 }
