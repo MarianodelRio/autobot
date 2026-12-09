@@ -1,5 +1,5 @@
 change: CHG-2
-design_digest: sha256:f74faf4b01f9829a2a8fc8441b95e2940e471515ee309ce792a21d3d8ab63bdc
+design_digest: sha256:2e1906f52e103e579e009b2049dde69d4f81402f215e5c4783c79efc25d94f1a
 tasks:
 - id: CHG-2.1
   title: Formato, modelo y validación de especiales/ + ADR-032 y referencia del pack
