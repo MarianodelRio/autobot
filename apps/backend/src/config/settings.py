@@ -307,7 +307,8 @@ CACHES = {
 }
 
 
-OPS_STATE_DIR = Path(os.environ.get("OPS_STATE_DIR", BASE_DIR / "state" / "ops"))
+# Default: <repo>/var/state/ops (git-ignored), the same directory production mounts at /run/ops.
+OPS_STATE_DIR = Path(os.environ.get("OPS_STATE_DIR", BASE_DIR.parent / "var" / "state" / "ops"))
 HEALTHCHECKS_PING_URL = os.environ.get("HEALTHCHECKS_PING_URL", "")
 SENTRY_DSN = os.environ.get("SENTRY_DSN", "")
 RELEASE_SHA = os.environ.get("RELEASE_SHA", os.environ.get("SHA", ""))
