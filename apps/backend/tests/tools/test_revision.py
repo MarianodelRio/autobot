@@ -781,7 +781,7 @@ def test_revision_pinta_la_seccion_de_horarios_especiales(tmp_path: Path) -> Non
     assert "<h3>Navidad</h3>" in seccion
     assert "del 24 de diciembre de 2026 al 25 de diciembre de 2026" in seccion
     assert "Línea de prueba" in seccion and "hay servicio" in seccion
-    assert "Resto de líneas" in seccion and "sin servicio" in seccion
+    assert "<tr><td><i>Resto de líneas</i></td><td>sin servicio</td></tr>" in seccion
     assert "09:00" in seccion and "09:10" in seccion and "09:20" in seccion
     assert "Sustituye el sin servicio general del 25/12/2026." in seccion
 
