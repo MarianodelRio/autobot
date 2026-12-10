@@ -7,6 +7,7 @@ Plataforma multi-negocio que atiende a los clientes de pequeños negocios por un
 
 - Todo va en español: conversación, resúmenes, planes, revisiones, documentos (`README`, `docs/`, ADR), diseños, código, identificadores, comentarios, mensajes de commit, PR y comentarios de tarjetas.
 - El código existente en inglés no se traduce porque sí; los nombres que vienen de herramientas o librerías (comandos, flags, APIs) se citan tal cual.
+- Lo que genera `swfactory` (títulos obligatorios del diseño, commit «Approve CHG-N», cuerpo del PR de una tarea) sale en inglés mientras no se arregle swfactory#34: excepción en [`docs/conventions.md`](docs/conventions.md).
 
 ## Mapa del repo
 
@@ -81,6 +82,7 @@ Visión completa en [`docs/arquitectura/vision-general.md`](docs/arquitectura/vi
 - [`docs/working-agreements.md`](docs/working-agreements.md) — cómo queremos que trabajen los agentes.
 - Decisiones: `docs/arquitectura/adr/` (índice en `README.md`). Desarrollo: `docs/desarrollo/`. Operación: `docs/procedimientos/`; incidencias por síntoma: `docs/incidencias/`. Referencia: `docs/referencia/`.
 
+<!-- Esta sección es una plantilla que gestiona swfactory y se deja en inglés (salvo la línea de idioma, que ya dice «in Spanish»): si se tradujera, habría que fusionarla a mano en cada actualización. No la traduzcas. -->
 ## Software Factory
 
 This repository is developed with the Software Factory on local Orca.

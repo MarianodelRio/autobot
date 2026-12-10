@@ -23,6 +23,10 @@ Cómo queremos que trabajen los agentes. Una línea por acuerdo, con fecha y ori
 - Lanzar `/factory-quick` o `/factory-build` cuenta como petición de commit, push y PR para ese cambio; fuera de eso, commit o push solo cuando la persona lo pida. (2026-12-09, decisión de la persona)
 - Las reglas de `AGENTS.md` mandan sobre lo que digan las skills por defecto. (2026-12-09, `/factory-init`)
 
+## Revisión
+
+- Al diseñar y al revisar un cambio que quita o renombra un campo de la config de un pack o de un dataset, se comprueba que siga aceptando lo ya guardado en la BD (config y datasets versionados, ADR-009); por ejemplo, `CAMPOS_RETIRADOS` en `apps/backend/src/packs/bus/config.py`. (2026-12-10, decisión de la persona)
+
 ## Tests
 
 - En local, solo los tests relacionados (`make test-relacionados`, también en `swfactory task verify`); la suite entera la pasa CI en el PR, que solo repite en `main` lo que el PR no cubre. Sustituye a «al final, la suite entera en `task verify` y otra vez CI»: con varias tareas a la vez la suite local se repetía y competía por la CPU. (2026-12-09, decisión de la persona)
