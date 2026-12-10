@@ -150,12 +150,13 @@ lineas:
 def test_especiales_viaja_entero_por_la_biblioteca(tmp_path: Path, database: None) -> None:
     """Un dataset con `especiales/` llega intacto tras empaquetar (push) y
     volver a extraer (pull) de la biblioteca local (AC-10): el subdirectorio
-    y su contenido no se pierden en el viaje."""
+    y su contenido no se pierden en el viaje. La plantilla ya trae `especiales/`
+    (CHG-2.2), así que el directorio puede existir de antemano."""
     seed_entry("con-especiales")
     working = tmp_path / "w"
     assert bus_library.main(["pull", "--nombre", "con-especiales", "--dir", str(working)]) == 0
 
-    (working / "especiales").mkdir()
+    (working / "especiales").mkdir(exist_ok=True)
     (working / "especiales" / "navidad.yaml").write_text(ESPECIAL_SIN_TABLA, encoding="utf-8")
 
     args = [
