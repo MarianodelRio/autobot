@@ -26,7 +26,8 @@ def test_el_aviso_va_debajo_del_menu_cada_vez(canal: ChannelType) -> None:
     # Fuera del menú no sale…
     origen = chat.press("menu_horarios")
     assert all("Asistente automático" not in r.body for r in origen.replies)
-    # …y al volver al menú, por botón o por palabra, sale otra vez.
+    # …y al volver al menú, por botón («Otro pueblo» → «Menú») o por palabra, sale otra vez.
+    chat.press("escribir")
     assert chat.press("menu").replies[-1].body.endswith(LINEA)
     assert chat.send("hola").replies[-1].body.endswith(LINEA)
 

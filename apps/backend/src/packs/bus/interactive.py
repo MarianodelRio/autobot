@@ -23,7 +23,7 @@ from core.limits import MAX_ROW_TITLE as MAX_TITULO_FILA
 from core.replies import Buttons, List, Reply, Row, Text
 from core.ui import button, buttons_msg, list_msg, paginate, row, section, trunc
 from packs.bus import messages as msg
-from packs.bus.config import BusConfig
+from packs.bus.config import MAX_PUEBLOS_MENU, BusConfig
 from packs.bus.modelo import Linea
 
 
@@ -81,13 +81,14 @@ def build_origen(
     aviso: str | None = None,
     con_lineas: bool = False,
 ) -> List:
-    """localidades: lista de (id, nombre) ya recortada a como mucho 8."""
-    rows = [_fila_localidad(f"loc:{lid}", nombre) for lid, nombre in localidades[:8]]
+    """localidades: lista de (id, nombre), como mucho `MAX_PUEBLOS_MENU`. Sin fila de
+    volver al menú, para que quepan 9 pueblos más «Otro pueblo» (10 filas): se vuelve
+    escribiendo «menú», o desde «Otro pueblo», que sí tiene el botón."""
+    rows = [_fila_localidad(f"loc:{lid}", nombre) for lid, nombre in localidades[:MAX_PUEBLOS_MENU]]
     if con_lineas:
         rows.append(row("lineas:0", "🚌 Ver pueblos por línea"))
     else:
         rows.append(row("escribir", "✍️ Otro pueblo"))
-    rows.append(row("menu", "↩️ Volver al menú"))
     return list_msg(
         header="🚌 Horarios de autobús",
         body=_con_aviso("¿Desde qué pueblo sales?", aviso),

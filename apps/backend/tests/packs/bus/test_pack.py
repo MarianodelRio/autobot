@@ -37,7 +37,7 @@ def test_la_config_de_ejemplo_es_valida() -> None:
         {"business_name": ""},
         {"contact_phone": ""},
         {"start_menu_towns": []},
-        {"start_menu_towns": [f"Pueblo {i}" for i in range(9)]},
+        {"start_menu_towns": [f"Pueblo {i}" for i in range(10)]},
         {"start_menu_towns": ["Riomayor", "riomayor"]},
         {"start_menu_towns": ["Riomayor", " ¿? "]},
         {"links": {"web": "no es una url"}},
@@ -68,6 +68,11 @@ def test_franjas_contiguas_y_sin_horario_de_oficina_son_validas() -> None:
         _config(office_hours=[{"days": ["lunes"], "ranges": ["08:00-15:00", "15:00-19:00"]}])
     )
     BusConfig.model_validate(_config(office_hours=[], links={}))
+
+
+def test_admite_hasta_nueve_pueblos_en_el_menu() -> None:
+    pueblos = [f"Pueblo {i}" for i in range(9)]
+    assert BusConfig.model_validate(_config(start_menu_towns=pueblos)).start_menu_towns == pueblos
 
 
 def test_un_documento_con_schedule_disclaimer_sigue_siendo_valido() -> None:

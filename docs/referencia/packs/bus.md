@@ -26,7 +26,7 @@ no deje al negocio degradado, y desaparecen al volver a guardar la configuració
 | `contact_phone` | texto, 1 a 30 caracteres | obligatorio | Teléfono de contacto. |
 | `office_hours` | lista de bloques `{days, ranges}` | `[]` | Horario de oficina. `days`: al menos un día (`lunes`, `martes`, `miercoles`, `jueves`, `viernes`, `sabado`, `domingo`), sin repetir en el bloque; `ranges`: al menos una franja `HH:MM-HH:MM`, sin solapes. Un día no puede estar en dos bloques. |
 | `links` | mapa de claves `web`, `compra_online`, `bonos`, `pdf_horarios` a URL | `{}` | Enlaces que ofrece el bot. Cada valor debe ser una URL `http` o `https` válida; otras claves se rechazan. |
-| `start_menu_towns` | lista de 1 a 8 nombres | obligatorio | Pueblos frecuentes del menú de origen. Sin duplicados (se comparan sin tildes ni mayúsculas) y sin nombres vacíos. |
+| `start_menu_towns` | lista de 1 a 9 nombres | obligatorio | Pueblos frecuentes del menú de origen. Sin duplicados (se comparan sin tildes ni mayúsculas) y sin nombres vacíos. |
 | `next_day_search_days` | entero >= 1 | `45` | Cuántos días se busca hacia delante para «el próximo día con salidas». |
 
 `start_menu_towns` se resuelve contra el dataset al cargar el tenant (`packs/bus/datos.py`,
@@ -84,7 +84,7 @@ Desde **cualquier** estado: las palabras `menu`, `inicio`, `hola`, `salir`, `can
 | Estado | Qué espera el cliente |
 |---|---|
 | `MENU` | Cabecera «🚌 {negocio}», cuerpo «¿Qué necesitas?» y dos botones: «🚌 Ver horarios» o «ℹ️ Información» (teléfono, horario de oficina y enlaces). Debajo, siempre, la plataforma añade la línea del [aviso inicial](../../arquitectura/packs.md#aviso-inicial). |
-| `SEL_ORIGEN` | Elegir uno de los pueblos del menú (`loc:<id>`), escribir uno, o ver los pueblos por línea (`lineas:`, `linea:`). Un pueblo sin hora de paso ofrece consultar otro en su lugar (`usar:<id>`). |
+| `SEL_ORIGEN` | Elegir uno de los pueblos del menú (`loc:<id>`, hasta 9), escribir uno, o ver los pueblos por línea (`lineas:`, `linea:`). Un pueblo sin hora de paso ofrece consultar otro en su lugar (`usar:<id>`). La lista no lleva fila de volver al menú, para que quepan los 9 pueblos y «Otro pueblo» en las 10 filas: se vuelve escribiendo «menú» (o «volver», «inicio»…) o con el botón «Menú» de «Otro pueblo»; el id `menu` de las listas ya enviadas sigue funcionando. |
 | `ESCRIBIR_ORIGEN` | Escribir el pueblo de origen. |
 | `SEL_DESTINO` | Lo mismo para el destino, entre los alcanzables desde el origen, y «Cambiar origen». |
 | `ESCRIBIR_DESTINO` | Escribir el pueblo de destino. |
