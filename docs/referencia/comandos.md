@@ -44,7 +44,12 @@ sobre el servidor de producción (instalación dentro de la VM, el resto por SSH
 | `make test-db` | Crea o pone al día la BD de test de este checkout dentro del contenedor `db` (`init-roles.sh` con `POSTGRES_TEST_DB`): `test_autobot` en el checkout principal, una propia con sufijo en un worktree de git. La ejecuta el setup de `orca.yaml` |
 | `make test-db-drop` | Borra la BD de test propia de un worktree; se niega con la del checkout principal |
 | `make check-prod-config` | Ejecuta `apps/backend/src/tools/ops/check_prod_config.py`: prueba el allowlist de Caddy contra un *upstream* local y el endurecimiento del compose de producción (credenciales por servicio, capacidades, redes) |
-| `make check` | Puerta de calidad del backend: `ruff check`, `ruff format --check`, `mypy`, `import-linter`, `pytest` |
+| `make check` | Puerta de calidad del backend: `make lint-backend`, `make typecheck-backend` y `make test` (`ruff check`, `ruff format --check`, `import-linter`, `mypy`, `pytest`) |
+| `make lint` | El `lint` de `.factory/config.toml`: `make lint-backend` y `make lint-panel` |
+| `make lint-backend` | `ruff check`, `ruff format --check` e `import-linter` (`PYTHONPATH=src uv run lint-imports`) en `apps/backend` |
+| `make typecheck` | El `typecheck` de `.factory/config.toml`: `make typecheck-backend` y `make typecheck-panel` |
+| `make typecheck-backend` | `uv run mypy` en `apps/backend` |
+| `make build` | El `build` de `.factory/config.toml`: `make docs-check` y `make build-panel` |
 | `make fix` | `ruff check --fix` y `ruff format` en el backend, `biome check --write` en `apps/panel/`, y `make api` |
 | `make api` | Regenera `apps/panel/openapi.json` (esquema de la API del panel) y `apps/panel/src/api/schema.d.ts` (tipos TypeScript) |
 
@@ -60,7 +65,11 @@ sobre el servidor de producción (instalación dentro de la VM, el resto por SSH
 | Comando | Qué hace |
 |---|---|
 | `make panel-dev` | `pnpm -C apps/panel dev`: Vite en modo desarrollo, con proxy `/api` hacia el backend local |
-| `make panel-check` | Puerta de calidad del frontend: `biome check`, `tsc -b --noEmit`, `vitest run` y el build de producción |
+| `make panel-check` | Puerta de calidad del frontend: `make lint-panel`, `make typecheck-panel`, `make test-panel` y `make build-panel` |
+| `make lint-panel` | `pnpm -C apps/panel check` (`biome check`) |
+| `make typecheck-panel` | `pnpm -C apps/panel typecheck` (`tsc -b --noEmit`) |
+| `make test-panel` | `pnpm -C apps/panel test` (`vitest run`) |
+| `make build-panel` | `pnpm -C apps/panel build`: el build de producción |
 | `make panel-tunnel [HOST=<servidor>]` | Túnel SSH al puerto del contenedor `panel` en producción (8080→18000 local); nunca a `web` directamente |
 
 ### Negocios
