@@ -104,7 +104,10 @@ class DatasetStatusOut(Schema):
     created_at: datetime | None
     source_name: str | None
     source_version: int | None
-    newer_version_available: int | None  # the library's version, if newer than ours
+    # The library's latest version when its content differs from ours: compared by content,
+    # not by number, because a copy can record a version number from another library (one
+    # migrated from a local install) and then a real new version would never be offered.
+    newer_version_available: int | None
 
 
 def tenant_dataset_status(slug: str, dataset: str) -> DatasetStatusOut:
@@ -119,7 +122,7 @@ def tenant_dataset_status(slug: str, dataset: str) -> DatasetStatusOut:
     newer = None
     if current is not None and current.source_name:
         latest = dataset_library.latest(tenant.document.pack, dataset, current.source_name)
-        if latest is not None and latest.version > (current.source_version or 0):
+        if latest is not None and latest.sha256 != current.sha256:
             newer = latest.version
     if current is None:
         return DatasetStatusOut(

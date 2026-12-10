@@ -208,3 +208,50 @@ def test_dataset_status_reports_the_origin_and_a_newer_version(
     assert v2 is not None
     second = get(authed_client, "tenants/busestado/datasets/timetable")
     assert second.json()["newer_version_available"] == 2
+
+
+def test_dataset_status_compares_content_not_version_numbers(
+    authed_client: Any, tenants: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A copy that records a version number from another library (migrated from a local
+    # install): the library's new version has the same number, but different content.
+    monkeypatch.setattr("packs.registry.PACKS", PACKS)
+    v1 = dataset_library.push(
+        pack="bus",
+        dataset="timetable",
+        name="prueba",
+        files=bus_files(),
+        author="op",
+        comment="c",
+        base_sha=None,
+    )
+    assert v1 is not None
+    template = bus_template()
+    doc = tg_tenant("busmigrado", pack="bus", config=template.document["config"])
+    tenants(doc, secrets={"busmigrado": {"bot_token": "123:x", "webhook_secret": "w" * 32}})
+    from autobot.tenancy import store
+
+    store.import_dataset(
+        "busmigrado",
+        "timetable",
+        v1.files,
+        actor="op",
+        comment="migrado",
+        library_origin=("prueba", 2, v1.sha256),
+    )
+    same = get(authed_client, "tenants/busmigrado/datasets/timetable")
+    assert same.json()["newer_version_available"] is None
+
+    v2 = dataset_library.push(
+        pack="bus",
+        dataset="timetable",
+        name="prueba",
+        files={**v1.files, "nota.txt": "cambio"},
+        author="op",
+        comment="v2",
+        base_sha=v1.sha256,
+    )
+    assert v2 is not None and v2.version == 2
+    changed = get(authed_client, "tenants/busmigrado/datasets/timetable")
+    assert changed.json()["source_version"] == 2
+    assert changed.json()["newer_version_available"] == 2
