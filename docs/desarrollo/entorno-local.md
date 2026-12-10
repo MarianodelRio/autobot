@@ -70,10 +70,10 @@ docker compose exec web python manage.py seed_dev_activity --days 7 --reset
 | `make check` | `ruff check`, `ruff format --check`, `mypy`, `lint-imports` y toda la suite de pytest | La BD local levantada (`make local`) |
 | `make test` | Solo la suite completa de pytest | La BD local levantada |
 | `make test-fast` | `pytest -m "not db"`: solo los tests que no tocan PostgreSQL | Nada, ni siquiera Docker |
-| `make test-relacionados` | pytest solo de los tests relacionados con el cambio frente a `origin/main` ([Tests](tests.md#make-test-relacionados)) | La BD local levantada |
+| `make test-afectados` | pytest solo de los tests afectados por el cambio frente a `origin/main` ([Tests](tests.md#make-test-afectados)) | La BD local levantada |
 | `make fix` | `ruff --fix`, `ruff format`, `biome --write` y `make api` | Node y pnpm |
 
-Usa `make test-fast` o `make test-relacionados` mientras iteras; `make check` pasa además toda la suite, que en cada PR pasa CI. Un cambio está terminado con CI en verde. Cómo se organizan los tests, en [Tests](tests.md). El frontend tiene su propia puerta, `make panel-check` ([Panel](panel.md)).
+Usa `make test-fast` o `make test-afectados` mientras iteras; `make check` pasa además toda la suite, que en cada PR pasa CI. Un cambio está terminado con CI en verde. Cómo se organizan los tests, en [Tests](tests.md). El frontend tiene su propia puerta, `make panel-check` ([Panel](panel.md)).
 
 ## QR público de un negocio
 
