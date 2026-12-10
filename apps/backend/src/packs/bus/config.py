@@ -9,6 +9,11 @@ from core.dates import Weekday
 from core.hours import TimeRange, validate_ranges
 from core.text import normalize
 
+# Campos que existieron y ya no: se descartan al validar para que un documento guardado antes
+# de quitarlos no deje al negocio degradado (`extra="forbid"`). Al volver a guardar la config
+# desde el panel desaparecen del documento. `schedule_disclaimer`: quitado en CHG-1.
+CAMPOS_RETIRADOS = frozenset({"schedule_disclaimer"})
+
 
 class OfficeHours(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -62,6 +67,13 @@ class BusConfig(BaseModel):
         title="Días de búsqueda hacia delante",
         description="Cuántos días se buscan al pedir «el próximo bus».",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _descartar_campos_retirados(cls, datos: object) -> object:
+        if isinstance(datos, dict):
+            return {k: v for k, v in datos.items() if k not in CAMPOS_RETIRADOS}
+        return datos
 
     @model_validator(mode="after")
     def _day_in_one_block(self) -> BusConfig:

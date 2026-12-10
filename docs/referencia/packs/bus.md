@@ -16,7 +16,9 @@ como «sin servicio».
 
 El bloque `config` del documento versionado es `BusConfig`
 (`apps/backend/src/packs/bus/config.py`). Rechaza claves desconocidas: un error tipográfico
-falla al importar, no se ignora.
+falla al importar, no se ignora. La excepción son los campos retirados (`CAMPOS_RETIRADOS`, hoy
+`schedule_disclaimer`): se descartan al validar para que un documento guardado antes de quitarlos
+no deje al negocio degradado, y desaparecen al volver a guardar la configuración.
 
 | Campo | Tipo y límites | Por defecto | Uso |
 |---|---|---|---|

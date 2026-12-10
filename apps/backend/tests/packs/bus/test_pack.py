@@ -70,6 +70,13 @@ def test_franjas_contiguas_y_sin_horario_de_oficina_son_validas() -> None:
     BusConfig.model_validate(_config(office_hours=[], links={}))
 
 
+def test_un_documento_con_schedule_disclaimer_sigue_siendo_valido() -> None:
+    # Campo quitado en CHG-1: un documento guardado antes no debe degradar al negocio.
+    config = BusConfig.model_validate(_config(schedule_disclaimer="Horarios orientativos."))
+    assert config == CONFIG
+    assert "schedule_disclaimer" not in config.model_dump()
+
+
 def _tenant_dir(tmp_path: Path) -> Path:
     shutil.copytree(HORARIOS_FICTICIOS, tmp_path / DATASET_DIR)
     return tmp_path
