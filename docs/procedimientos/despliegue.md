@@ -27,7 +27,7 @@ Todo desde el portátil, en el clon del repo. El detalle de cada paso está en l
 siguientes.
 
 1. **Integrar en `main`:** el cambio va en su rama y su PR; con el CI del PR en verde, la persona
-   hace el squash-merge (`gh pr merge --squash --delete-branch`; un agente nunca lo ejecuta) y
+   lo integra con merge commit (`gh pr merge --merge --delete-branch`; un agente nunca lo ejecuta) y
    `git switch main && git pull`.
 2. **Esperar al CI** (15-20 min):
 

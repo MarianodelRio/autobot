@@ -6,6 +6,7 @@ Cómo se escribe el código y los tests en este repo, en lo que no comprueba ya 
 ## Código
 
 - Todo en español: código nuevo, identificadores, comentarios, documentación, commits y PR. El código existente en inglés no se traduce porque sí.
+- Excepción de idioma: mientras no se arregle swfactory#34, lo que genera `swfactory` sale en inglés y se acepta así: los títulos de sección obligatorios del diseño (`## Acceptance criteria`, `## Tasks`), que `design register` exige literalmente; el commit «Approve CHG-N» de `design approve`, y el cuerpo del PR que abre `swfactory task publish` (no se reescribe con `gh pr edit`). Todo lo demás va en español: la prosa de los diseños, el código, los commits propios, las docs y el título de los PR.
 - Python 3.14: `except A, B:` sin paréntesis es válido (PEP 758). Comprueba la sintaxis con `uv run python3`, no con el Python del sistema.
 - A `core/` solo sube lo que usan los dos packs y las utilidades genéricas sin lógica de negocio.
 - La API del panel se cambia en el backend y se regenera con `make api` (esquema, tipos del panel y `docs/referencia/api-panel.md`).
@@ -21,9 +22,10 @@ Cómo se escribe el código y los tests en este repo, en lo que no comprueba ya 
 ## Commits y ramas
 
 - Todo cambio va en su rama y en un PR a `main`, también fuera de la Factory; nunca force-push de una rama compartida. Commit y push solo cuando la persona lo pida.
-- Rama `<área>/<slug-corto>` (las de la Factory, como las crea `swfactory`). El título del PR, con prefijo de área (`Panel:`, `Docs:`, `Tests:`…), es el mensaje del commit en `main`.
-- El mensaje del commit es `<Área>: <resumen>` y su cuerpo dice qué cambia, por qué y cómo se ha verificado; `gh pr create --fill` (lo usa `/factory-quick`) lo toma como título y descripción del PR. El PR de una tarea lo abre `swfactory task publish` con título `CHG-N.M: …` y descripción en inglés: antes del squash se ajustan con `gh pr edit` (pendiente en swfactory#34).
-- La persona integra con squash-merge, con el CI en verde, y se borra la rama. Reglas completas en `AGENTS.md` («Forma de trabajo»).
+- Rama `<área>/<slug-corto>` (las de la Factory, como las crea `swfactory`). El título del PR, con prefijo de área (`Panel:`, `Docs:`, `Tests:`…), es el mensaje del merge commit en `main`.
+- Todo commit de una rama, también los de una tarea de la Factory, va en español con mensaje `<Área>: <resumen>` (no `CHG-x.y: …`), y su cuerpo dice qué cambia, por qué y cómo se ha verificado: con merge commit, esos commits quedan tal cual en la historia de `main`. `gh pr create --fill` (lo usa `/factory-quick`) toma el mensaje como título y descripción del PR.
+- El PR de una tarea lo abre `swfactory task publish` y puede seguir titulado `CHG-N.M: …`; su descripción en inglés es parte de la excepción de idioma (sección «Código»).
+- La persona integra con merge commit, con el CI en verde, y se borra la rama. Así el commit que `swfactory task verify` guarda como evidencia queda en la historia de `main`. Reglas completas en `AGENTS.md` («Forma de trabajo»).
 
 ## Decisiones (ADR)
 

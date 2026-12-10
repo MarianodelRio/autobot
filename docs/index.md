@@ -67,7 +67,7 @@ Después, según lo que vayas a hacer: [Añadir un pack](desarrollo/anadir-un-pa
 | Cambiar horarios, servicios, textos | Ficha del cliente en el panel, sin desplegar |
 | Subir horarios de `bus` | `make bus-subir NOMBRE=x DIR=var/datos/x COMMENT=… PROD=1` ([Horarios de bus](procedimientos/horarios-bus.md)) |
 | Cambiar los horarios de un cliente | Ficha del cliente → Horarios → Aplicar |
-| Desplegar un cambio | PR a `main` con squash-merge, CI en verde, `make deploy` ([Despliegue](procedimientos/despliegue.md)) |
+| Desplegar un cambio | PR a `main` con merge commit, CI en verde, `make deploy` ([Despliegue](procedimientos/despliegue.md)) |
 | Volver atrás | `make rollback` ([Volver atrás](incidencias/volver-atras.md)) |
 | Probar el despliegue en local | `make localprod-up` ([Entorno local](desarrollo/entorno-local.md)) |
 | Ampliar la máquina o cambiar de proveedor | Ampliarla en el proveedor, o `make server-migrate FROM= TO=` ([Traslado](procedimientos/traslado.md)) |
