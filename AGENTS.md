@@ -3,8 +3,6 @@
 
 Plataforma multi-negocio que atiende a los clientes de pequeños negocios por un canal por negocio (WhatsApp o Telegram), con un bot de demo, por WhatsApp y Telegram, para enseñar los packs. Packs iniciales: `salon` (peluquería, reservas sobre Google Calendar) y `bus` (horarios de autobús). Este fichero resume las reglas para trabajar en el repo; el producto se describe en [`docs/product.md`](docs/product.md).
 
-Los datos concretos de la instalación (IP, dominio, cuentas) no van al repo, que es público.
-
 ## Idioma
 
 - Todo va en español: conversación, resúmenes, planes, revisiones, documentos (`README`, `docs/`, ADR), diseños, código, identificadores, comentarios, mensajes de commit, PR y comentarios de tarjetas.
@@ -37,8 +35,8 @@ Todos desde la raíz. `make test-relacionados`, `make lint`, `make typecheck` y 
 - Si algo espera una acción manual, se deja anotado y se sigue con otra cosa independiente. Nunca se inventan credenciales ni ids, ni se simulan aprobaciones o verificaciones reales.
 - Todo cambio, dentro o fuera de la Factory, va en su rama y en un pull request a `main`; nunca se hace force-push de una rama compartida. Excepción: los commits de estado que hace `swfactory` (`design approve`, `sync`) van directos a `main`.
 - Rama: las tareas de la Factory usan la que crea `swfactory` (`/factory-quick`, `quick/<slug>`); el resto, `<área>/<slug-corto>` en kebab-case (`panel/consola-sql`, `docs/indice`).
-- Un tema por PR. El título del PR es el mensaje del commit final: `<Área>: <resumen>` (`Panel: …`, `Docs: …`), con qué y por qué, y cómo se ha verificado en la descripción.
-- Se integra con squash-merge cuando el CI está en verde; lo hace la persona, nunca un agente. Después se borra la rama.
+- Un tema por PR. El título del PR es el mensaje del merge commit: `<Área>: <resumen>` (`Panel: …`, `Docs: …`), con qué y por qué, y cómo se ha verificado en la descripción.
+- Se integra con merge commit cuando el CI está en verde; lo hace la persona, nunca un agente. Después se borra la rama. Los commits de la rama quedan en la historia de `main`, así que cada uno lleva también `<Área>: <resumen>` en español.
 - Commit o push solo cuando la persona lo pida.
 - La documentación es un sitio Zensical (`mkdocs.yml`): `make docs` lo sirve en local y `make docs-check` lo construye en modo estricto (lo ejecuta CI). Una página nueva se añade al `nav` de `mkdocs.yml`; nada de enlaces Markdown a ficheros fuera de `docs/` (los ficheros de código se citan en backticks).
 - Una decisión de arquitectura nueva o que cambie una existente se registra como ADR en `docs/arquitectura/adr/` (o se pregunta antes).
@@ -59,11 +57,12 @@ Visión completa en [`docs/arquitectura/vision-general.md`](docs/arquitectura/vi
 - Todo dato de cliente lleva `tenant_id` y RLS; el tenant se fija solo con `tenant_tx`. Nunca se salta RLS en código de aplicación (el rol `fp_owner`, con `BYPASSRLS`, solo lo usan migraciones, comandos de operación, `tenancy.store` y los servicios del panel, siempre con `.using("owner")` explícito).
 - Toda tabla nueva con RLS lleva las dos políticas: `tenant_isolation` y `readonly_all` (para la consola SQL del panel, rol `fp_readonly`). Toda tabla nueva sensible se añade a `SENSITIVE_TABLES` en `autobot/db/grants.py`. Los permisos de base de datos se declaran en `autobot/db/grants.py`, nunca solo en una migración; `apply_grants` los reaplica tras cada despliegue y restauración.
 - `tenant_document_version`, `tenant_dataset_version`, `tenant_secret`, `audit_event`, `ops_alert`, `privacy_suppression`, `demo_session` y `owner_link` llevan `tenant_id` sin RLS por diseño (ADR-009, ADR-006, ADR-007, ADR-019): son configuración u operación de la plataforma, no datos de cliente.
-- Una migración aplicada en producción no se edita, no se borra y no entra en un squash: cualquier cambio va en una migración nueva. Las migraciones solo añaden (el esquema nunca vuelve atrás en un rollback).
+- Una migración aplicada en producción no se edita, no se borra y no se fusiona con otras (`squashmigrations` de Django): cualquier cambio va en una migración nueva. Las migraciones solo añaden (el esquema nunca vuelve atrás en un rollback).
 - Todo efecto externo es idempotente. Un envío ambiguo (`unknown`) no se reintenta a ciegas: primero se concilia con el estado del proveedor y, si pasado el plazo no hay evidencia, solo se reenvía una vez y solo si su clase declara que un duplicado es inocuo; si no, queda para un humano (ADR-026).
 - Ninguna transacción abierta durante llamadas a Meta, Google o Telegram.
 - Los trabajos de la cola reciben solo ids; nunca teléfonos, ids de usuario ni datos personales en argumentos, candados o logs.
 - Credenciales: nunca en claro, nunca en git, nunca en logs.
+- Nunca nombres reales de clientes ni datos de la instalación (IP, dominio, cuentas) en nada que vaya al repo, que es público: código, docs, diseños de la Factory (`.factory/changes/`), mensajes de commit y PR. `design approve` publica el diseño directamente en `main`, y el job `forbidden-terms` de la CI solo lo detecta después y no revisa los mensajes de commit: se usan términos genéricos desde el primer borrador.
 - El bot nunca adivina en silencio: o hay una respuesta única, o pregunta.
 - Toda respuesta respeta los límites comunes de los dos canales (botones ≤ 3, listas ≤ 10 filas, textos ≤ 4.096, ids ≤ 64 bytes); los escenarios lo comprueban.
 - Los escenarios de conversación son obligatorios para cada pack y cada cambio de su flujo.

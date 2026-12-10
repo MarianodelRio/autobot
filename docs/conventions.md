@@ -21,9 +21,10 @@ Cómo se escribe el código y los tests en este repo, en lo que no comprueba ya 
 ## Commits y ramas
 
 - Todo cambio va en su rama y en un PR a `main`, también fuera de la Factory; nunca force-push de una rama compartida. Commit y push solo cuando la persona lo pida.
-- Rama `<área>/<slug-corto>` (las de la Factory, como las crea `swfactory`). El título del PR, con prefijo de área (`Panel:`, `Docs:`, `Tests:`…), es el mensaje del commit en `main`.
-- El mensaje del commit es `<Área>: <resumen>` y su cuerpo dice qué cambia, por qué y cómo se ha verificado; `gh pr create --fill` (lo usa `/factory-quick`) lo toma como título y descripción del PR. El PR de una tarea lo abre `swfactory task publish` con título `CHG-N.M: …` y descripción en inglés: antes del squash se ajustan con `gh pr edit` (pendiente en swfactory#34).
-- La persona integra con squash-merge, con el CI en verde, y se borra la rama. Reglas completas en `AGENTS.md` («Forma de trabajo»).
+- Rama `<área>/<slug-corto>` (las de la Factory, como las crea `swfactory`). El título del PR, con prefijo de área (`Panel:`, `Docs:`, `Tests:`…), es el mensaje del merge commit en `main`.
+- Todo commit de una rama, también los de una tarea de la Factory, va en español con mensaje `<Área>: <resumen>` (no `CHG-x.y: …`), y su cuerpo dice qué cambia, por qué y cómo se ha verificado: con merge commit, esos commits quedan tal cual en la historia de `main`. `gh pr create --fill` (lo usa `/factory-quick`) toma el mensaje como título y descripción del PR.
+- El PR de una tarea lo abre `swfactory task publish` y puede seguir titulado `CHG-N.M: …`; su descripción sale en inglés (pendiente en swfactory#34).
+- La persona integra con merge commit, con el CI en verde, y se borra la rama. Así el commit que `swfactory task verify` guarda como evidencia queda en la historia de `main`. Reglas completas en `AGENTS.md` («Forma de trabajo»).
 
 ## Decisiones (ADR)
 
