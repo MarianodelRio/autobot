@@ -51,6 +51,9 @@ class Consulta:
     # (nombre, id de localidad) si alguna línea que cubre el par usó un
     # festivo local ese día .
     festivo_local: tuple[str, str] | None = None
+    # Nombres, por orden de id, de los especiales que afectan ese día a alguna
+    # línea del par (cualquier estado salvo `habitual`).
+    especiales: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -63,6 +66,7 @@ class _Resolucion:
     fuera_de_calendario: bool
     sin_servicio_general: bool = False
     festivo_local: tuple[str, str] | None = None
+    especiales: tuple[str, ...] = ()
 
 
 def _localidades_del_viaje(horarios: Horarios, viaje: Viaje) -> list[str | None]:
@@ -134,14 +138,20 @@ class _Tramo:
     parada_destino: str
     notas: tuple[str, ...]
     solo_viernes_lectivo: bool
+    # «Servicio especial: <nombre>» en un viaje de `especiales/`; aparte de
+    # `notas` porque se quita si la salida se fusiona con un viaje normal de la
+    # misma línea.
+    nota_especial: str | None = None
 
 
 @dataclass(frozen=True)
 class _LineaDelPar:
-    """Tramos de una línea que conecta el par, por temporada."""
+    """Tramos de una línea que conecta el par: los normales por temporada y
+    los de sus especiales por id de especial."""
 
     linea: Linea
     por_temporada: dict[str, tuple[_Tramo, ...]]
+    por_especial: dict[str, tuple[_Tramo, ...]] = field(default_factory=dict)
 
 
 def _tramo(horarios: Horarios, linea: Linea, viaje: Viaje, par: tuple[int, int]) -> _Tramo:
@@ -168,6 +178,9 @@ def _tramo(horarios: Horarios, linea: Linea, viaje: Viaje, par: tuple[int, int])
         texto = formato.texto_observacion(obs, linea)
         if texto not in notas:
             notas.append(texto)
+    nota_especial = None
+    if viaje.especial is not None:
+        nota_especial = f"Servicio especial: {horarios.modelo.especiales[viaje.especial].nombre}"
     return _Tramo(
         clases=formato.GRUPOS_DIA.get(viaje.dias, frozenset()),
         hora_salida=parse_hhmm(paso_origen.salida),
@@ -176,6 +189,7 @@ def _tramo(horarios: Horarios, linea: Linea, viaje: Viaje, par: tuple[int, int])
         parada_destino=paso_destino.parada,
         notas=tuple(notas),
         solo_viernes_lectivo=solo_viernes_lectivo,
+        nota_especial=nota_especial,
     )
 
 
@@ -197,17 +211,26 @@ def _lineas_del_par(horarios: Horarios, origen: str, destino: str) -> tuple[_Lin
     for lid, viajes in por_linea.items():
         linea = horarios.modelo.lineas[lid]
         por_temporada: dict[str, list[_Tramo]] = {}
+        por_especial: dict[str, list[_Tramo]] = {}
         for viaje in viajes:
             par = _emparejar(horarios, viaje, origen, destino)
-            if par is not None:
-                por_temporada.setdefault(viaje.temporada, []).append(
-                    _tramo(horarios, linea, viaje, par)
-                )
+            if par is None:
+                continue
+            tramo = _tramo(horarios, linea, viaje, par)
+            # El discriminante es `especial`, nunca la temporada.
+            if viaje.especial is not None:
+                por_especial.setdefault(viaje.especial, []).append(tramo)
+            else:
+                por_temporada.setdefault(viaje.temporada, []).append(tramo)
         # Una línea con viajes candidatos pero que no conecta el par en ningún
         # viaje no interviene en la consulta.
-        if por_temporada:
+        if por_temporada or por_especial:
             resultado.append(
-                _LineaDelPar(linea, {t: tuple(tramos) for t, tramos in por_temporada.items()})
+                _LineaDelPar(
+                    linea,
+                    {t: tuple(tramos) for t, tramos in por_temporada.items()},
+                    {e: tuple(tramos) for e, tramos in por_especial.items()},
+                )
             )
     cacheado = tuple(resultado)
     horarios.cache_pares[clave] = cacheado
@@ -222,11 +245,39 @@ class _Acumulado:
     tramo: _Tramo
     lineas: list[str] = field(default_factory=list)
     notas: list[str] = field(default_factory=list)
+    # Líneas que aportan un tramo normal, y (línea, nota) de los tramos
+    # especiales: la nota «Servicio especial» de una línea se quita si esa misma
+    # línea aporta también un tramo normal (un refuerzo que coincide con el normal).
+    lineas_normales: set[str] = field(default_factory=set)
+    notas_especiales: list[tuple[str, str]] = field(default_factory=list)
+
+    def notas_finales(self) -> tuple[str, ...]:
+        especiales = [
+            nota for lid, nota in self.notas_especiales if lid not in self.lineas_normales
+        ]
+        return tuple(dict.fromkeys([*especiales, *self.notas]))
+
+
+def _acumular(
+    agrupadas: dict[tuple[time, time, str, str], _Acumulado], linea_id: str, tramo: _Tramo
+) -> None:
+    clave = (tramo.hora_salida, tramo.hora_llegada, tramo.parada_origen, tramo.parada_destino)
+    acumulado = agrupadas.setdefault(clave, _Acumulado(tramo))
+    if linea_id not in acumulado.lineas:
+        acumulado.lineas.append(linea_id)
+    for nota in tramo.notas:
+        if nota not in acumulado.notas:
+            acumulado.notas.append(nota)
+    if tramo.nota_especial is None:
+        acumulado.lineas_normales.add(linea_id)
+    else:
+        acumulado.notas_especiales.append((linea_id, tramo.nota_especial))
 
 
 def _resolver_fecha(horarios: Horarios, origen: str, destino: str, fecha: date) -> _Resolucion:
-    """Precedencia: sin_trayecto, sin_servicio en
-    ninguna línea, fuera de vigencia (sin_datos), líneas."""
+    """Precedencia: sin_trayecto y, por línea, el especial que la afecta ese
+    día, sin servicio en ninguna línea, fuera de vigencia (sin_datos) y su
+    horario normal."""
     calendario = horarios.modelo.calendario
     assert calendario is not None
 
@@ -237,7 +288,19 @@ def _resolver_fecha(horarios: Horarios, origen: str, destino: str, fecha: date) 
         info = None if fuera_de_vigencia else calendario_servicio.info_dia(calendario, fecha)
         return _Resolucion("sin_trayecto", [], info, (), (), fuera_de_vigencia)
 
-    if (fecha.month, fecha.day) in calendario.sin_servicio_todas_las_lineas:
+    # Especial que afecta a cada línea del par ese día (estado distinto de
+    # `habitual`). Sus fechas están dentro de la vigencia (validación).
+    afectadas = {
+        entrada.linea.id: afectada
+        for entrada in lineas
+        if (afectada := horarios.especiales_por_linea.get(entrada.linea.id, {}).get(fecha))
+        is not None
+    }
+    especiales_del_dia = {especial.id: especial.nombre for especial, _ in afectadas.values()}
+    especiales = tuple(especiales_del_dia[eid] for eid in sorted(especiales_del_dia))
+
+    sin_servicio_general = (fecha.month, fecha.day) in calendario.sin_servicio_todas_las_lineas
+    if sin_servicio_general and not afectadas:
         info = calendario_servicio.info_dia(calendario, fecha, permitir_fuera_de_vigencia=True)
         return _Resolucion("sin_servicio", [], info, (), (), False, sin_servicio_general=True)
 
@@ -254,49 +317,32 @@ def _resolver_fecha(horarios: Horarios, origen: str, destino: str, fecha: date) 
 
     for entrada in lineas:
         linea = entrada.linea
-        temporada = calendario_servicio.temporada_de(linea, fecha)
-        if temporada is None:
-            continue
-        temporadas_usadas[linea.id] = temporada
+        especial, estado_especial = afectadas.get(linea.id, (None, None))
 
-        if fecha.month in linea.meses_no_circula:
+        if estado_especial == "sin_servicio":
             continue
-
-        clase, festivo_local = calendario_servicio.clase_dia_linea(
-            info, horarios.festivos_por_linea.get(linea.id, {})
-        )
-        if festivo_local is not None and festivo_local_usado is None:
-            festivo_local_usado = festivo_local
-
-        estado = linea.dias.get(temporada.nombre, {}).get(clase)
-        if estado is None or estado == "sin_servicio":
-            continue
-        if estado == "sin_datos":
+        if estado_especial == "sin_datos":
             lineas_sin_datos.add(linea.id)
             continue
+        if especial is not None and estado_especial == "horario":
+            # Solo los viajes del especial: sin temporada, clase de día,
+            # `no_circula` ni estado normal de la línea.
+            for tramo in entrada.por_especial.get(especial.id, ()):
+                _acumular(agrupadas, linea.id, tramo)
+            continue
 
-        # estado == "horario"
-        for tramo in entrada.por_temporada.get(temporada.nombre, ()):
-            if clase not in tramo.clases:
-                continue
-            # `clase` es la de ESTA línea: un festivo local la vuelve
-            # "festivos" aunque el día sea viernes lectivo.
-            if tramo.solo_viernes_lectivo and not (
-                info.dia_semana == "viernes" and info.es_lectivo and clase == "viernes"
-            ):
-                continue
-            clave = (
-                tramo.hora_salida,
-                tramo.hora_llegada,
-                tramo.parada_origen,
-                tramo.parada_destino,
+        # Sin especial o `refuerzo`: el horario normal. En un día de sin servicio
+        # general no da nada: las líneas no afectadas quedan cortadas y un
+        # refuerzo solo aporta los viajes de su especial.
+        if not sin_servicio_general:
+            festivo_local = _tramos_normales(
+                horarios, entrada, fecha, info, agrupadas, lineas_sin_datos, temporadas_usadas
             )
-            acumulado = agrupadas.setdefault(clave, _Acumulado(tramo))
-            if linea.id not in acumulado.lineas:
-                acumulado.lineas.append(linea.id)
-            for nota in tramo.notas:
-                if nota not in acumulado.notas:
-                    acumulado.notas.append(nota)
+            if festivo_local is not None and festivo_local_usado is None:
+                festivo_local_usado = festivo_local
+        if especial is not None:  # refuerzo: siempre, además del normal
+            for tramo in entrada.por_especial.get(especial.id, ()):
+                _acumular(agrupadas, linea.id, tramo)
 
     salidas = [
         Salida(
@@ -306,7 +352,7 @@ def _resolver_fecha(horarios: Horarios, origen: str, destino: str, fecha: date) 
             parada_origen=e.tramo.parada_origen,
             parada_destino=e.tramo.parada_destino,
             lineas=tuple(e.lineas),
-            notas=tuple(e.notas),
+            notas=e.notas_finales(),
         )
         for e in agrupadas.values()
     ]
@@ -328,7 +374,53 @@ def _resolver_fecha(horarios: Horarios, origen: str, destino: str, fecha: date) 
         tuple(sorted(lineas_sin_datos)),
         False,
         festivo_local=festivo_local_usado,
+        especiales=especiales,
     )
+
+
+def _tramos_normales(
+    horarios: Horarios,
+    entrada: _LineaDelPar,
+    fecha: date,
+    info: InfoDia,
+    agrupadas: dict[tuple[time, time, str, str], _Acumulado],
+    lineas_sin_datos: set[str],
+    temporadas_usadas: dict[str, Temporada],
+) -> tuple[str, str] | None:
+    """Acumula las salidas del horario normal de una línea ese día (temporada →
+    clase de día → tablas). Devuelve el festivo local que usó la línea, si alguno."""
+    linea = entrada.linea
+    temporada = calendario_servicio.temporada_de(linea, fecha)
+    if temporada is None:
+        return None
+    temporadas_usadas[linea.id] = temporada
+
+    if fecha.month in linea.meses_no_circula:
+        return None
+
+    clase, festivo_local = calendario_servicio.clase_dia_linea(
+        info, horarios.festivos_por_linea.get(linea.id, {})
+    )
+
+    estado = linea.dias.get(temporada.nombre, {}).get(clase)
+    if estado is None or estado == "sin_servicio":
+        return festivo_local
+    if estado == "sin_datos":
+        lineas_sin_datos.add(linea.id)
+        return festivo_local
+
+    # estado == "horario"
+    for tramo in entrada.por_temporada.get(temporada.nombre, ()):
+        if clase not in tramo.clases:
+            continue
+        # `clase` es la de ESTA línea: un festivo local la vuelve
+        # "festivos" aunque el día sea viernes lectivo.
+        if tramo.solo_viernes_lectivo and not (
+            info.dia_semana == "viernes" and info.es_lectivo and clase == "viernes"
+        ):
+            continue
+        _acumular(agrupadas, linea.id, tramo)
+    return festivo_local
 
 
 def es_no_vendible(horarios: Horarios, a: str, b: str) -> bool:
@@ -416,6 +508,7 @@ def consultar(
         siguiente_con_servicio=siguiente_con_servicio,
         sin_servicio_general=resolucion.sin_servicio_general,
         festivo_local=resolucion.festivo_local,
+        especiales=resolucion.especiales,
     )
 
 

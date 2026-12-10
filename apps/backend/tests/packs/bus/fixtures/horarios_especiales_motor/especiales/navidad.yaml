@@ -1,0 +1,18 @@
+nombre: Navidad
+fechas:
+  - 25/12/2026
+resto: habitual
+lineas:
+  linea-horario: horario
+  linea-refuerzo: refuerzo
+  linea-sin-servicio: sin_servicio
+  linea-sin-datos: sin_datos
+horarios:
+  - linea: linea-horario
+    tabla: |
+      AAA    BBB
+      09:00  09:30
+  - linea: linea-refuerzo
+    tabla: |
+      AAA    CCC
+      10:00  10:30

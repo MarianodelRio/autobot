@@ -1,0 +1,21 @@
+# tests/fixtures/horarios_especiales_motor/paradas.yaml — red sintética para el
+# motor de consulta con `especiales/` (CHG-2.2). Inventada.
+localidades:
+  alfa: { nombre: Alfa }
+  beta: { nombre: Beta }
+  gamma: { nombre: Gamma }
+  delta: { nombre: Delta }
+  epsilon: { nombre: Epsilon }
+  fi: { nombre: Fi }
+  eta: { nombre: Eta }
+
+paradas:
+  AAA: { nombre: Alfa, localidad: alfa }
+  BBB: { nombre: Beta, localidad: beta }
+  CCC: { nombre: Gamma, localidad: gamma }
+  DDD: { nombre: Delta, localidad: delta }
+  EEE: { nombre: Epsilon, localidad: epsilon }
+  FFF: { nombre: Fi, localidad: fi }
+  GGG: { nombre: Eta, localidad: eta }
+
+pendientes: []

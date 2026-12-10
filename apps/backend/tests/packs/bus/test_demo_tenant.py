@@ -15,7 +15,7 @@ from core.testing import Conversation
 from packs.bus import datos as bus_datos
 from packs.bus import query
 from packs.bus.config import BusConfig
-from packs.bus.pack import DATASET_DIR, pack
+from packs.bus.pack import DATASET_DIR, TIMETABLE_DATASET, dataset_summary, pack
 
 assert pack.template is not None
 TENANT_DIR = pack.template
@@ -50,3 +50,16 @@ def test_posadas_cordoba_un_lunes_tiene_la_linea_directa_y_la_normal() -> None:
     resultado = chat.press("dia:2026-09-21")
     texto = "\n\n".join(r.body for r in resultado.replies)
     assert "06:45" in texto and "07:00" in texto
+
+
+def test_la_plantilla_trae_un_especial_refuerzo_y_otro_horario() -> None:
+    """Los especiales de la plantilla (marzo de 2027) los usan los escenarios de
+    `test_escenarios.py`; el resumen de la biblioteca los lista por nombre."""
+    datos = _datos(_config())
+    estados = {
+        especial.nombre: set(especial.lineas.values())
+        for especial in datos.horarios.modelo.especiales.values()
+    }
+    assert estados == {"Feria de Posadas": {"refuerzo"}, "Jornadas de Córdoba": {"horario"}}
+    resumen = dataset_summary(TIMETABLE_DATASET, TENANT_DIR / DATASET_DIR)
+    assert resumen["especiales"] == ["Feria de Posadas", "Jornadas de Córdoba"]

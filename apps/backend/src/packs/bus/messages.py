@@ -24,6 +24,10 @@ _DIAS_SIGUIENTE_CERCANO = 7
 
 _MARCAS_NUMERO = "¹²³⁴⁵⁶⁷⁸⁹"
 
+# Largo máximo de la cabecera `📅 … · horario especial (<nombres>)`; por encima se
+# quitan los nombres.
+_MAX_CABECERA_ESPECIAL = 120
+
 
 def nombre_dia_es(fecha: date) -> str:
     return weekday_es(fecha)
@@ -211,6 +215,11 @@ def _cabecera_fecha(
     dia_txt = f"{nombre_dia_es(fecha).capitalize()} {fecha.day:02d}/{fecha.month:02d}"
     if hoy is not None and fecha.year != hoy.year:
         dia_txt += f"/{fecha.year}"  # nunca un año distinto sin decirlo
+    if consulta.especiales:
+        # un especial gana sobre el festivo y la temporada, también sin servicio o sin datos
+        base = f"📅 {dia_txt} · horario especial"
+        completa = f"{base} ({' · '.join(consulta.especiales)})"
+        return completa if len(completa) <= _MAX_CABECERA_ESPECIAL else base
     if info is not None and info.es_festivo:
         # el festivo general gana sobre el local si coinciden
         return f"📅 {dia_txt} · festivo ({info.nombre_festivo})"

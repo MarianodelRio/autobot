@@ -36,7 +36,9 @@ def dataset_summary(dataset: str, path: Path) -> dict[str, Any]:
     return {
         "lineas": len(modelo.lineas),
         "pueblos": towns,
+        # `localidad_viajes` incluye los viajes de `especiales/`.
         "viajes": sum(len(v) for v in horarios.localidad_viajes.values()),
+        "especiales": sorted(e.nombre for e in modelo.especiales.values()),
     }
 
 

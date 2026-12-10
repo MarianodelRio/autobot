@@ -191,7 +191,6 @@ PACK_SECTIONS: dict[str, tuple[Section, ...]] = {
             (
                 "config.start_menu_towns",
                 "config.next_day_search_days",
-                "config.schedule_disclaimer",
             ),
             summary=("config.start_menu_towns",),
             docs="referencia/packs/bus.md#dataset-de-horarios",

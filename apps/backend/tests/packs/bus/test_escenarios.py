@@ -10,16 +10,20 @@ from __future__ import annotations
 
 import logging
 from datetime import date
+from functools import cache
 
 import pytest
+import yaml
 
 from core.replies import Button, Buttons, List, Row, Text
 from core.testing import Conversation
 from core.testing.harness import ChannelType, Turn
+from packs.bus import datos as bus_datos
 from packs.bus import query
+from packs.bus.config import BusConfig
 from packs.bus.datos import Datos
 from packs.bus.matcher import Coincidencia
-from packs.bus.pack import pack
+from packs.bus.pack import DATASET_DIR, pack
 from tests.packs.bus.demo import CONFIG, NEGOCIO_TELEFONO, datos_demo
 
 MIERCOLES = "2026-09-23T10:00:00+02:00"  # laborable, dentro de la vigencia
@@ -1241,3 +1245,63 @@ def test_carrascal_como_destino_llega_al_resultado(canal: ChannelType) -> None:
     assert chat.state["step"] == "SEL_DIA" and chat.state["destino"] == "carrascal"
     turn = chat.press("dia:2026-09-23")
     assert len(turn.replies) == 1 and "Carrascal" in cuerpo(turn)
+
+
+# ── Horarios especiales, con la plantilla demo ─────────────────────────────────
+# La plantilla (`packs/bus/template/`) trae dos especiales inventados en marzo de
+# 2027, fuera de las fechas de los demás escenarios: «Feria de Posadas» (la línea
+# directa en refuerzo, 10-12/03) y «Jornadas de Córdoba» (la línea con parada en
+# Almodóvar del Río en horario, 16-17/03).
+
+
+@cache
+def _plantilla() -> tuple[BusConfig, Datos]:
+    assert pack.template is not None
+    raw = yaml.safe_load((pack.template / "document.yaml").read_text(encoding="utf-8"))
+    config = BusConfig.model_validate(raw["config"])
+    return config, bus_datos.cargar(pack.template / DATASET_DIR, config.start_menu_towns)
+
+
+def _posadas_cordoba(canal: ChannelType, now: str) -> tuple[Conversation, Turn]:
+    """Posadas → Córdoba con la plantilla demo, hasta la lista de días."""
+    config, datos = _plantilla()
+    chat = Conversation(pack, config=config, data=datos, channel=canal, now=now)
+    chat.send("hola").expect(buttons=MENU)
+    chat.press("menu_horarios").expect(list_includes="Posadas")
+    chat.press("loc:posadas")
+    return chat, chat.press("loc:cordoba")
+
+
+def _fila(turn: Turn, fecha: str) -> Row:
+    return next(f for f in filas(turn) if f.id == f"dia:{fecha}")
+
+
+def test_dia_de_especial_refuerzo_suma_los_viajes_del_especial(canal: ChannelType) -> None:
+    chat, dias = _posadas_cordoba(canal, now=cero("2027-03-10", "+01:00"))
+    descripcion = _fila(dias, "2027-03-10").description
+    assert descripcion is not None and descripcion.startswith("especial · ")
+
+    texto = cuerpo(chat.press("dia:2027-03-10"))
+    assert "📅 Miércoles 10/03 · horario especial (Feria de Posadas)" in texto
+    # El horario normal de las dos líneas sigue, más el viaje de la feria.
+    for hora in ("06:45 → 07:20", "07:00 → 07:45", "12:00 → 12:35", "16:00 → 16:35"):
+        assert hora in texto
+    assert "Servicio especial: Feria de Posadas" in texto
+
+
+def test_dia_de_especial_horario_sustituye_el_horario_de_la_linea(canal: ChannelType) -> None:
+    chat, dias = _posadas_cordoba(canal, now=cero("2027-03-15", "+01:00"))
+    descripcion = _fila(dias, "2027-03-16").description
+    assert descripcion is not None and descripcion.startswith("especial · ")
+    # Hoy, sin especial: las tres líneas con su horario normal.
+    assert _fila(dias, "2027-03-15").description == "7 salidas · próxima 06:45"
+
+    texto = cuerpo(chat.press("dia:2027-03-16"))
+    assert "📅 Martes 16/03 · horario especial (Jornadas de Córdoba)" in texto
+    # La línea con parada en Almodóvar solo da los viajes del especial; la directa,
+    # el suyo.
+    for hora in ("06:45 → 07:20", "08:00 → 08:45", "13:00 → 13:45", "16:00 → 16:35", "17:20"):
+        assert hora in texto
+    for hora in ("07:00 → 07:45", "09:30 → 10:15", "14:00 → 14:45", "18:30 → 19:15"):
+        assert hora not in texto
+    assert "Servicio especial: Jornadas de Córdoba" in texto
