@@ -14,6 +14,10 @@ from core.text import normalize
 # desde el panel desaparecen del documento. `schedule_disclaimer`: quitado en CHG-1.
 CAMPOS_RETIRADOS = frozenset({"schedule_disclaimer"})
 
+# Pueblos del menú de origen: la lista lleva además «Otro pueblo» (o «Ver pueblos por
+# línea») y no puede pasar de 10 filas, el límite común de los canales.
+MAX_PUEBLOS_MENU = 9
+
 
 class OfficeHours(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -57,9 +61,9 @@ class BusConfig(BaseModel):
     )
     start_menu_towns: list[str] = Field(
         min_length=1,
-        max_length=8,
+        max_length=MAX_PUEBLOS_MENU,
         title="Localidades del menú inicial",
-        description="Hasta 8; deben existir en el dataset de horarios.",
+        description="Hasta 9; deben existir en el dataset de horarios.",
     )
     next_day_search_days: int = Field(
         default=45,

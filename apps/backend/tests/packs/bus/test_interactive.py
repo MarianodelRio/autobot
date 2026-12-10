@@ -196,6 +196,18 @@ def test_build_origen_within_limits() -> None:
     _assert_list_limits(build_origen(localidades, con_lineas=True))
 
 
+def test_build_origen_with_nine_towns_has_no_menu_row() -> None:
+    localidades = [(f"pueblo-{i}", f"Pueblo {i}") for i in range(9)]
+    for con_lineas in (False, True):
+        payload = build_origen(localidades, con_lineas=con_lineas)
+        _assert_list_limits(payload)
+        ids = [r["id"] for r in _rows(payload)]
+        assert len(ids) == 10
+        assert ids[:9] == [f"loc:pueblo-{i}" for i in range(9)]
+        assert ids[-1] == ("lineas:0" if con_lineas else "escribir")
+        assert "menu" not in ids
+
+
 def test_build_destinos_every_real_origin_within_limits() -> None:
     """Propiedad obligatoria: recorre TODOS los orígenes
     reales de horarios/ y comprueba que la lista de destinos nunca supera

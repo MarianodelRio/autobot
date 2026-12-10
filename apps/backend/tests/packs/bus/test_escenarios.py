@@ -24,7 +24,7 @@ from packs.bus.config import BusConfig
 from packs.bus.datos import Datos
 from packs.bus.matcher import Coincidencia
 from packs.bus.pack import DATASET_DIR, pack
-from tests.packs.bus.demo import CONFIG, NEGOCIO_TELEFONO, datos_demo
+from tests.packs.bus.demo import CONFIG, HORARIOS_FICTICIOS, NEGOCIO_TELEFONO, datos_demo
 
 MIERCOLES = "2026-09-23T10:00:00+02:00"  # laborable, dentro de la vigencia
 MENU = ["🚌 Ver horarios", "ℹ️ Información"]
@@ -1305,3 +1305,50 @@ def test_dia_de_especial_horario_sustituye_el_horario_de_la_linea(canal: Channel
     for hora in ("07:00 → 07:45", "09:30 → 10:15", "14:00 → 14:45", "18:30 → 19:15"):
         assert hora not in texto
     assert "Servicio especial: Jornadas de Córdoba" in texto
+
+
+# ── Menú de origen con 9 pueblos: sin fila de volver, se sale escribiendo ─────
+
+NUEVE_PUEBLOS = [
+    "Riomayor",
+    "Pozoluengo",
+    "Montealto",
+    "Fuenteclara",
+    "Odalla",
+    "Carrascal",
+    "Ribazo",
+    "Campoalto",
+    "Pinarnuevo",
+]
+
+
+@cache
+def _datos_nueve_pueblos() -> tuple[BusConfig, Datos]:
+    config = CONFIG.model_copy(update={"start_menu_towns": NUEVE_PUEBLOS})
+    return config, bus_datos.cargar(HORARIOS_FICTICIOS, NUEVE_PUEBLOS)
+
+
+def test_origen_con_nueve_pueblos_y_menu_escrito(canal: ChannelType) -> None:
+    config, datos = _datos_nueve_pueblos()
+    chat = Conversation(pack, config=config, data=datos, channel=canal, now=MIERCOLES)
+    chat.send("hola").expect(buttons=MENU)
+    turn = chat.press("menu_horarios")
+    ids = ids_de(turn)
+    assert len(ids) == 10
+    assert [i for i in ids if i.startswith("loc:")] == [
+        "loc:riomayor",
+        "loc:pozoluengo",
+        "loc:montealto",
+        "loc:fuenteclara",
+        "loc:odalla",
+        "loc:carrascal",
+        "loc:ribazo",
+        "loc:campoalto",
+        "loc:pinarnuevo",
+    ]
+    assert ids[-1] == "escribir" and "menu" not in ids
+    chat.send("menú").expect(buttons=MENU)
+    assert chat.state == {}
+    # Una lista de origen enviada antes del cambio aún trae la fila «Volver al menú».
+    chat.press("menu_horarios")
+    chat.press("menu", check=False).expect(buttons=MENU)

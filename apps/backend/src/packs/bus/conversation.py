@@ -592,6 +592,8 @@ def _handle_sel(t: _Turno, campo: str, value: str) -> None:
     elif value.startswith("linea:"):
         _mostrar_linea_pagina(t, campo, value)
     elif campo == "origen" and value == "menu":
+        # La lista de origen ya no trae esta fila; se mantiene para las listas enviadas
+        # antes, que siguen en los chats.
         to_menu(t)
     elif campo == "destino" and value == "cambiar_origen":
         _ir_a_origen(t)
