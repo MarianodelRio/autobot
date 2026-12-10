@@ -79,7 +79,7 @@ ngrok: ## Abre el túnel al puerto 8000 (NGROK_DOMAIN en .env o en la línea de 
 
 ##@ Calidad
 
-.PHONY: test test-fast test-relacionados test-db test-db-drop check fix api
+.PHONY: test test-fast test-relacionados test-db test-db-drop check lint lint-backend typecheck typecheck-backend build fix api
 
 test: ## uv run pytest
 	$(PYTEST)
@@ -107,12 +107,23 @@ test-db-drop: ## Borra la BD de test propia de este worktree; nunca la del check
 	if [ "$$name" = test_autobot ]; then echo "test-db-drop: solo borra la BD de test de un worktree" >&2; exit 1; fi; \
 	docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 --no-psqlrc -U "$${POSTGRES_USER:-postgres}" -d postgres -c "DROP DATABASE IF EXISTS \"$$1\" WITH (FORCE)"' sh "$$name"
 
-check: ## Puerta de calidad del backend: ruff, mypy, import-linter, pytest
+check: lint-backend typecheck-backend test ## Puerta de calidad del backend: ruff, import-linter, mypy, pytest
+
+# lint, typecheck y build son los checks de `.factory/config.toml` ([checks]): backend y
+# panel juntos. Los comandos viven solo aquí; `check` y `panel-check` reutilizan los de cada app.
+lint: lint-backend lint-panel ## Lint de backend (ruff, import-linter) y panel (biome)
+
+lint-backend: ## Lint del backend: ruff check, ruff format --check e import-linter
 	$(BACKEND) uv run ruff check .
 	$(BACKEND) uv run ruff format --check .
-	$(BACKEND) uv run mypy
 	$(BACKEND) PYTHONPATH=src uv run lint-imports
-	$(PYTEST)
+
+typecheck: typecheck-backend typecheck-panel ## Tipos de backend (mypy) y panel (tsc)
+
+typecheck-backend: ## Tipos del backend: mypy
+	$(BACKEND) uv run mypy
+
+build: docs-check build-panel ## Construye la documentación en modo estricto y el panel
 
 fix: ## Aplica ruff y biome, y regenera la API del panel
 	$(BACKEND) uv run ruff check --fix .
@@ -142,15 +153,23 @@ docs-check: ## Construye la documentación en modo estricto (los enlaces rotos f
 
 ##@ Panel
 
-.PHONY: panel-dev panel-check panel-tunnel
+.PHONY: panel-dev panel-check lint-panel typecheck-panel test-panel build-panel panel-tunnel
 
 panel-dev: ## Vite en modo desarrollo, con proxy /api hacia el backend local
 	pnpm -C apps/panel dev
 
-panel-check: ## Puerta de calidad del frontend: biome, tsc, vitest y el build
+panel-check: lint-panel typecheck-panel test-panel build-panel ## Puerta de calidad del frontend: biome, tsc, vitest y el build
+
+lint-panel: ## Lint del panel: biome
 	pnpm -C apps/panel check
+
+typecheck-panel: ## Tipos del panel: tsc
 	pnpm -C apps/panel typecheck
+
+test-panel: ## Tests del panel: vitest
 	pnpm -C apps/panel test
+
+build-panel: ## Build del panel (Vite)
 	pnpm -C apps/panel build
 
 # SSH tunnel to the panel container's own port (8080), never to `web` directly.
