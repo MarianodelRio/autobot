@@ -22,13 +22,13 @@ Detalle: [`docs/arquitectura/mapa-del-codigo.md`](docs/arquitectura/mapa-del-cod
 
 ## Comandos
 
-Los mismos que `[checks]` en `.factory/config.toml`. Todos desde la raíz.
+Todos desde la raíz. `make test-afectados`, `make lint`, `make typecheck` y `make build` son exactamente los `[checks]` de `.factory/config.toml`, que solo llama a esos targets: los comandos viven en el `Makefile`.
 
 - Entorno: `make local` (requisitos, `.env`, BD, migraciones, demos); `make up` levanta los contenedores.
 - Test: `make test` (toda la suite; necesita la BD local); `make test-fast` sin BD. En local, solo los tests afectados: `make test-afectados`, que es lo que ejecuta `swfactory task verify` (los elige por el grafo de imports frente a `origin/main` y avisa si la rama va por detrás; no ve imports dinámicos ni la mayoría de ficheros no Python, ver [`docs/desarrollo/tests.md`](docs/desarrollo/tests.md)). La suite entera la garantiza la CI del PR, y no se integra un PR sin la CI en verde. Cada worktree de Orca tiene su propia BD de test (`orca.yaml`, `make test-db`).
-- Lint: `ruff check`, `ruff format --check` e `import-linter` en `apps/backend`; `pnpm -C apps/panel check`.
-- Typecheck: `uv run mypy` en `apps/backend`; `pnpm -C apps/panel typecheck`.
-- Build: `make docs-check`; `pnpm -C apps/panel build`.
+- Lint: `make lint` (`ruff check`, `ruff format --check` e `import-linter` en `apps/backend`; `pnpm -C apps/panel check`).
+- Typecheck: `make typecheck` (`uv run mypy` en `apps/backend`; `pnpm -C apps/panel typecheck`).
+- Build: `make build` (`make docs-check`; `pnpm -C apps/panel build`).
 - Atajos: `make check` (backend completo), `make panel-check` (panel completo), `make fix`, `make api`.
 
 ## Forma de trabajo

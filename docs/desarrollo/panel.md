@@ -146,7 +146,7 @@ Junta el alta y la configuración en secciones desplegables ([ADR-027](../arquit
 - `apps/backend/src/autobot/panel/` (`api.py`, `auth.py`, `errors.py`, `routers/`, `services/`).
 - `apps/backend/src/autobot/ops/audit.py`: `record`.
 - `apps/backend/tests/platform/panel/` y `apps/panel/src/**/*.test.tsx`.
-- `Makefile`: `panel-dev`, `panel-check`, `panel-tunnel`, `api` y `fix`.
+- `Makefile`: `panel-dev`, `panel-check` (con `lint-panel`, `typecheck-panel`, `test-panel` y `build-panel`, que reutilizan `lint`, `typecheck` y `build`), `panel-tunnel`, `api` y `fix`.
 
 ## Relacionado
 
