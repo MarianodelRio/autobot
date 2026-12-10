@@ -135,3 +135,46 @@ def test_remote_pull_streams_the_tar_without_log_noise(
         bus_library.main(["pull", "--nombre", "prueba", "--dir", str(destination), "--prod"]) == 0
     )
     assert (destination / "calendario.yaml").is_file()
+
+
+ESPECIAL_SIN_TABLA = """\
+nombre: Navidad
+fechas:
+  - 24/12/2026 - 25/12/2026
+resto: habitual
+lineas:
+  cordoba-palma-del-rio: sin_servicio
+"""
+
+
+def test_especiales_viaja_entero_por_la_biblioteca(tmp_path: Path, database: None) -> None:
+    """Un dataset con `especiales/` llega intacto tras empaquetar (push) y
+    volver a extraer (pull) de la biblioteca local (AC-10): el subdirectorio
+    y su contenido no se pierden en el viaje. La plantilla ya trae `especiales/`
+    (CHG-2.2), así que el directorio puede existir de antemano."""
+    seed_entry("con-especiales")
+    working = tmp_path / "w"
+    assert bus_library.main(["pull", "--nombre", "con-especiales", "--dir", str(working)]) == 0
+
+    (working / "especiales").mkdir(exist_ok=True)
+    (working / "especiales" / "navidad.yaml").write_text(ESPECIAL_SIN_TABLA, encoding="utf-8")
+
+    args = [
+        "push",
+        "--nombre",
+        "con-especiales",
+        "--dir",
+        str(working),
+        "--comment",
+        "Añade especial de Navidad",
+    ]
+    assert bus_library.main(args) == 0
+
+    copia_cliente = tmp_path / "copia-cliente"
+    assert (
+        bus_library.main(["pull", "--nombre", "con-especiales", "--dir", str(copia_cliente)]) == 0
+    )
+    assert (copia_cliente / "especiales" / "navidad.yaml").is_file()
+    assert (copia_cliente / "especiales" / "navidad.yaml").read_text(
+        encoding="utf-8"
+    ) == ESPECIAL_SIN_TABLA

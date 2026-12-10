@@ -1,7 +1,7 @@
 """tools/bus/formatear.py — make bus-formatear NOMBRE=<nombre>.
 
 Realinea las columnas de los bloques
-`tabla: |` de `lineas/*.yaml` del dataset del tenant a
+`tabla: |` de `lineas/*.yaml` y `especiales/*.yaml` del dataset del tenant a
 nivel de texto, sin volcar el YAML de nuevo (para no tocar comentarios, orden
 de claves ni nada más del fichero). Es idempotente: ejecutarlo dos veces
 seguidas no cambia nada.
@@ -101,7 +101,11 @@ def main(argv: list[str] | None = None, repo_root: Path = REPO_ROOT) -> int:
     directorio = dataset_from_argv(argv, "Uso: make bus-formatear NOMBRE=<nombre>", repo_root)
     if isinstance(directorio, int):
         return directorio
-    for path in sorted((directorio / "lineas").glob("*.yaml")):
+    rutas = sorted((directorio / "lineas").glob("*.yaml"))
+    especiales_dir = directorio / "especiales"
+    if especiales_dir.is_dir():
+        rutas += sorted(especiales_dir.glob("*.yaml"))
+    for path in rutas:
         original = path.read_text(encoding="utf-8")
         formateado = formatear_texto(original)
         if formateado != original:
