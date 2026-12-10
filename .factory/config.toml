@@ -4,7 +4,7 @@ schema_version = 1
 min_version = "1.4.229"
 
 [checks]
-test = "make test-relacionados"
+test = "make test-afectados"
 lint = "make lint"
 typecheck = "make typecheck"
 build = "make build"

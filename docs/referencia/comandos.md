@@ -40,7 +40,7 @@ sobre el servidor de producción (instalación dentro de la VM, el resto por SSH
 |---|---|
 | `make test` | `uv run pytest` |
 | `make test-fast` | `pytest -m "not db"`, sin base de datos levantada |
-| `make test-relacionados` | `pytest` solo de los tests relacionados con el cambio frente a `origin/main` (`apps/backend/tests/helpers/relacionados.py`); toda la suite si el cambio toca algo común (`conftest.py`, migraciones, `config/`…). Es el `test` de `.factory/config.toml`: la suite entera la pasa CI |
+| `make test-afectados` | `pytest` solo de los tests afectados por el cambio frente a `origin/main` (`apps/backend/tests/helpers/afectados.py`); toda la suite si el cambio toca algo común (`conftest.py`, migraciones, `config/`…). Avisa si la rama va por detrás de `origin/main`. Es el `test` de `.factory/config.toml`: la suite entera la pasa la CI del PR |
 | `make test-db` | Crea o pone al día la BD de test de este checkout dentro del contenedor `db` (`init-roles.sh` con `POSTGRES_TEST_DB`): `test_autobot` en el checkout principal, una propia con sufijo en un worktree de git. La ejecuta el setup de `orca.yaml` |
 | `make test-db-drop` | Borra la BD de test propia de un worktree; se niega con la del checkout principal |
 | `make check-prod-config` | Ejecuta `apps/backend/src/tools/ops/check_prod_config.py`: prueba el allowlist de Caddy contra un *upstream* local y el endurecimiento del compose de producción (credenciales por servicio, capacidades, redes) |

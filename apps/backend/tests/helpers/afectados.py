@@ -1,9 +1,9 @@
 """Qué tests del backend pasar para el cambio de esta rama.
 
-`make test-relacionados` lo usa en cada worktree (es el `test` de `[checks]` en
-`.factory/config.toml`): en local se pasan solo los tests relacionados con el cambio, y la
-suite entera la pasa CI en el PR (`docs/desarrollo/tests.md`). Es una heurística: puede
-dejarse algún test fuera, y para eso está CI.
+`make test-afectados` lo usa en cada worktree (es el `test` de `[checks]` en
+`.factory/config.toml`): en local se pasan solo los tests afectados por el cambio, y la
+suite entera la pasa la CI del PR (`docs/desarrollo/tests.md`). Es una heurística: puede
+dejarse algún test fuera, y para eso está la CI.
 
 El cambio son los ficheros que difieren de la base (`git merge-base HEAD origin/main`),
 con lo que aún no está confirmado y los ficheros nuevos sin seguimiento. Para cada uno:
@@ -18,7 +18,10 @@ con lo que aún no está confirmado y los ficheros nuevos sin seguimiento. Para 
 - cualquier otro fichero (`docs/`, `deploy/`, `Makefile`, workflows): los tests cuyo
   código cita su nombre o su carpeta.
 
-`python -m tests.helpers.relacionados`, desde `apps/backend` y con `PYTHONPATH=src`,
+Si la rama no contiene origin/main, avisa por stderr de cuántos commits va por detrás: lo
+que ya está en main no se ve hasta integrarlo, elija lo que elija. No hace `git fetch`.
+
+`python -m tests.helpers.afectados`, desde `apps/backend` y con `PYTHONPATH=src`,
 imprime las rutas de los tests (relativas a `apps/backend`), `TODAS` o nada.
 """
 
@@ -33,6 +36,7 @@ RAIZ_REPO = Path(__file__).resolve().parents[4]
 BACKEND = RAIZ_REPO / "apps" / "backend"
 PAQUETES = ("autobot", "config", "core", "integrations", "packs", "tools", "tests")
 TODAS = "TODAS"
+REGISTRO_PACKS = "packs.registry"
 
 # Ficheros que afectan a toda la suite. Se comparan con la ruta desde la raíz del repo.
 _COMUNES_EXACTOS = {"apps/backend/pyproject.toml", "apps/backend/uv.lock"}
@@ -45,9 +49,9 @@ _COMUNES_PREFIJOS = (
 _COMUNES_NOMBRES = {"conftest.py", "apps.py", "urls.py"}
 
 
-def _git(*args: str) -> list[str]:
+def _git(*args: str, raiz: Path = RAIZ_REPO) -> list[str]:
     salida = subprocess.run(
-        ["git", *args], cwd=RAIZ_REPO, check=True, capture_output=True, text=True
+        ["git", *args], cwd=raiz, check=True, capture_output=True, text=True
     ).stdout
     return [linea for linea in salida.splitlines() if linea]
 
@@ -104,11 +108,13 @@ def _modulo_de(ruta: str, grafo: grimp.ImportGraph) -> set[str]:
     return {m for m in grafo.modules if m == paquete or m.startswith(paquete + ".")}
 
 
-def tests_que_importan(modulos: Iterable[str], grafo: grimp.ImportGraph) -> set[str]:
-    """Tests que importan `modulos` directamente o con un intermedio de src/ como mucho."""
+def tests_que_importan(
+    modulos: Iterable[str], grafo: grimp.ImportGraph, intermedios: int = 1
+) -> set[str]:
+    """Tests que importan `modulos` con `intermedios` de src/ como mucho entre medias."""
     encontrados: set[str] = set()
     # (módulo, intermedios de src/ que quedan): los módulos de tests/ no gastan saltos.
-    pendientes = [(m, 1) for m in modulos]
+    pendientes = [(m, intermedios) for m in modulos]
     vistos: dict[str, int] = {}
     while pendientes:
         modulo, saltos = pendientes.pop()
@@ -147,6 +153,8 @@ def seleccionar(cambiados: list[str]) -> str | set[str]:
         if _es_test(m)
     }
     seleccion: set[str] = set()
+    if any(ruta.startswith("apps/backend/src/packs/") for ruta in cambiados):
+        seleccion |= tests_que_importan({REGISTRO_PACKS}, grafo, intermedios=0)
     for ruta in cambiados:
         if ruta.startswith("apps/backend/src/") or ruta.startswith("apps/backend/tests/"):
             seleccion |= tests_que_importan(_modulo_de(ruta, grafo), grafo)
@@ -155,7 +163,32 @@ def seleccionar(cambiados: list[str]) -> str | set[str]:
     return {_ruta_test(m) for m in seleccion if (BACKEND / _ruta_test(m)).is_file()}
 
 
+def commits_por_detras(raiz: Path = RAIZ_REPO) -> int | None:
+    """Commits de origin/main que HEAD no contiene; None si no hay origin/main."""
+    try:
+        _git("rev-parse", "--verify", "--quiet", "origin/main^{commit}", raiz=raiz)
+    except subprocess.CalledProcessError:
+        return None
+    contenida = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", "origin/main", "HEAD"], cwd=raiz, check=False
+    )
+    if contenida.returncode == 0:
+        return 0
+    return int(_git("rev-list", "--count", "HEAD..origin/main", raiz=raiz)[0])
+
+
+def avisar_si_atrasada(raiz: Path = RAIZ_REPO) -> None:
+    detras = commits_por_detras(raiz)
+    if detras:
+        print(
+            f"test-afectados: la rama va {detras} commits por detrás de origin/main; "
+            "integra origin/main antes de verificar",
+            file=sys.stderr,
+        )
+
+
 def main() -> None:
+    avisar_si_atrasada()
     cambiados = ficheros_cambiados()
     seleccion = TODAS if cambiados is None else seleccionar(cambiados)
     print(seleccion if isinstance(seleccion, str) else " ".join(sorted(seleccion)))
