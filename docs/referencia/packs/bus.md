@@ -305,7 +305,8 @@ Su dataset es ficticio; incluye dos especiales inventados en marzo de 2027 (un `
   `query.py` guarda por par origen-destino lo que no depende de la fecha, para que listar siete días o buscar
   el siguiente día con salidas no repita el trabajo.
 - `apps/backend/src/tools/bus/`: las herramientas de terminal (`make bus-*`), incluida la comparación de versiones
-  (`diff.py`) que usa `make bus-revision`.
+  (`diff.py`) que usa `make bus-revision`: enseña los cambios de viajes, avisos, días, `no_circula`
+  y del calendario (festivos, vacaciones, días no lectivos, inicio y fin de clases, vigencia).
 - `apps/backend/src/packs/bus/config.py` (`BusConfig`), `conversation.py` (máquina de estados),
   `interactive.py` y `messages.py` (respuestas), `datos.py` (carga del dataset y `start_menu_towns`).
 - Escenarios de conversación: `apps/backend/tests/packs/bus/`.
