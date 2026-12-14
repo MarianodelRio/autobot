@@ -227,7 +227,7 @@ class Stored:
         self.api.events().patch.return_value.execute.side_effect = lambda **_: self.raw
         self.api.events().patch.side_effect = self._record
 
-    def _record(self, **kwargs: Any) -> MagicMock:
+    def _record(self, **kwargs: Any) -> Any:
         self.raw = self.raw | kwargs["body"]
         return self.api.events().patch.return_value
 

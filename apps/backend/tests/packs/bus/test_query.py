@@ -669,7 +669,7 @@ pendientes: []
 """
 
 
-def _circular(tmp_path: Path, tabla: str) -> query.Horarios:
+def _circular(tmp_path: Path, tabla: str) -> loader.Horarios:
     """Dataset de una línea con la tabla dada (paradas de `_PARADAS_CIRCULAR`)."""
     motor = FIXTURES / "horarios_motor"
     (tmp_path / "lineas").mkdir()
