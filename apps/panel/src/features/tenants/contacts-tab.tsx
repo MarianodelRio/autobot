@@ -15,6 +15,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { STATUS_LABEL } from "@/features/activity/components/timeline";
 import { downloadJson } from "@/lib/download";
 import { errorMessage } from "@/lib/errors";
 import { LIVE_FIRST_PAGE, qk } from "@/lib/queries";
@@ -178,7 +179,8 @@ export function ContactsTab({ slug }: { slug: string }) {
                       <div key={exchange.outbound_id} className="border-b pb-3">
                         <p>Entrada: {exchange.inbound ?? "—"}</p>
                         <p>
-                          Salida: {exchange.outbound} · {exchange.status}
+                          Salida: {exchange.outbound} ·{" "}
+                          {STATUS_LABEL[exchange.status] ?? exchange.status}
                         </p>
                         <TimeAgo date={exchange.outbound_at} />
                       </div>
