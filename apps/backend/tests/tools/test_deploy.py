@@ -517,12 +517,44 @@ def test_migration_failure_never_switches_web(tmp_path: Path) -> None:
     )
 
 
-def test_failure_before_switch_restores_previous_checkout(tmp_path: Path) -> None:
-    script, binaries = setup(tmp_path)
+def fake_git(tmp_path: Path, binaries: Path) -> None:
     (tmp_path / ".git").mkdir()
     git = binaries / "git"
     git.write_text('#!/usr/bin/env bash\nprintf \'git %s\\n\' "$*" >>"$TEST_LOG"\n')
     git.chmod(0o755)
+
+
+def test_an_invalid_environment_restores_the_checkout_and_leaves_a_trace(tmp_path: Path) -> None:
+    """ssh-deploy.sh has already checked out NEW: a deploy that stops before touching
+    anything must not leave NEW's files next to OLD's containers, nor go unnoticed."""
+    script, binaries = setup(tmp_path)
+    fake_git(tmp_path, binaries)
+    result = invoke(script, binaries, AUTOBOT_IMAGE="")
+    assert result.returncode != 0
+    assert "Missing required variables" in result.stderr
+    log = (tmp_path / "docker.log").read_text()
+    assert f"git checkout --quiet --detach {OLD}" in log
+    assert any(line.startswith(OLD) and "deploy_aborted" in line for line in log.splitlines())
+    assert "pull" not in log
+    assert deploy_results(tmp_path) == ["aborted"]
+    assert (tmp_path / "var" / ".deployed-sha").read_text().strip() == OLD
+
+
+def test_an_invalid_deployed_sha_is_recorded_and_never_checked_out(tmp_path: Path) -> None:
+    script, binaries = setup(tmp_path)
+    fake_git(tmp_path, binaries)
+    (tmp_path / "var" / ".deployed-sha").write_text("not-a-sha\n")
+    result = invoke(script, binaries)
+    assert result.returncode == 1
+    assert "Invalid var/.deployed-sha" in result.stderr
+    assert "git checkout" not in (tmp_path / "docker.log").read_text()
+    [entry] = deploy_entries(tmp_path)
+    assert (entry["result"], entry["previous"]) == ("aborted", "")
+
+
+def test_failure_before_switch_restores_previous_checkout(tmp_path: Path) -> None:
+    script, binaries = setup(tmp_path)
+    fake_git(tmp_path, binaries)
     result = invoke(script, binaries, PULL_FAIL="1")
     assert result.returncode == 1
     assert (tmp_path / "var" / ".deployed-sha").read_text().strip() == OLD
@@ -569,6 +601,16 @@ def test_sighup_does_not_abort_an_in_progress_deploy(tmp_path: Path) -> None:
     assert deploy_results(tmp_path) == ["deployed"]
 
 
+def test_a_frozen_host_keeps_the_files_of_what_it_ran(tmp_path: Path) -> None:
+    script, binaries = setup(tmp_path)
+    fake_git(tmp_path, binaries)
+    (tmp_path / "var" / ".frozen").touch()
+    assert invoke(script, binaries).returncode == 1
+    log = (tmp_path / "docker.log").read_text()
+    assert f"git checkout --quiet --detach {OLD}" in log
+    assert "compose" not in log  # stopped on purpose: no alert, no container touched
+
+
 def test_refuses_when_frozen(tmp_path: Path) -> None:
     """T4: server-migrate.sh freezes the origin right before its final backup; no
     deploy must touch it while that marker is present."""
@@ -599,6 +641,7 @@ def test_a_lock_held_by_ssh_deploy_is_not_taken_twice(tmp_path: Path) -> None:
         blocked = invoke(script, binaries, AUTOBOT_DEPLOY_LOCK_TIMEOUT="1")
         assert blocked.returncode == 1
         assert "Another deployment is running" in blocked.stderr
+        assert "backup" in blocked.stderr  # it holds the same lock while it dumps
         handed_on = subprocess.run(
             ["bash", str(script), NEW],
             env=invoke_env(script, binaries, AUTOBOT_DEPLOY_LOCK_HELD="1"),
