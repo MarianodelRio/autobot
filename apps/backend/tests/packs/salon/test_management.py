@@ -88,6 +88,33 @@ def test_move_preserves_the_original_title_when_no_name_parses(salon: Conversati
     assert salon.calendar.created[-1].summary == "Corte de pelo - Pedro Gómez (cliente antiguo)"
 
 
+def test_moving_a_manual_appointment_keeps_the_contacts_name(salon: Conversation) -> None:
+    """The event title («Pelu cumple de la abuela») is not the contact's name."""
+    if salon.contact.phone is None:
+        return
+    name = salon.contact.display_name
+    start = datetime.fromisoformat("2026-03-25T10:00:00+01:00")
+    salon.calendar.add(
+        CalendarEvent(
+            "manual-title",
+            "Pelu cumple de la abuela",
+            "Telefono: +34 600 000 001",
+            start,
+            start + timedelta(minutes=30),
+        )
+    )
+    salon.send("hola")
+    salon.press("menu_move")
+    salon.press("move_appt:0")
+    salon.press("service_corte")
+    salon.press("day_2026-03-24")
+    if salon.state["step"] == "BOOK_PERIOD":
+        salon.press("period_morning")
+    salon.press("hour_11:00")
+    assert salon.contact.display_name == name
+    assert salon.notifications[-1].kind == "booking_moved"
+
+
 def test_move_failed_cancellation_preserves_new_booking_and_notifies(salon: Conversation) -> None:
     old = book(salon)
     salon.calendar.fail("cancel_event", TransientError("offline"))
