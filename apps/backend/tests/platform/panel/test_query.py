@@ -128,6 +128,13 @@ def test_a_database_outage_is_503_but_a_timeout_stays_400(monkeypatch: pytest.Mo
     assert excinfo.value.status == 400
 
 
+def test_a_query_with_parameters_is_400_with_a_clear_message() -> None:
+    with pytest.raises(ApiError) as excinfo:
+        query.run("select $1", tenant_id=None, actor="operator")
+    assert excinfo.value.status == 400
+    assert "parámetros" in excinfo.value.message
+
+
 def test_truncated_to_1000_rows() -> None:
     result = query.run(
         "SELECT i FROM generate_series(1, 1500) AS i", tenant_id=None, actor="operator"
