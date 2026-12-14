@@ -723,3 +723,18 @@ def test_localidad_repetida_en_el_viaje_usa_el_tramo_valido_mas_corto(
     c = query.consultar(h, origen, destino, date(2026, 3, 9))
     assert c.estado == "con_salidas"  # ...y entonces hay trayecto
     assert _horas(c) == esperado
+
+
+def test_fecha_en_el_ultimo_dia_representable_no_revienta_la_busqueda_del_siguiente(
+    tmp_path: Path,
+) -> None:
+    """`31/12/9999` en un día sin servicio general: el siguiente día con servicio no se sale
+    del rango de `date`."""
+    h = _circular(tmp_path, "AAA    BBB\n08:00  08:30")
+    (tmp_path / "calendario.yaml").write_text(
+        (tmp_path / "calendario.yaml").read_text() + "sin_servicio_todas_las_lineas: [31/12]\n"
+    )
+    h = loader.cargar(tmp_path)
+    c = query.consultar(h, "alfa", "beta", date(9999, 12, 31))
+    assert c.estado == "sin_servicio"
+    assert c.siguiente_con_servicio is None

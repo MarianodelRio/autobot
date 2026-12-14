@@ -487,10 +487,11 @@ def consultar(
     if not salidas and estado != "sin_trayecto" and not fuera_de_calendario:
         calendario = modelo.calendario
         assert calendario is not None
-        for delta in range(1, dias_siguiente + 1):
+        # Nunca más allá de la vigencia: así `fecha + delta` no se sale del rango de `date`
+        # (31/12/9999), y no hay servicio que buscar fuera del calendario.
+        dias_hasta_fin = (calendario.vigencia_fin - fecha).days
+        for delta in range(1, min(dias_siguiente, dias_hasta_fin) + 1):
             candidata = fecha + timedelta(days=delta)
-            if candidata > calendario.vigencia_fin:
-                break
             if _resolver_fecha(horarios, origen, destino, candidata).salidas:
                 siguiente_con_servicio = candidata
                 break
