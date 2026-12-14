@@ -1,6 +1,7 @@
 """Calendar API contract, with recorded response shapes."""
 
 import contextlib
+import http.client
 import json
 from copy import deepcopy
 from datetime import datetime
@@ -109,6 +110,8 @@ def test_permanent_errors(status: int) -> None:
         error(503),
         TimeoutError(),
         httplib2.ServerNotFoundError("no DNS"),  # any httplib2 error is transient
+        http.client.IncompleteRead(b""),  # a response cut halfway is no OSError
+        http.client.BadStatusLine(""),
     ],
 )
 def test_transient_failures_are_tried_twice(failure: Exception) -> None:

@@ -1,6 +1,7 @@
 """Google Calendar client; no cache, globals or personal-data logs."""
 
 import base64
+import http.client
 import json
 import logging
 import random
@@ -316,9 +317,9 @@ class CalendarClient:
             except CalendarPermanentError:
                 self._observe("denied")
                 raise
-            except OSError, TimeoutError, TransportError, HttpLib2Error:
+            except OSError, TimeoutError, TransportError, HttpLib2Error, http.client.HTTPException:
                 # Any network error (httplib2's own, a DNS failure, a reset
-                # connection...) may mean the request reached Google: treated as
+                # connection, a response cut halfway: `IncompleteRead`, `BadStatusLine`...) may mean the request reached Google: treated as
                 # transient so the job retries, and `insert_event`'s 409 handling
                 # finds the reservation already made instead of duplicating it.
                 judge(False)
