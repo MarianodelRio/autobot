@@ -84,29 +84,26 @@ def _emparejar(
     """Índice del paso de origen y de destino en `viaje.pasos` para el par
     (origen, destino), o None si el viaje no los conecta en ese sentido.
 
-    La parada de destino es la PRIMERA de la localidad de destino en el
-    orden del viaje; la de origen es la ÚLTIMA de la localidad de origen
-    antes de esa parada de destino (el tramo más corto posible)."""
+    Si el viaje pasa más de una vez por una de las localidades (una línea
+    circular, o dos paradas en un mismo pueblo), se elige el tramo válido más
+    corto: el par con el origen antes del destino y menos pasos entre ambos;
+    a igual longitud, el primero del viaje."""
     modelo = horarios.modelo
-    idx_destino = None
+    mejor: tuple[int, int] | None = None
+    ultimo_origen = None
     for i, paso in enumerate(viaje.pasos):
         parada = modelo.paradas.get(paso.parada)
-        if parada is not None and parada.localidad == destino:
-            idx_destino = i
-            break
-    if idx_destino is None:
-        return None
-
-    idx_origen = None
-    for i in range(idx_destino - 1, -1, -1):
-        parada = modelo.paradas.get(viaje.pasos[i].parada)
-        if parada is not None and parada.localidad == origen:
-            idx_origen = i
-            break
-    if idx_origen is None:
-        return None
-
-    return idx_origen, idx_destino
+        if parada is None:
+            continue
+        if (
+            parada.localidad == destino
+            and ultimo_origen is not None
+            and (mejor is None or i - ultimo_origen < mejor[1] - mejor[0])
+        ):
+            mejor = (ultimo_origen, i)
+        if parada.localidad == origen:
+            ultimo_origen = i
+    return mejor
 
 
 def _viajes_candidatos_por_localidad(horarios: Horarios, origen: str, destino: str) -> list[Viaje]:
