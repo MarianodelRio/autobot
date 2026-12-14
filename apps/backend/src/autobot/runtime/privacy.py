@@ -57,10 +57,15 @@ def tenant_for(slug: str) -> Tenant:
 
 
 def contact_for(tenant: Tenant, external_id: str, channel: str | None) -> Contact:
-    query = Contact.objects.using("owner").filter(tenant=tenant, external_id=external_id)
+    """The contact by `external_id` (a BSUID on WhatsApp since the BSUID); if none has
+    it, by phone, with or without `+`, since a request arrives with the phone."""
+    base = Contact.objects.using("owner").filter(tenant=tenant)
     if channel:
-        query = query.filter(channel=channel)
-    contacts = list(query[:2])
+        base = base.filter(channel=channel)
+    contacts = list(base.filter(external_id=external_id)[:2])
+    if not contacts:
+        digits = external_id.removeprefix("+")
+        contacts = list(base.filter(phone_e164__in={digits, f"+{digits}"})[:2])
     if not contacts:
         raise CommandError("Contacto desconocido.")
     if len(contacts) > 1:
@@ -92,11 +97,6 @@ def _telegram_part(part: dict[str, Any], identities: set[str]) -> None:
             identities.add(card["phone_number"].lstrip("+"))
 
 
-def _senders(payload: object) -> set[str]:
-    """Extract only identity fields of stored Telegram and WhatsApp bodies.
-
-    Telegram: every member of the update that is an object (`message`, `edited_message`,
-    `callback_query`, `channel_post`, `my_chat_member`, `chat_member`, `inline_query`,
 def _statuses(payload: object) -> Iterator[dict[str, Any]]:
     """The `statuses[]` objects of a stored WhatsApp body, tolerating any odd shape."""
     entries = payload.get("entry") if isinstance(payload, dict) else None
@@ -110,6 +110,11 @@ def _statuses(payload: object) -> Iterator[dict[str, Any]]:
                     yield status
 
 
+def _senders(payload: object) -> set[str]:
+    """Extract only identity fields of stored Telegram and WhatsApp bodies.
+
+    Telegram: every member of the update that is an object (`message`, `edited_message`,
+    `callback_query`, `channel_post`, `my_chat_member`, `chat_member`, `inline_query`,
     `chosen_inline_result`, `pre_checkout_query`, `shipping_query`, `message_reaction`,
     `business_message`...), not a whitelist, so a new update type is covered too.
     WhatsApp: `messages[].from`, `contacts[].wa_id` and `statuses[].recipient_id`

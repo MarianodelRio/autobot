@@ -32,6 +32,8 @@ make prod-manage TTY=1 CMD="contact_forget <slug> <external_id> --channel main"
 deploy/scripts/manage.sh contact_forget <slug> <external_id> --channel main
 ```
 
+`EXTERNAL_ID` es el identificador del canal (`external_id`). En WhatsApp con BSUID el `external_id` es el BSUID y el teléfono queda aparte, así que si ningún contacto tiene ese `external_id` los comandos buscan también por teléfono (con o sin `+`). Si hay varias coincidencias piden `--channel`.
+
 !!! note "Exportaciones: usa el panel"
     `contact_export` y `tenant_data_export` exigen `--output <fichero>`, y el contenedor
     efímero de producción es de solo lectura y se destruye al terminar: el fichero se

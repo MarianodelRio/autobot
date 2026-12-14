@@ -295,3 +295,38 @@ def test_contact_events_tolerates_odd_status_payloads(
     contact = make_contact(tenant)
     event(tenant, "main", payload, "odd1")
     assert privacy.contact_events(contact) == set()
+
+
+def test_contact_for_finds_a_bsuid_contact_by_its_phone(tenant: Tenant) -> None:
+    bsuid = Contact.objects.using("owner").create(
+        tenant=tenant,
+        channel="main",
+        external_id="ES.abc123",
+        phone_e164="+34600111222",
+        display_name="Ana",
+    )
+    for given in ("34600111222", "+34600111222"):
+        assert privacy.contact_for(tenant, given, "main") == bsuid
+    assert privacy.contact_for(tenant, "ES.abc123", "main") == bsuid
+
+
+def test_contact_for_prefers_the_external_id_over_the_phone(tenant: Tenant) -> None:
+    by_id = make_contact(tenant, external_id="34600111222")
+    Contact.objects.using("owner").create(
+        tenant=tenant, channel="main", external_id="ES.abc123", phone_e164="+34600111222"
+    )
+    assert privacy.contact_for(tenant, "34600111222", "main") == by_id
+
+
+def test_contact_for_by_phone_keeps_the_ambiguity_error_and_the_unknown_one(
+    tenant: Tenant,
+) -> None:
+    for channel in ("main", "demo_wa"):
+        Contact.objects.using("owner").create(
+            tenant=tenant, channel=channel, external_id=f"ES.{channel}", phone_e164="+34600111222"
+        )
+    with pytest.raises(CommandError, match="ambiguo"):
+        privacy.contact_for(tenant, "34600111222", None)
+    assert privacy.contact_for(tenant, "34600111222", "demo_wa").external_id == "ES.demo_wa"
+    with pytest.raises(CommandError, match="desconocido"):
+        privacy.contact_for(tenant, "34699999999", "main")
