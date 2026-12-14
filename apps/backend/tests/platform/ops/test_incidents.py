@@ -12,7 +12,7 @@ from django.db import connections
 from django.utils import timezone
 
 from autobot.channels.base import Rejected
-from autobot.ops import check, containers, health, incidents, system
+from autobot.ops import cases, check, containers, health, incidents, system
 from autobot.ops.models import OpsAlert
 from autobot.runtime import outbound
 from autobot.runtime.models import Channel, Contact, Notification, OutboundMessage, OwnerLink
@@ -295,6 +295,19 @@ def test_failed_jobs_are_one_event_per_task_and_aborted_ones_are_not(tenants: An
     job("ops_check", "failed", "failed", timezone.now())
     check.run()
     assert incident("failed_job:ops_check").case_count == 1
+
+
+def test_a_job_retried_between_the_two_failed_job_queries_does_not_abort_the_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = timezone.now()
+    answers = iter([{"ops_check": cases.Tally(2, now)}, {}])  # the retry emptied the second
+    monkeypatch.setattr(cases, "failed_jobs", lambda *args, **kwargs: next(answers))
+    marks: dict[incidents.Key, datetime] = {
+        ("failed_job:ops_check", None): now - timedelta(minutes=1),
+        ("failed_job:other", None): now - timedelta(hours=1),
+    }
+    assert check._failed_job_findings(None, marks, now) == []
 
 
 def test_a_failed_job_retried_successfully_closes_its_event(tenants: Any) -> None:

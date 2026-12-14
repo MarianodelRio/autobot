@@ -691,7 +691,11 @@ def _failed_job_findings(
         if found.last is None or found.last <= after:
             continue
         if after > floor:
-            found = cases.failed_jobs(cursor, after, task)[task]
+            # A retry between the two queries may have emptied it: nothing to report.
+            narrowed = cases.failed_jobs(cursor, after, task).get(task)
+            if narrowed is None:
+                continue
+            found = narrowed
         out.append(
             Finding(
                 f"failed_job:{task}",
