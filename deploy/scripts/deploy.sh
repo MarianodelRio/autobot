@@ -35,36 +35,25 @@ trap 'rm -f var/backups/pre-migrate.dump.tmp' EXIT
 # with AUTOBOT_DEPLOY_LOCK_HELD=1 (fd 9 is inherited and still holds it).
 if [[ ${AUTOBOT_DEPLOY_LOCK_HELD:-} != 1 ]]; then
   exec 9>var/.deploy.lock
-  # containers.sh only probes this lock in shared mode for microseconds; wait instead
-  # of failing instantly so it can never collide with a real deployment.
-  flock -w "${AUTOBOT_DEPLOY_LOCK_TIMEOUT:-10}" 9 || { echo 'Another deployment is running' >&2; exit 1; }
+  # backup.sh holds this lock in shared mode while it dumps the database (every hour), and
+  # containers.sh probes it for microseconds: wait for them instead of failing.
+  flock -w "${AUTOBOT_DEPLOY_LOCK_TIMEOUT:-120}" 9 || {
+    echo 'Another deployment is running, or a backup is still dumping the database (both hold var/.deploy.lock); retry in a few minutes' >&2
+    exit 1
+  }
 fi
 
 if [[ $# -ne 1 || ! $1 =~ ^[0-9a-f]{40}$ ]]; then
   echo 'Usage: deploy/scripts/deploy.sh <full-40-character-sha>' >&2
   exit 2
 fi
-# server-migrate.sh creates var/.frozen on the origin right before the cutover,
-# so that nothing (CI, an operator, a cron) can deploy there while the destination
-# is taking over; also checked by restore.sh.
-if [[ -f var/.frozen ]]; then
-  echo 'var/.frozen is set (a migration is in progress); refusing to deploy' >&2
-  exit 1
-fi
-# .env on disk is enough for docker compose itself (${VAR:?} substitution); this
-# shell also needs PUBLIC_HOST, for the HTTPS check after a successful deploy.
-deploy/scripts/ensure-env.sh
-set -a
-# shellcheck disable=SC1091
-source .env
-set +a
 target=$1
+via=deploy
 previous=$(cat var/.deployed-sha 2>/dev/null || true)
+previous_valid=true
 if [[ -n $previous && ! $previous =~ ^[0-9a-f]{40}$ ]]; then
-  echo 'Invalid var/.deployed-sha; refusing deploy' >&2
-  exit 1
+  previous='' previous_valid=false
 fi
-export SHA="$target"
 
 # The service list follows the compose file that is checked out: rolling back to a commit
 # from before ADR-020 must not ask for a `web-panel` that file does not define (there, `web`
@@ -85,6 +74,60 @@ refresh_services() {
   done
   if grep -qx web-panel <<<"$defined"; then owner_svc=web-panel; fi
 }
+
+checkout_previous() {
+  if [[ -n $previous && -d .git ]] && ! git checkout --quiet --detach "$previous"; then
+    echo 'Could not restore previous repository configuration' >&2
+  fi
+}
+restore_checkout() {
+  checkout_previous
+  refresh_services
+}
+
+# One attempt only: ambiguous Telegram delivery must not be retried blindly. A third
+# argument of "informational" saves it already resolved (a one-off notice, ADR-031).
+alert_ops() {
+  local informational=False
+  [[ ${3:-} == informational ]] && informational=True
+  "${compose[@]}" run --rm web python manage.py shell -c \
+    "from autobot.runtime.notifications import send_ops_alert; send_ops_alert('$1', None, '$2', informational=$informational)" \
+    || echo 'Could not send ops alert; check deployment logs' >&2
+}
+
+# One line per attempt, read by the panel; `web-panel` mounts var/state/ops read-only.
+record_deploy() {
+  printf '{"at":"%s","sha":"%s","previous":"%s","result":"%s","via":"%s"}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$target" "$previous" "$1" "$via" >>var/state/ops/deploys.jsonl
+}
+
+# ssh-deploy.sh has already checked out the target: a refusal before anything was touched
+# must put the files of the running containers back too, and leave a trace.
+refuse() {
+  echo "$1" >&2
+  restore_checkout
+  alert_ops deploy_aborted '🔴 Despliegue abortado antes de empezar: revisar logs'
+  record_deploy aborted
+  exit 1
+}
+
+# server-migrate.sh creates var/.frozen on the origin right before the cutover,
+# so that nothing (CI, an operator, a cron) can deploy there while the destination
+# is taking over; also checked by restore.sh. Stopped on purpose: no alert.
+if [[ -f var/.frozen ]]; then
+  echo 'var/.frozen is set (a migration is in progress); refusing to deploy' >&2
+  checkout_previous
+  exit 1
+fi
+[[ $previous_valid == true ]] || refuse 'Invalid var/.deployed-sha; refusing deploy'
+# .env on disk is enough for docker compose itself (${VAR:?} substitution); this
+# shell also needs PUBLIC_HOST, for the HTTPS check after a successful deploy.
+deploy/scripts/ensure-env.sh || refuse 'The environment is not valid; nothing was deployed'
+set -a
+# shellcheck disable=SC1091
+source .env
+set +a
+export SHA="$target"
 refresh_services
 
 # tag a deploy that exactly undoes the last recorded one as "rollback", so
@@ -93,7 +136,6 @@ refresh_services
 # ("deployed") entry is what matters, not the last line: an "already", "aborted"
 # or "rolled_back" attempt in between must not hide it (rollback_target.py applies
 # the same rule when computing what to roll back to).
-via=deploy
 if [[ -f var/state/ops/deploys.jsonl ]]; then
   last_previous=$(python3 -c '
 import json, sys
@@ -195,29 +237,6 @@ reload_caddy_if_changed() {
 # reach it.
 realign_db() {
   "${compose[@]}" up -d --wait db || echo 'Could not realign db with the restored compose file; operator action required' >&2
-}
-
-restore_checkout() {
-  if [[ -n $previous && -d .git ]] && ! git checkout --quiet --detach "$previous"; then
-    echo 'Could not restore previous repository configuration' >&2
-  fi
-  refresh_services
-}
-
-# One attempt only: ambiguous Telegram delivery must not be retried blindly. A third
-# argument of "informational" saves it already resolved (a one-off notice, ADR-031).
-alert_ops() {
-  local informational=False
-  [[ ${3:-} == informational ]] && informational=True
-  "${compose[@]}" run --rm web python manage.py shell -c \
-    "from autobot.runtime.notifications import send_ops_alert; send_ops_alert('$1', None, '$2', informational=$informational)" \
-    || echo 'Could not send ops alert; check deployment logs' >&2
-}
-
-# One line per attempt, read by the panel; `web-panel` mounts var/state/ops read-only.
-record_deploy() {
-  printf '{"at":"%s","sha":"%s","previous":"%s","result":"%s","via":"%s"}\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$target" "$previous" "$1" "$via" >>var/state/ops/deploys.jsonl
 }
 
 if [[ $previous == "$target" ]]; then

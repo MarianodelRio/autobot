@@ -238,5 +238,6 @@ if [[ $ledger_ok != true ]]; then
   echo 'Backup finished without a fresh suppression ledger; not pinging' >&2
   exit 1
 fi
-python3 -c 'import os, urllib.request; urllib.request.urlopen(os.environ["HEALTHCHECKS_BACKUP_PING_URL"], timeout=10).close()'
+python3 -c 'import os, urllib.request; urllib.request.urlopen(os.environ["HEALTHCHECKS_BACKUP_PING_URL"], timeout=10).close()' \
+  2>/dev/null || echo 'The backup is uploaded, but the Healthchecks ping failed; Healthchecks will alert if it keeps failing' >&2
 echo 'Backup completed'

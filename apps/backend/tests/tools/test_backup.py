@@ -76,7 +76,9 @@ def setup(tmp_path: Path) -> tuple[Path, Path, Path]:
     python3 = binaries / "python3"
     # Only the Healthchecks ping must not run for real; the other snippets are real Python.
     python3.write_text(
-        f'#!/usr/bin/env bash\n[[ $* != *urlopen* ]] || exit 0\nexec {sys.executable} "$@"\n'
+        "#!/usr/bin/env bash\n"
+        "[[ $* != *urlopen* ]] || exit ${PING_FAIL:-0}\n"
+        f'exec {sys.executable} "$@"\n'
     )
     python3.chmod(0o755)
     return scripts / "backup.sh", binaries, config
@@ -379,6 +381,15 @@ def test_a_failed_ledger_export_does_not_stop_the_database_backup_but_fails_the_
     assert "backup --tag autobot " in log  # the dump was uploaded
     assert "autobot-ledger" not in log
     assert backup_status(tmp_path)["ok"] is False  # visible in the panel and no ping
+
+
+def test_a_failed_ping_does_not_mark_a_good_backup_as_failed(tmp_path: Path) -> None:
+    """Healthchecks already alerts on its own about a ping that never arrived."""
+    script, binaries, config = setup(tmp_path)
+    result = invoke(script, binaries, config, PING_FAIL="1")
+    assert result.returncode == 0, result.stderr
+    assert backup_status(tmp_path)["ok"] is True
+    assert "ping" in result.stderr
 
 
 def test_prune_marker_is_recorded_for_ops(tmp_path: Path) -> None:

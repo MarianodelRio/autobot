@@ -150,7 +150,7 @@ también se puede pasar en la línea de comandos.
 | `dataset_library pull <pack> <dataset> <nombre> <dir\|-> [--version <n>]` | Descarga esa entrada (vigente, o `--version`) a un directorio vacío o tar.gz, sin secretos |
 | `dataset_library list <pack> <dataset>` | Lista, en JSON, la última versión de cada entrada de la biblioteca (nombre, versión, resumen, autor), nunca su contenido |
 | `dataset_library current-sha <pack> <dataset> <nombre>` | Imprime el `sha256` vigente de esa entrada, o nada si no existe; para construir `--base-sha` |
-| `seed_demos` | Crea los demos de las plantillas solo si no tienen versiones; conserva los cambios posteriores |
+| `seed_demos` | Crea los demos de las plantillas solo si no tienen versiones; conserva los cambios posteriores y no recrea un demo eliminado |
 | `seed_dev_activity [--days N] [--reset]` | Crea actividad falsa en local (mensajes, avisos, incidencias, un trabajo fallido, muestras de sistema); sin `--days`, los transcurridos del mes en curso. Con `--reset`, borra antes lo que creó. Se niega fuera de `local` |
 | `tenant_status <slug> pause\|resume\|offboard` | Cambia el estado y crea una versión auditada; la baja exige escribir exactamente el slug |
 | `panel_user create <usuario>` | Crea el usuario único del panel: contraseña (dos veces, con los validadores de Django) y un TOTP confirmado; muestra la URI `otpauth://` y su QR en ASCII una sola vez |

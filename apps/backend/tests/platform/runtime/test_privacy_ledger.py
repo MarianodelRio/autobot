@@ -2,6 +2,7 @@
 suppression ledger that `privacy_reapply` replays after a restore (ADR-019)."""
 
 import json
+from datetime import datetime, timedelta
 from io import StringIO
 from pathlib import Path
 from typing import Any
@@ -104,7 +105,13 @@ def make_contact(tenant: Tenant, channel: str = "main", external_id: str = "111"
     )
 
 
-def event(tenant: Tenant, channel: str, payload: dict[str, Any], pid: str) -> InboundEvent:
+def event(
+    tenant: Tenant,
+    channel: str,
+    payload: dict[str, Any],
+    pid: str,
+    received_at: datetime | None = None,
+) -> InboundEvent:
     return InboundEvent.objects.using("owner").create(
         tenant=tenant,
         channel=channel,
@@ -112,7 +119,7 @@ def event(tenant: Tenant, channel: str, payload: dict[str, Any], pid: str) -> In
         provider_event_id=pid,
         payload=payload,
         status="done",
-        received_at=timezone.now(),
+        received_at=received_at or timezone.now(),
     )
 
 
@@ -183,6 +190,7 @@ def test_forget_rolls_back_the_ledger_with_the_erasure(
 def test_reapply_after_restore_erases_again(tenant: Tenant, tmp_path: Path) -> None:
     contact = make_contact(tenant, "demo_tg", "555")
     snapshot_event = event(tenant, "demo_tg", {"message": {"from": {"id": "555"}}}, "9")
+    before = timezone.now()  # what the snapshot holds is older than the erasure
     privacy.forget(contact)
     ledger = StringIO()
     call_command("privacy_ledger_export", stdout=ledger)
@@ -195,11 +203,11 @@ def test_reapply_after_restore_erases_again(tenant: Tenant, tmp_path: Path) -> N
     Contact.objects.using("owner").create(
         id=contact.id, tenant=tenant, channel="demo_tg", external_id="555"
     )
-    event(tenant, "main", {"message": {"from": {"id": "555"}}}, "10")  # other channel
+    event(tenant, "main", {"message": {"from": {"id": "555"}}}, "10", before)  # other channel
     DemoAccessGrant.objects.using("owner").create(
-        channel="demo_tg", external_id="555", granted_at=timezone.now()
+        channel="demo_tg", external_id="555", granted_at=before
     )
-    event(tenant, "demo_tg", {"message": {"from": {"id": "555"}}}, "11")
+    event(tenant, "demo_tg", {"message": {"from": {"id": "555"}}}, "11", before)
 
     out = StringIO()
     call_command("privacy_reapply", "--ledger", str(path), stdout=out)
@@ -215,13 +223,44 @@ def test_reapply_after_restore_erases_again(tenant: Tenant, tmp_path: Path) -> N
 
 
 def test_reapply_erases_by_hash_when_the_contact_row_is_missing(tenant: Tenant) -> None:
+    before = timezone.now()
     privacy.forget(make_contact(tenant, "demo_tg", "777"))  # ledger row for 777
     DemoSession.objects.using("owner").create(
-        channel="demo_tg", external_id="777", tenant=tenant, selected_at=timezone.now()
+        channel="demo_tg", external_id="777", tenant=tenant, selected_at=before
     )
+    DemoAccessGrant.objects.using("owner").create(
+        channel="demo_tg", external_id="777", granted_at=before
+    )
+    event(tenant, "demo_tg", {"message": {"from": {"id": "777"}}}, "1", before)
     result = privacy.reapply(suppressions.export_rows())
-    assert result["other_rows"] == 1
+    assert result["other_rows"] == 3
     assert not DemoSession.objects.using("owner").exists()
+    assert not DemoAccessGrant.objects.using("owner").exists()
+    assert not InboundEvent.objects.using("owner").exists()
+
+
+def test_reapply_keeps_what_someone_sent_after_being_forgotten(tenant: Tenant) -> None:
+    """The erasure covers what there was when it was asked for. Who writes again later is
+    a new contact: a restore must not take away their new data."""
+    before = timezone.now()
+    privacy.forget(make_contact(tenant, "demo_tg", "555"))
+    later = timezone.now() + timedelta(seconds=1)
+    back = make_contact(tenant, "demo_tg", "555")
+    payload = {"message": {"from": {"id": "555"}}}
+    event(tenant, "demo_tg", payload, "old", before)
+    event(tenant, "demo_tg", payload, "new", later)
+    DemoSession.objects.using("owner").create(
+        channel="demo_tg", external_id="555", tenant=tenant, selected_at=later
+    )
+    DemoAccessGrant.objects.using("owner").create(
+        channel="demo_tg", external_id="555", granted_at=later
+    )
+    assert privacy.reapply(suppressions.export_rows())["other_rows"] == 1
+    assert Contact.objects.using("owner").filter(pk=back.pk).exists()
+    left = InboundEvent.objects.using("owner").values_list("provider_event_id", flat=True)
+    assert list(left) == ["new"]
+    assert DemoSession.objects.using("owner").exists()
+    assert DemoAccessGrant.objects.using("owner").exists()
 
 
 def test_reapply_purges_a_restored_tenant(tenant: Tenant) -> None:
@@ -248,6 +287,36 @@ def test_reapply_purges_a_restored_tenant(tenant: Tenant) -> None:
     assert privacy.reapply(suppressions.export_rows())["tenants"] == 1
     assert not Tenant.objects.using("owner").filter(pk=tenant.pk).exists()
     assert not Contact.objects.using("owner").exists()
+
+
+@pytest.mark.parametrize("restored", [True, False])
+def test_reapply_of_a_purge_drops_the_forget_rows_it_subsumes(
+    tenant: Tenant, restored: bool
+) -> None:
+    """No identity hash of a forgotten person outlives the tenant, even if the saved ledger
+    is older than the purge and still has it."""
+    privacy.forget(make_contact(tenant))
+    saved = suppressions.export_rows()
+    Tenant.objects.using("owner").filter(pk=tenant.pk).update(status="offboarded")
+    tenant.refresh_from_db(using="owner")
+    privacy.purge(tenant)
+    saved += suppressions.export_rows()
+    if restored:
+        PrivacySuppression.objects.using("owner").all().delete()
+        Tenant.objects.using("owner").create(
+            id=tenant.id,
+            slug=tenant.slug,
+            name="x",
+            pack=tenant.pack,
+            status="active",
+            timezone=tenant.timezone,
+            synced_at=timezone.now(),
+        )
+    for _ in range(2):  # idempotent
+        privacy.reapply(saved)
+        assert not Tenant.objects.using("owner").filter(pk=tenant.pk).exists()
+        kinds = PrivacySuppression.objects.using("owner").values_list("kind", flat=True)
+        assert list(kinds) == ["purge"]
 
 
 def test_reapply_rejects_invalid_ledger_files(tmp_path: Path) -> None:

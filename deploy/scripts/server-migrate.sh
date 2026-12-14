@@ -139,13 +139,15 @@ step_freeze() {
   fi
   ssh_admin "$from" 'sudo systemctl stop autobot-backup.timer'
   ssh_deploy "$from" '/srv/autobot/deploy/scripts/compose.sh stop worker-inbound worker-calendar worker-periodic worker-outbound web web-panel panel caddy'
+  started_at=$(ssh_deploy "$from" 'date -u +%Y-%m-%dT%H:%M:%SZ')  # FROM's own clock
   ssh_deploy "$from" '/srv/autobot/deploy/scripts/backup.sh'
   # shellcheck disable=SC2016  # intentional: expands remotely inside the ssh'd shell, not here.
-  snapshot=$(ssh_deploy "$from" \
+  newest=$(ssh_deploy "$from" \
     'AUTOBOT_BACKUP_CONFIG=/srv/autobot/var/backup.env bash -c "set -a; . \"$AUTOBOT_BACKUP_CONFIG\"; restic snapshots --tag autobot --latest 1 --json"' \
-    | python3 -c 'import json, sys; print(json.load(sys.stdin)[0]["short_id"])')
+    | python3 -I deploy/scripts/latest_snapshot.py "$started_at")
+  read -r snapshot taken_at <<<"$newest"
   printf '%s\n' "$snapshot" >var/.server-migrate-snapshot
-  echo "Final snapshot: $snapshot (saved to var/.server-migrate-snapshot)"
+  echo "Final snapshot: $snapshot, taken at $taken_at (saved to var/.server-migrate-snapshot)"
 }
 
 # Step 5+6: restore that exact snapshot on TO and bring it up without the workers.

@@ -41,7 +41,7 @@ from autobot.tenancy import activation, dataset_library, store
 from autobot.tenancy.crypto import SecretsUnreadable, decrypt
 from autobot.tenancy.links import channel_link
 from autobot.tenancy.models import Tenant, TenantDatasetVersion, TenantDocumentVersion, TenantSecret
-from autobot.tenancy.registry import LoadedTenant
+from autobot.tenancy.registry import LoadedTenant, get_registry
 from autobot.tenancy.schema import SECRETS_SCHEMA
 
 
@@ -362,6 +362,9 @@ def update_secrets(slug: str, *, secrets: dict[str, str], actor: str) -> Secrets
     says "Registrado". Never inside `store.set_secrets`'s own transaction (no open
     transaction during a call to Telegram, AGENTS.md)."""
     store.set_secrets(slug, secrets=secrets, actor=actor)
+    # The request pinned its configuration snapshot before this write: without a reload the
+    # webhook would be registered with the old token and secret.
+    get_registry(force=True)
     tenant = get_tenant_or_404(slug)
     if tenant.document.channel is None or tenant.document.channel.type != "telegram":
         return SecretsUpdateOut(telegram_webhook_registered=None)

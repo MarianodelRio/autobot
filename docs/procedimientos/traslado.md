@@ -73,8 +73,9 @@ sequenceDiagram
     2. Desactiva el workflow `deploy.yml` (`gh workflow disable`).
     3. Para el timer de backup (como `admin`) y los servicios `worker-inbound`,
        `worker-calendar`, `worker-periodic`, `worker-outbound`, `web`, `web-panel`, `panel` y `caddy`.
-    4. Hace un backup final y guarda el id del snapshot en `var/.server-migrate-snapshot`
-       del portátil.
+    4. Hace un backup final y guarda el id del snapshot más reciente en
+       `var/.server-migrate-snapshot` del portátil. Si ese snapshot es
+       anterior al backup final, se para sin seguir al `cutover`.
 3. **`cutover`**: antes del ensayo y de este paso, deja en `TO` la clave de cifrado
    (`SECRETS_ENCRYPTION_KEY`) en `/srv/autobot/var/secrets-key`, modo 0600 (o la ruta de
    `AUTOBOT_MIGRATE_SECRETS_KEY_FILE`): no viaja en el snapshot (ADR-021) y el script se

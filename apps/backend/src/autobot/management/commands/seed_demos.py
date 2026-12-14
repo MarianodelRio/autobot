@@ -1,4 +1,5 @@
-"""Seed each pack's initial demo exactly once, preserving later operator changes."""
+"""Seed each pack's initial demo exactly once, preserving later operator changes. A demo
+that was purged stays purged: every deploy runs this command."""
 
 from typing import Any
 
@@ -6,6 +7,8 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from autobot.ops.models import PrivacySuppression
+from autobot.runtime import suppressions
 from autobot.tenancy import archive, dataset_library, store
 from autobot.tenancy.models import TenantDocumentVersion
 from autobot.tenancy.registry import source_from_dir
@@ -55,6 +58,13 @@ class Command(BaseCommand):
                         .exists()
                     ):
                         self.stdout.write(f"exists {source.document['slug']}")
+                        continue
+                    if (
+                        PrivacySuppression.objects.using("owner")
+                        .filter(tenant_id=source.document["id"], kind=suppressions.PURGE)
+                        .exists()
+                    ):
+                        self.stdout.write(f"purged {source.document['slug']}")
                         continue
                     store.create_tenant(
                         document=source.document,

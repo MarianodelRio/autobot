@@ -3,6 +3,7 @@
 import json
 import os
 from collections.abc import Iterable
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -291,9 +292,11 @@ def forget(contact: Contact) -> None:
         _erase(contact)
 
 
-def _erase_by_hashes(tenant_id: UUID, channel: str, hashes: set[str]) -> int:
+def _erase_by_hashes(tenant_id: UUID, channel: str, hashes: set[str], at: datetime) -> int:
     """Erase again what a restore brought back for a forgotten identity whose contact row
-    is not in the snapshot: its events (by sender), demo session and invite grants."""
+    is not in the snapshot: its events (by sender), demo session and invite grants. Only
+    what is not later than the erasure (`at`): whoever wrote again afterwards is a new
+    contact, and the erasure never covered that data."""
 
     def known(external_id: str) -> bool:
         return suppressions.identity_hash(channel, external_id) in hashes
@@ -302,7 +305,7 @@ def _erase_by_hashes(tenant_id: UUID, channel: str, hashes: set[str]) -> int:
     event_ids = {
         event.id
         for event in InboundEvent.objects.using("owner")
-        .filter(tenant_id=tenant_id, channel=channel)
+        .filter(tenant_id=tenant_id, channel=channel, received_at__lte=at)
         .iterator(chunk_size=1000)
         if any(known(identity) for identity in _senders(event.payload))
     }
@@ -311,11 +314,12 @@ def _erase_by_hashes(tenant_id: UUID, channel: str, hashes: set[str]) -> int:
             demo_events(tenant_id, event_ids).delete()
         count += InboundEvent.objects.using("owner").filter(id__in=event_ids).delete()[0]
     if channel in DEMO_CHANNELS:
-        for model in (DemoSession, DemoAccessGrant):
-            rows = model.objects.using("owner").filter(channel=channel)
+        sessions = DemoSession.objects.using("owner").filter(channel=channel, selected_at__lte=at)
+        grants = DemoAccessGrant.objects.using("owner").filter(channel=channel, granted_at__lte=at)
+        for rows in (sessions, grants):
             stale = [row.pk for row in rows if known(row.external_id)]
             if stale:
-                count += model.objects.using("owner").filter(pk__in=stale).delete()[0]
+                count += rows.filter(pk__in=stale).delete()[0]
     return count
 
 
@@ -346,6 +350,11 @@ def reapply(entries: Iterable[dict[str, Any]]) -> dict[str, int]:
                 },
             )
             if entry["kind"] == suppressions.PURGE:
+                # The purge subsumes the tenant's earlier `forget` rows, also the ones an
+                # older ledger file or the snapshot has just brought back.
+                PrivacySuppression.objects.using("owner").filter(
+                    tenant_id=tenant_id, kind=suppressions.FORGET, at__lte=entry["at"]
+                ).delete()
                 tenant = Tenant.objects.using("owner").filter(pk=tenant_id).first()
                 if tenant is not None:
                     try:
@@ -367,7 +376,10 @@ def reapply(entries: Iterable[dict[str, Any]]) -> dict[str, int]:
                 result["contacts"] += 1
             elif Tenant.objects.using("owner").filter(pk=tenant_id).exists():
                 result["other_rows"] += _erase_by_hashes(
-                    tenant_id, entry["channel"], set(entry["identity_hashes"])
+                    tenant_id,
+                    entry["channel"],
+                    set(entry["identity_hashes"]),
+                    datetime.fromisoformat(entry["at"]),
                 )
     return result
 
