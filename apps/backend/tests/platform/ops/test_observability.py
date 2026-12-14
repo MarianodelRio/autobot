@@ -17,6 +17,35 @@ def test_phone_mask(settings: Any, phone: str) -> None:
     assert "5678" in redact(phone)
 
 
+@pytest.mark.parametrize(
+    "phone",
+    [
+        "+34 (600) 123-456",
+        "(+34) 600 123 456",
+        "0034 600 123 456",
+        "+34  600 123 456",
+        "+34 600-123-456",
+        "+34 (600)-123-456",
+        "tel:+34600123456",
+        "34600123456@s.whatsapp.net",
+        "2026-12-14 600123456",
+    ],
+)
+def test_phone_mask_with_odd_separators(settings: Any, phone: str) -> None:
+    out = redact(f"mensaje de {phone} recibido")
+    assert "***3456" in out, out
+
+
+@pytest.mark.parametrize("date", ["2026-12-14", "1999-01-31"])
+def test_an_iso_date_stays_readable(settings: Any, date: str) -> None:
+    assert redact(f"backup terminado {date} sin errores") == f"backup terminado {date} sin errores"
+    assert date in redact(f"a las {date} 10:30:00")
+
+
+def test_a_date_glued_to_more_digits_is_still_redacted(settings: Any) -> None:
+    assert "***" in redact("ref 2026-12-14-5678")
+
+
 def test_json_fields_and_exception_privacy(settings: Any) -> None:
     settings.NOTIFY_BOT_TOKEN = 'opaque$token"secret'
     settings.HEALTHCHECKS_PING_URL = "https://hc.invalid/private"
