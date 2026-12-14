@@ -2,9 +2,11 @@
 Bot API format (tests/fixtures/telegram/), and its use by the conversation harness."""
 
 import dataclasses
+import itertools
 import json
 import logging
 from datetime import UTC, datetime
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -216,6 +218,54 @@ def test_render_converts_italic_but_not_snake_case_nor_links() -> None:
 )
 def test_bold_follows_whatsapp(text: str, html: str) -> None:
     assert ADAPTER.render(Text(text), None)["text"] == html
+
+
+class _Balance(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.stack: list[str] = []
+        self.ok = True
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.stack.append(tag)
+
+    def handle_endtag(self, tag: str) -> None:
+        if not self.stack or self.stack.pop() != tag:
+            self.ok = False
+
+
+def _well_formed(html_text: str) -> bool:
+    parser = _Balance()
+    parser.feed(html_text)
+    return parser.ok and not parser.stack
+
+
+def test_crossed_bold_and_italic_never_give_badly_nested_html() -> None:
+    text = ADAPTER.render(Text("*Cita _de Ana* y Luis_"), None)["text"]
+    assert _well_formed(text), text
+
+
+@pytest.mark.parametrize(
+    ("text", "html"),
+    [
+        ("*a _b_ c* y _d_", "<b>a <i>b</i> c</b> y <i>d</i>"),
+        ("_a *b* c_", "<i>a <b>b</b> c</i>"),
+        ("*_x_*", "<b><i>x</i></b>"),
+        ("*a* _b_", "<b>a</b> <i>b</i>"),
+    ],
+)
+def test_valid_nestings_of_bold_and_italic_still_convert(text: str, html: str) -> None:
+    assert ADAPTER.render(Text(text), None)["text"] == html
+
+
+def test_render_always_gives_well_formed_html() -> None:
+    """Every text of up to 6 characters made of the markers, a letter, a space and a line
+    break (exhaustive: 5**1 + ... + 5**6 texts)."""
+    for size in range(1, 7):
+        for chars in itertools.product("*_ a\n", repeat=size):
+            raw = "".join(chars)
+            text = ADAPTER.render(Text(raw), None)["text"]
+            assert _well_formed(text), (raw, text)
 
 
 def test_render_buttons_one_per_row_with_bold_header_and_no_footer() -> None:
