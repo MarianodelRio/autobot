@@ -10,7 +10,7 @@ from django.core.cache import cache
 from pytest_django import Settings
 
 from autobot.channels.base import Ambiguous, RetryLater
-from autobot.ops import daily
+from autobot.ops import daily, report
 from autobot.ops.report import MADRID
 from autobot.runtime import notifications
 from autobot.runtime.jobs import OPS_DAILY_SUMMARY, PERIODIC, app
@@ -73,6 +73,35 @@ def test_an_ambiguous_send_is_not_repeated(monkeypatch: pytest.MonkeyPatch) -> N
 
     monkeypatch.setattr(daily, "deliver", ambiguous)
     assert not daily.send_daily_summary(NINE)
+    assert not daily.send_daily_summary(NINE.replace(hour=10))
+    assert len(sends) == 1
+
+
+def test_a_summary_that_could_not_be_built_is_retried_the_next_hour(
+    providers: Providers, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: Any) -> Any:
+        raise RuntimeError("db down")
+
+    real = report.day_figures
+    monkeypatch.setattr(report, "day_figures", broken)
+    with pytest.raises(RuntimeError):
+        daily.send_daily_summary(NINE)
+    monkeypatch.setattr(report, "day_figures", real)
+    assert daily.send_daily_summary(NINE.replace(hour=10))
+    assert len(providers.texts(OPS_CHAT, TOKEN)) == 1
+
+
+def test_a_delivery_that_raised_is_not_blindly_repeated(monkeypatch: pytest.MonkeyPatch) -> None:
+    sends: list[Any] = []
+
+    def raises(*args: Any) -> Any:
+        sends.append(args)
+        raise RuntimeError("connection reset after sending")
+
+    monkeypatch.setattr(daily, "deliver", raises)
+    with pytest.raises(RuntimeError):
+        daily.send_daily_summary(NINE)
     assert not daily.send_daily_summary(NINE.replace(hour=10))
     assert len(sends) == 1
 

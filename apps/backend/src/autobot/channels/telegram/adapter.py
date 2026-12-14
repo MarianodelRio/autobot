@@ -387,7 +387,35 @@ def _fill(text: str, params: list[str]) -> str:
 def _html(text: str) -> str:
     """Escape for parse_mode HTML and turn WhatsApp's `*bold*` and `_italic_` into
     `<b>bold</b>` and `<i>italic</i>`."""
-    return ITALIC.sub(r"<i>\1</i>", BOLD.sub(r"<b>\1</b>", html.escape(text, quote=False)))
+    escaped = html.escape(text, quote=False)
+    whole = ITALIC.sub(r"<i>\1</i>", BOLD.sub(r"<b>\1</b>", escaped))
+    if _nested(whole):
+        return whole
+    # Crossed markers (`*a _b* c_`) would give badly nested HTML, which Telegram refuses:
+    # italics are then applied only inside one bold span or one stretch of plain text.
+    out: list[str] = []
+    end = 0
+    for bold in BOLD.finditer(escaped):
+        out.append(_italic(escaped[end : bold.start()]))
+        out.append(f"<b>{_italic(bold[1])}</b>")
+        end = bold.end()
+    out.append(_italic(escaped[end:]))
+    return "".join(out)
+
+
+def _italic(text: str) -> str:
+    return ITALIC.sub(r"<i>\1</i>", text)
+
+
+def _nested(html_text: str) -> bool:
+    """Do the `<b>` and `<i>` tags of `html_text` open and close in a proper order?"""
+    stack: list[str] = []
+    for tag in re.findall(r"</?[bi]>", html_text):
+        if tag[1] != "/":
+            stack.append(tag[1])
+        elif not stack or stack.pop() != tag[2]:
+            return False
+    return not stack
 
 
 # The only parts of Telegram's `description` that are kept ("Bad Request: chat not found"):

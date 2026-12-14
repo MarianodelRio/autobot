@@ -204,9 +204,12 @@ def redact(value: str) -> str:
         r"\1[REDACTED]",
         value,
     )
-    # Phones: contiguous digits or commonly formatted international/local numbers.
+    # Phones: contiguous digits or commonly formatted international/local numbers, with up
+    # to two separators between digits ("+34 (600) 123-456"). An ISO date (2026-12-14)
+    # stays readable; when in doubt (a date glued to more digits) it is redacted.
     value = re.sub(
-        r"(?<![\w-])\+?\d(?:[ .()-]?\d){6,14}(?![\w-])",
+        r"(?<![\w-])(?!(?:19|20)\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?![-.]?\d))"
+        r"\+?\d(?:[ .()-]{0,2}\d){6,14}(?![\w-])",
         lambda match: "***" + re.sub(r"\D", "", match[0])[-4:],
         value,
     )

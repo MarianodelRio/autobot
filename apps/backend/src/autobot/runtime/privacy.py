@@ -2,7 +2,7 @@
 
 import json
 import os
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -58,10 +58,15 @@ def tenant_for(slug: str) -> Tenant:
 
 
 def contact_for(tenant: Tenant, external_id: str, channel: str | None) -> Contact:
-    query = Contact.objects.using("owner").filter(tenant=tenant, external_id=external_id)
+    """The contact by `external_id` (a BSUID on WhatsApp since the BSUID); if none has
+    it, by phone, with or without `+`, since a request arrives with the phone."""
+    base = Contact.objects.using("owner").filter(tenant=tenant)
     if channel:
-        query = query.filter(channel=channel)
-    contacts = list(query[:2])
+        base = base.filter(channel=channel)
+    contacts = list(base.filter(external_id=external_id)[:2])
+    if not contacts:
+        digits = external_id.removeprefix("+")
+        contacts = list(base.filter(phone_e164__in={digits, f"+{digits}"})[:2])
     if not contacts:
         raise CommandError("Contacto desconocido.")
     if len(contacts) > 1:
@@ -91,6 +96,19 @@ def _telegram_part(part: dict[str, Any], identities: set[str]) -> None:
         _add(identities, card.get("user_id"))
         if isinstance(card.get("phone_number"), str):
             identities.add(card["phone_number"].lstrip("+"))
+
+
+def _statuses(payload: object) -> Iterator[dict[str, Any]]:
+    """The `statuses[]` objects of a stored WhatsApp body, tolerating any odd shape."""
+    entries = payload.get("entry") if isinstance(payload, dict) else None
+    for entry in entries if isinstance(entries, list) else []:
+        changes = entry.get("changes") if isinstance(entry, dict) else None
+        for change in changes if isinstance(changes, list) else []:
+            value = change.get("value") if isinstance(change, dict) else None
+            statuses = value.get("statuses") if isinstance(value, dict) else None
+            for status in statuses if isinstance(statuses, list) else []:
+                if isinstance(status, dict):
+                    yield status
 
 
 def _senders(payload: object) -> set[str]:
@@ -155,15 +173,12 @@ def contact_events(contact: Contact) -> set[UUID]:
         if identities & _senders(event.payload):
             ids.add(event.id)
         # Delivery statuses also identify the outgoing message, even without a recipient.
-        if isinstance(event.payload, dict):
-            for entry in event.payload.get("entry", []):
-                for change in entry.get("changes", []):
-                    for status in change.get("value", {}).get("statuses", []):
-                        if (
-                            status.get("id") in provider_ids
-                            or status.get("biz_opaque_callback_data") in outbound_ids
-                        ):
-                            ids.add(event.id)
+        for status in _statuses(event.payload):
+            if (
+                status.get("id") in provider_ids
+                or status.get("biz_opaque_callback_data") in outbound_ids
+            ):
+                ids.add(event.id)
     return ids
 
 

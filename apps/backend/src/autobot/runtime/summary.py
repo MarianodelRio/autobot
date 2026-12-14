@@ -8,7 +8,7 @@ status, used by `autobot.owner.menu`.
 import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -93,12 +93,22 @@ def dispatch_owner_summaries(now: datetime) -> int:
     return queued
 
 
+def _created_at(tenant_id: UUID) -> datetime | None:
+    """When the tenant was created: its id is a UUIDv7, which carries the creation time in
+    milliseconds (the id is fixed at creation, ADR-009). None if it is not a v7."""
+    if tenant_id.version != 7:
+        return None
+    return datetime.fromtimestamp((tenant_id.int >> 80) / 1000, tz=UTC)
+
+
 def _due(tenant: LoadedTenant, now: datetime) -> bool:
     """Only an active, non-degraded tenant, with
     `owner.summary_monthly` and a connected chat, from its own day 1 past noon local
     time and any later day of the month, while the previous month's summary has not been
     created yet (a missed day 1, e.g. a worker outage, is recovered; the idempotency key
-    stops a second one)."""
+    stops a second one). Never for a month that ended before the tenant was created: a
+    business that existed and had no activity does get its zeros, a new one gets nothing
+    until its first full month."""
     owner = tenant.document.owner
     if tenant.document.status != "active" or tenant.is_degraded:
         return False
@@ -107,7 +117,10 @@ def _due(tenant: LoadedTenant, now: datetime) -> bool:
     local = now.astimezone(tenant.info.timezone)
     if local.day == 1 and local.hour < SUMMARY_LOCAL_HOUR:
         return False
-    start, _ = previous_month(now, tenant.info.timezone)
+    start, end = previous_month(now, tenant.info.timezone)
+    created = _created_at(tenant.id)
+    if created is not None and created >= end:
+        return False  # it did not exist in that month: nothing to sum up
     with tenant_tx(tenant.id):
         return not Notification.objects.filter(idem_key=summary_key(tenant.id, start)).exists()
 
