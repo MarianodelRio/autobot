@@ -57,7 +57,8 @@ def test_pagination_and_html() -> None:
     assert api.events().list.call_args.kwargs["calendarId"] == "test-calendar"
 
 
-CONFIRMED = EVENT | {"description": "Nombre: Lucía\nEstado: confirmada"}
+# The status line is changed in place: the rest of the description keeps its order.
+CONFIRMED = EVENT | {"description": "Estado: confirmada<br>Nombre: Lucía"}
 
 
 @pytest.mark.parametrize(
@@ -207,11 +208,51 @@ def test_description_patch_preserves_other_fields() -> None:
     cal, api = client()
     api.events().get.return_value.execute.return_value = EVENT
     api.events().patch.return_value.execute.return_value = EVENT | {
-        "description": "Nombre: Lucía\nEstado: confirmada"
+        "description": "Estado: confirmada<br>Nombre: Lucía"
     }
     result = cal.patch_description("abc123", {"Estado": "confirmada"})
-    assert "Nombre: Lucía" in result.description
-    assert result.description.count("Estado:") == 1
+    assert result.description == "Estado: confirmada\nNombre: Lucía"
+    assert api.events().patch.call_args.kwargs["body"] == {
+        "description": "Estado: confirmada<br>Nombre: Lucía"
+    }
+
+
+class Stored:
+    """A Calendar double that keeps the raw description, like Google does."""
+
+    def __init__(self, description: str) -> None:
+        self.raw = EVENT | {"description": description}
+        self.cal, self.api = client()
+        self.api.events().get.return_value.execute.side_effect = lambda **_: self.raw
+        self.api.events().patch.return_value.execute.side_effect = lambda **_: self.raw
+        self.api.events().patch.side_effect = self._record
+
+    def _record(self, **kwargs: Any) -> MagicMock:
+        self.raw = self.raw | kwargs["body"]
+        return self.api.events().patch.return_value
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (
+            "Nombre: Ana <Pérez>\nTelefono: 34600000001\nEstado: pendiente\nNota: <a href=x>1</a>",
+            "Nombre: Ana <Pérez>\nTelefono: 34600000001\nEstado: confirmada\nNota: <a href=x>1</a>",
+        ),
+        (
+            "Nombre: Ana <Pérez><br>Estado: pendiente<br>Nota:  dos  espacios ",
+            "Nombre: Ana <Pérez><br>Estado: confirmada<br>Nota:  dos  espacios ",
+        ),
+        ("Nombre: Ana <Pérez>\n", "Nombre: Ana <Pérez>\n\nEstado: confirmada"),
+        ("", "Estado: confirmada"),
+    ],
+)
+def test_description_patch_changes_only_the_status_line_byte_for_byte(
+    before: str, after: str
+) -> None:
+    stored = Stored(before)
+    stored.cal.patch_description("abc123", {"Estado": "confirmada"})
+    assert stored.raw["description"] == after
 
 
 def test_service_caches_credentials_per_file(monkeypatch: pytest.MonkeyPatch) -> None:

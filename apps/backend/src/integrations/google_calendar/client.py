@@ -434,14 +434,30 @@ class CalendarClient:
         return result
 
     def patch_description(self, gcal_id: str, fields: dict[str, str]) -> Event:
-        event = self.get_event(gcal_id)
-        if event is None:
+        """Sets the `key: value` lines of the description. It edits the RAW description
+        (the one `_event` shows has its tags stripped), touching only those lines: the rest
+        of what the owner wrote, `<...>` included, is kept byte for byte."""
+        try:
+            raw = self._call("get", eventId=gcal_id, fields=_EVENT_FIELDS)
+        except HttpError as exc:
+            if exc.resp.status in (404, 410):
+                raise CalendarPermanentError("Calendar event missing") from None
+            raise CalendarPermanentError(f"Calendar request refused ({exc.resp.status})") from None
+        if raw.get("status") == "cancelled":
             raise CalendarPermanentError("Calendar event missing")
-        lines = event.description.splitlines()
-        lines = [
-            line for line in lines if fold(line.partition(":")[0]) not in {fold(k) for k in fields}
-        ]
-        description = "\n".join([*lines, *(f"{k}: {v}" for k, v in fields.items())])
+        description = str(raw.get("description") or "")
+        for key, value in fields.items():
+            # The value runs to the end of the line, or to the next block tag (`<br>`).
+            value_re = r"(?:[^\n<]|<(?!/?(?:br|p|div|li)\b)[^\n>]*>)*"
+            line = re.compile(rf"(?im)(?:^|(?<=>))([ \t]*){re.escape(key)}[ \t]*:{value_re}")
+            new_line = f"{key}: {value}"
+
+            def put(match: re.Match[str], new_line: str = new_line) -> str:
+                return match[1] + new_line
+
+            description, found = line.subn(put, description)
+            if not found:
+                description = f"{description}\n{new_line}" if description else new_line
         result = self._event(
             self._request(
                 "patch",
@@ -450,7 +466,7 @@ class CalendarClient:
                 fields=_EVENT_FIELDS,
             )
         )
-        if result.description != description:
+        if result.description != strip_html(description):
             raise CalendarPermanentError("Calendar did not confirm description")
         return result
 
