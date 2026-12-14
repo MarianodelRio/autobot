@@ -199,7 +199,9 @@ test("loads tabs and pairs conversation messages", async () => {
   await user.click(await screen.findByRole("button", { name: "Ana" }));
   const sheet = await screen.findByRole("dialog");
   expect(await within(sheet).findByText("Entrada: Hola")).toBeInTheDocument();
-  expect(within(sheet).getByText(/Salida: Buenos días/)).toBeInTheDocument();
+  expect(
+    within(sheet).getByText("Salida: Buenos días · Enviado"),
+  ).toBeInTheDocument();
   expect(within(sheet).getByText(/booking/)).toBeInTheDocument();
   await user.keyboard("{Escape}");
   await user.click(screen.getByRole("tab", { name: "Avisos" }));

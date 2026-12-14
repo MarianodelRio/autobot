@@ -227,4 +227,7 @@ test("a 422 sends the wizard to the step that owns the field", () => {
   expect(stepForErrors(["body.payload.slug: no válido"])).toBe(2);
   expect(stepForErrors(["pack: desconocido"])).toBe(1);
   expect(stepForErrors(["config.services.0.name: obligatorio"])).toBe(4);
+  expect(
+    stepForErrors(["datasets.timetable: La entrada 'x' ya no existe."]),
+  ).toBe(3);
 });

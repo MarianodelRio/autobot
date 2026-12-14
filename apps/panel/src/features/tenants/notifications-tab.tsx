@@ -6,6 +6,8 @@ import { RefreshWarning } from "@/components/refresh-warning";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { STATUS_LABEL } from "@/features/activity/components/timeline";
+import { NOTICE_STATUS_LABEL } from "@/features/incidents/shared";
 import { errorMessage } from "@/lib/errors";
 import { LIVE_FIRST_PAGE, qk } from "@/lib/queries";
 
@@ -46,7 +48,10 @@ export function NotificationsTab({ slug }: { slug: string }) {
           >
             <p>{n.text}</p>
             <p className="text-sm text-muted-foreground">
-              {n.status} · <TimeAgo date={n.created_at} />
+              {NOTICE_STATUS_LABEL[n.status] ??
+                STATUS_LABEL[n.status] ??
+                n.status}{" "}
+              · <TimeAgo date={n.created_at} />
             </p>
           </div>
         ))}

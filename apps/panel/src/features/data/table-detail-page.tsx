@@ -154,6 +154,13 @@ export function TableDetailPage({ table }: { table: string }) {
 
       <section>
         <h2 className="mb-2 font-semibold">Últimas 20 filas</h2>
+        {detail.rows.length === 0 && (
+          <p className="mb-2 text-sm text-muted-foreground">
+            {detail.row_count > 0
+              ? "Esta tabla contiene datos sensibles: no se previsualizan sus filas, solo sus recuentos."
+              : "La tabla no tiene filas."}
+          </p>
+        )}
         <div className="overflow-auto rounded-md border">
           <Table>
             <TableHeader>

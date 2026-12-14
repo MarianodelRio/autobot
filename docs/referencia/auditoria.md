@@ -114,7 +114,7 @@ Ver [horarios de bus](../procedimientos/horarios-bus.md).
 |---|---|
 | `demo_invite.create`, `demo_invite.revoke` | Se crea o se revoca una invitación de demo. |
 | `auth.login` | Inicio de sesión correcto en el panel. |
-| `auth.login_failed` | Contraseña o código TOTP incorrectos. |
+| `auth.login_failed` | Contraseña o código TOTP incorrectos. El actor es `login:<usuario>`, con el usuario recortado a 64 caracteres, porque nadie se ha autenticado y el nombre escrito no puede hacerse pasar por un actor real. |
 | `auth.step_up` | Reautenticación con un código TOTP nuevo antes de una acción destructiva (borrar, olvidar, exportar, secretos, activar, rollback); vale 5 minutos. |
 | `auth.step_up_failed` | Código TOTP incorrecto o reutilizado en la reautenticación. |
 | `auth.step_up_blocked` | Reautenticación bloqueada por demasiados fallos (comparte el límite del login). |
