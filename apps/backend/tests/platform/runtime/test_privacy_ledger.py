@@ -276,3 +276,22 @@ def test_reapply_reads_the_ledger_from_stdin(
     monkeypatch.setattr("sys.stdin", io.StringIO(ledger.getvalue()))
     call_command("privacy_reapply", "--ledger", "-", stdout=StringIO())
     assert not Contact.objects.using("owner").exists()
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"entry": [{"changes": [{"value": None}]}]},
+        {"entry": [{"changes": [{"value": {"statuses": "x"}}]}]},
+        {"entry": [{"changes": [{"value": {"statuses": [None, 3]}}]}]},
+        {"entry": [None]},
+        {"entry": [{"changes": None}]},
+        {"entry": "x"},
+    ],
+)
+def test_contact_events_tolerates_odd_status_payloads(
+    tenant: Tenant, payload: dict[str, Any]
+) -> None:
+    contact = make_contact(tenant)
+    event(tenant, "main", payload, "odd1")
+    assert privacy.contact_events(contact) == set()

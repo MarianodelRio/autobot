@@ -2,7 +2,7 @@
 
 import json
 import os
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -97,6 +97,19 @@ def _senders(payload: object) -> set[str]:
 
     Telegram: every member of the update that is an object (`message`, `edited_message`,
     `callback_query`, `channel_post`, `my_chat_member`, `chat_member`, `inline_query`,
+def _statuses(payload: object) -> Iterator[dict[str, Any]]:
+    """The `statuses[]` objects of a stored WhatsApp body, tolerating any odd shape."""
+    entries = payload.get("entry") if isinstance(payload, dict) else None
+    for entry in entries if isinstance(entries, list) else []:
+        changes = entry.get("changes") if isinstance(entry, dict) else None
+        for change in changes if isinstance(changes, list) else []:
+            value = change.get("value") if isinstance(change, dict) else None
+            statuses = value.get("statuses") if isinstance(value, dict) else None
+            for status in statuses if isinstance(statuses, list) else []:
+                if isinstance(status, dict):
+                    yield status
+
+
     `chosen_inline_result`, `pre_checkout_query`, `shipping_query`, `message_reaction`,
     `business_message`...), not a whitelist, so a new update type is covered too.
     WhatsApp: `messages[].from`, `contacts[].wa_id` and `statuses[].recipient_id`
@@ -154,15 +167,12 @@ def contact_events(contact: Contact) -> set[UUID]:
         if identities & _senders(event.payload):
             ids.add(event.id)
         # Delivery statuses also identify the outgoing message, even without a recipient.
-        if isinstance(event.payload, dict):
-            for entry in event.payload.get("entry", []):
-                for change in entry.get("changes", []):
-                    for status in change.get("value", {}).get("statuses", []):
-                        if (
-                            status.get("id") in provider_ids
-                            or status.get("biz_opaque_callback_data") in outbound_ids
-                        ):
-                            ids.add(event.id)
+        for status in _statuses(event.payload):
+            if (
+                status.get("id") in provider_ids
+                or status.get("biz_opaque_callback_data") in outbound_ids
+            ):
+                ids.add(event.id)
     return ids
 
 
