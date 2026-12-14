@@ -23,10 +23,10 @@ el gestor de contraseñas. Para un canal, lo más simple es la ficha del cliente
 panel (pestaña Configuración, sección Canal, «Cambiar credenciales»): el diálogo
 sustituye el valor dejando en blanco los que no cambian, y «Generar» rellena
 `verify_token`/`webhook_secret` con un valor aleatorio de 48 caracteres que se
-muestra para copiarlo; los valores guardados nunca se muestran. Tras cambiar
-`webhook_secret`, pulsa «Registrar webhook» en la misma pantalla (solo Telegram);
-tras cambiar `verify_token`, actualízalo también en Meta. Alternativamente, por
-terminal, desde el portátil: exporta la configuración de producción y vuelve a
+muestra para copiarlo; los valores guardados nunca se muestran. Al cambiar
+`bot_token` o `webhook_secret` (Telegram), el panel registra el webhook con los valores
+nuevos; si avisa de que no pudo, pulsa «Registrar webhook» en la misma pantalla. Tras
+cambiar `verify_token`, actualízalo también en Meta. Alternativamente, por terminal, desde el portátil: exporta la configuración de producción y vuelve a
 importarla con los secretos nuevos (`make tenant-push SLUG=<slug> SECRETS=<yaml>` exporta la
 BD local e importa por SSH; para producción, prepara el directorio y usa
 `tenant_config import - --secrets <yaml> --comment "Rotación de canal"` por `manage.sh`).

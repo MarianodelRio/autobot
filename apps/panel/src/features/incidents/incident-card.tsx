@@ -202,7 +202,7 @@ export function IncidentCard({ incident }: { incident: Incident }) {
               <p className="text-sm text-muted-foreground">{incident.text}</p>
             )}
             <p className="text-sm text-muted-foreground">
-              Desde hace <TimeAgo date={incident.first_seen_at} /> · última vez{" "}
+              Desde <TimeAgo date={incident.first_seen_at} /> · última vez{" "}
               <TimeAgo date={incident.last_seen_at} />
               {withCases &&
                 ` · ${incident.case_count} ${incident.case_count === 1 ? "caso" : "casos"}`}

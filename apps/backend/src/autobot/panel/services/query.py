@@ -269,9 +269,10 @@ def _error(exc: Exception) -> ApiError:
 def _unavailable(exc: Exception) -> bool:
     """A failure of the database itself (connection lost or refused, server shutting
     down), not of the query. A timeout or a cancel (`QueryCanceled`, also an
-    OperationalError) is the query's fault and stays a 400."""
+    OperationalError) is the query's fault and stays a 400, and so is a protocol
+    violation (`select $1`: parameters nobody supplies), which also comes as one."""
     cause = exc.__cause__ or exc
-    if isinstance(cause, psycopg.errors.QueryCanceled):
+    if isinstance(cause, psycopg.errors.QueryCanceled | psycopg.errors.ProtocolViolation):
         return False
     return isinstance(exc, (OperationalError, InterfaceError)) or isinstance(
         cause, (psycopg.OperationalError, psycopg.InterfaceError)
@@ -357,6 +358,12 @@ def _run(sql: str, *, tenant_id: UUID | None, actor: str) -> QueryResult:
         if _unavailable(exc):
             raise ApiError(
                 "unavailable", "La base de datos no está disponible: inténtalo de nuevo.", 503
+            ) from None
+        if isinstance(exc.__cause__ or exc, psycopg.errors.ProtocolViolation):
+            raise ApiError(
+                "bad_request",
+                "La consola no admite parámetros ($1, $2…): escribe los valores en la consulta.",
+                400,
             ) from None
         raise _error(exc) from None
     finally:

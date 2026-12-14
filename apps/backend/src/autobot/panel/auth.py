@@ -151,8 +151,11 @@ def login(request: HttpRequest, payload: LoginIn) -> MeOut:
             otp_login(request, device)
             request.session[LAST_SEEN_KEY] = time.time()
     if failed:
+        # The username is untrusted input (nobody has authenticated): capped and
+        # prefixed like in `_blocked`, so it can never pass for a real actor.
+        shown = username[:AUDIT_USERNAME_MAX]
         audit.record(
-            actor=username, action="auth.login_failed", summary=f"Login fallido: {username}"
+            actor=f"login:{shown}", action="auth.login_failed", summary=f"Login fallido: {shown}"
         )
         raise HttpError(401, GENERIC_ERROR)
     cache.delete_many([*user_keys, ip_slot])

@@ -121,7 +121,7 @@ CI no usa secretos propios: todos los jobs corren con `contents: read`; `changes
 
 | Control | Qué hace | Si falla |
 |---|---|---|
-| Acciones fijadas por SHA | Toda `uses:` lleva el SHA de 40 caracteres y un comentario con la versión; las subidas se hacen a mano (no se usa Dependabot) | Para subir una acción, resuelve el SHA real del tag (`git ls-remote https://github.com/<propietario>/<repo> 'refs/tags/<tag>^{}'`) y conserva el comentario |
+| Acciones fijadas por SHA | Toda `uses:` lleva el SHA de 40 caracteres y un comentario con la versión; las subidas se hacen a mano (Dependabot solo propone correcciones de seguridad) | Para subir una acción, resuelve el SHA real del tag (`git ls-remote https://github.com/<propietario>/<repo> 'refs/tags/<tag>^{}'`) y conserva el comentario |
 | Imágenes base por digest | Los `FROM` de `apps/backend/Dockerfile` y `apps/panel/Dockerfile` llevan `tag@sha256:…`; al subir una imagen se cambian tag y digest a la vez | No inventes el digest: resuélvelo con `docker buildx imagetools inspect <imagen:tag>` |
 | `secrets-scan` (gitleaks) | Busca credenciales en todo el historial. `.gitleaks.toml` solo permite, por ruta concreta, la clave Fernet de ejemplo, tokens falsos de tests y el bundle de Mermaid | Un secreto real: revócalo y rótalo primero ([Rotar secretos](../procedimientos/rotar-secretos.md)); borrarlo del historial no basta. Un valor de ejemplo: añade una excepción por ruta, nunca global |
 | `pnpm audit` | Dependencias de producción del panel, falla desde severidad alta | Actualiza la dependencia; si no hay arreglo, decláralo en el PR con la justificación antes de ignorarlo |

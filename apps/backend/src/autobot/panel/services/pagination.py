@@ -32,7 +32,7 @@ def position(cursor: str, *, numeric: bool = False) -> tuple[datetime, Any]:
         if at is None or at.utcoffset() is None:
             raise ValueError
         return at, id
-    except ValueError, TypeError, KeyError, OverflowError:
+    except ValueError, TypeError, KeyError, OverflowError, AttributeError:
         raise ApiError("bad_request", "Cursor no válido.", 400) from None
 
 

@@ -4,6 +4,8 @@
 
 **Actualización (ADR-025):** la exportación del libro fuera del servidor ya no es un paso manual: `backup.sh` la sube cada hora como snapshot propio y `restore.sh` reaplica el último. La exportación manual queda como copia opcional.
 
+**Actualización (2026-12):** el olvido cubre los datos que había al pedirlo. Al reaplicar por HMAC solo se borra lo fechado hasta el olvido; quien volvió a escribir después es un contacto nuevo y conserva sus datos. Reaplicar una purga también retira las filas `forget` del negocio, y `seed_demos` no recrea un demo purgado.
+
 ## Contexto
 
 `contact_forget` y `tenant_purge` borran datos de la base de datos viva, pero los backups
@@ -31,9 +33,9 @@ del olvidado.
   solo lectura).
 - `manage.py privacy_reapply [--ledger fichero]` une la tabla restaurada con el fichero y
   repite cada entrada de forma idempotente: olvido por `contact_id` (si el contacto
-  existe) o, si no, por los HMAC (eventos por remitente, sesión y accesos de demo);
-  purga del negocio aunque la fila restaurada no esté `offboarded`. Reinserta en la tabla
-  las entradas que faltaban y deja un evento de auditoría `privacy.reapply` con solo
+  existe) o, si no, por los HMAC (eventos por remitente, sesión y accesos de demo, solo los
+  de fecha no posterior al olvido); purga del negocio aunque la fila restaurada no esté
+  `offboarded`, retirando también sus filas `forget`. Reinserta en la tabla las entradas que faltaban y deja un evento de auditoría `privacy.reapply` con solo
   contadores. Se ejecuta antes de arrancar los workers.
 
 ## Alternativas consideradas

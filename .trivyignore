@@ -7,3 +7,9 @@
 # files and proxies /api behind the SSH tunnel (ADR-008); it never parses HTML from
 # outside. Drop this line once a Caddy release ships x/net >= 0.62.0.
 CVE-2026-78661 exp:2026-12-31
+
+# klauspost/compress zstd decoder DoS in the same Caddy binary (2.11.9, the latest release on
+# 2026-12-14, ships 1.20.1; its main branch already has the fix). The flaw is in decoding a
+# crafted zstd frame; Caddy only encodes with it (`encode zstd gzip` in the panel), the
+# decoder is used in its own tests. Drop this line once a Caddy release ships >= 1.20.2.
+CVE-2026-116591 exp:2026-12-31

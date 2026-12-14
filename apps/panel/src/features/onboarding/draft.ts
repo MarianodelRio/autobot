@@ -28,7 +28,8 @@ export const initialDraft: Draft = {
 };
 
 /** The wizard step that owns the field a 422 names: the basics (name, slug, zone,
- * channel) live on step 2, the pack on step 1, everything else is the config (4). */
+ * channel) live on step 2, the pack on step 1, the chosen datasets (timetables…) on
+ * step 3, everything else is the config (4). */
 export function stepForErrors(details: string[]): number {
   const fields = details.map(
     (detail) =>
@@ -43,6 +44,7 @@ export function stepForErrors(details: string[]): number {
     )
   )
     return 2;
+  if (fields.some((f) => f === "datasets" || f === "dataset_choices")) return 3;
   return 4;
 }
 

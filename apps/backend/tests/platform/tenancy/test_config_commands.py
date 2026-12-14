@@ -170,6 +170,18 @@ def test_seed_demos_preserves_operator_changes() -> None:
     assert ConfigRevision.objects.using("owner").get().revision == revision
 
 
+def test_seed_demos_does_not_bring_back_a_purged_demo() -> None:
+    command("seed_demos")
+    store.change_status(
+        "demo-autobuses", action="offboard", confirm_slug="demo-autobuses", actor="user"
+    )
+    privacy.purge(Tenant.objects.using("owner").get(slug="demo-autobuses"))
+    out = command("seed_demos")  # every deploy runs it
+    assert "purged demo-autobuses" in out
+    assert "exists demo-peluqueria" in out
+    assert not Tenant.objects.using("owner").filter(slug="demo-autobuses").exists()
+
+
 def test_seed_demos_warns_without_the_demo_calendar(settings: Any) -> None:
     settings.DEMO_SALON_CALENDAR_ID = ""
     errors = io.StringIO()

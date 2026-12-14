@@ -18,7 +18,7 @@ aquí: ver [despliegue.md](despliegue.md).
 
 | Cuándo | Qué |
 |---|---|
-| Mensual | Mirar en el panel (Sistema) la fecha del último backup, disco, TLS y despliegues. Comprobar `timedatectl` (reloj sincronizado) y que la limpieza de retención de las 03:00 UTC deja rastro (`retention_cleanup`). Subir dependencias a mano (no se usa Dependabot): ver [dependencias](#dependencias). Si hubo parches de kernel, planificar un reinicio de la VPS como `admin` |
+| Mensual | Mirar en el panel (Sistema) la fecha del último backup, disco, TLS y despliegues. Comprobar `timedatectl` (reloj sincronizado) y que la limpieza de retención de las 03:00 UTC deja rastro (`retention_cleanup`). Subir dependencias a mano (Dependabot solo propone correcciones de seguridad): ver [dependencias](#dependencias). Si hubo parches de kernel, planificar un reinicio de la VPS como `admin` |
 | Cada seis meses | Verificar la versión soportada de Graph API antes de cambiar `WHATSAPP_GRAPH_VERSION` |
 | Trimestral | Calidad del número y plantillas de WhatsApp en Meta; simulacro de restauración ([restaurar.md](restaurar.md)) anotando el RTO; revisar la retención de paquetes de GHCR; revisar las cuentas externas: segundo factor activo, códigos de recuperación en el gestor, quién tiene acceso en Meta y GitHub, claves SSH autorizadas en `admin` y `deploy` ([cuentas externas](../arquitectura/seguridad-y-secretos.md#cuentas-externas-y-acceso)) |
 
@@ -32,7 +32,9 @@ haz un `restic check` completo antes de fiarte del repositorio.
 
 ## Dependencias
 
-No hay Dependabot: las subidas se hacen a mano, en un commit con CI en verde. Las auditorías (`pip-audit`, `pnpm audit`, Trivy sobre la imagen) solo se ejecutan con cada PR y cada push a `main`, siempre, aunque `changes` salte otros jobs, así que un mes sin commits es un mes sin revisar vulnerabilidades nuevas.
+Dependabot está activo solo para seguridad (ajuste del repositorio en GitHub, sin `dependabot.yml`): avisa y abre un PR cuando una dependencia tiene una vulnerabilidad conocida con versión corregida. Sus PR los integra una persona, con la CI en verde. No propone el resto de versiones: esas se suben a mano, en un lote mensual, dejando fuera las que traigan migraciones o cambien de versión mayor.
+
+Las auditorías (`pip-audit`, `pnpm audit`, Trivy sobre la imagen) solo se ejecutan con cada PR y cada push a `main`, siempre, aunque `changes` salte otros jobs, así que entre medias quien avisa es Dependabot, que no cubre las imágenes base.
 
 - **Backend:** `uv lock --upgrade` en `apps/backend/` (o `--upgrade-package <nombre>`) y `make check`.
 - **Panel:** `pnpm -C apps/panel outdated` y `pnpm -C apps/panel update`, con sus tests.

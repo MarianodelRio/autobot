@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { components } from "@/api/schema";
 import { confirmApplied } from "@/lib/config-applied";
 import { qk } from "@/lib/queries";
+import { recordSetupResult } from "@/lib/setup-checks";
 import { CalendarSection } from "./calendar-section";
 import { ChannelSection } from "./channel-section";
 import { DatasetSection } from "./dataset-section";
@@ -294,6 +295,39 @@ test("offers Aplicar when a newer library version exists", async () => {
     expect(toastSpy).toHaveBeenCalledWith("Horarios actualizados."),
   );
   expect(confirmApplied).toHaveBeenCalledWith(expect.anything(), "bus");
+});
+
+test("applying a dataset forgets the stored «Comprobar» results", async () => {
+  const user = userEvent.setup();
+  const { client } = setup(
+    <DatasetSection detail={busDetail} dataset="timetable" />,
+    (url) =>
+      url.pathname.endsWith("/apply")
+        ? { version: 2 }
+        : {
+            version: 1,
+            author: "op",
+            comment: "",
+            created_at: "2026-11-01T00:00:00Z",
+            source_name: "linea-cordoba",
+            source_version: 1,
+            newer_version_available: 2,
+          },
+  );
+  recordSetupResult(
+    client,
+    "bus",
+    { key: "timetable", state: "ok" } as never,
+    1,
+  );
+  await screen.findByText("Horarios en uso");
+  await user.click(screen.getByRole("button", { name: "Aplicar" }));
+  await user.click(screen.getByRole("button", { name: "Confirmar" }));
+  await waitFor(() =>
+    expect(
+      client.getQueryData<Record<string, unknown>>(qk.setupChecks("bus")),
+    ).toEqual({}),
+  );
 });
 
 test("a failed background refresh keeps the credentials dialog open with what was typed", async () => {

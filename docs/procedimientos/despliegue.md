@@ -165,6 +165,8 @@ ideas importantes:
 
 | Dónde falla | Qué pasa | `result` en `deploys.jsonl` |
 |---|---|---|
+| Antes de empezar (`.env` incompleto, `var/.deployed-sha` inválido) | No se toca nada: devuelve el checkout al SHA previo, si se conoce; aviso `deploy_aborted`, si el entorno permite enviarlo | `aborted` |
+| Servidor congelado por un traslado (`var/.frozen`) | Se niega y devuelve el checkout al SHA previo, sin aviso | — |
 | Antes de cambiar la imagen (descarga, volcado, migración) | `abort`: sigue la imagen anterior; devuelve el checkout al SHA previo; reaplica `apply_grants`; aviso `deploy_aborted` | `aborted` |
 | Tras cambiar la imagen (salud) | `rollback`: vuelve a la imagen y checkout previos, repite las comprobaciones, aviso `deploy_rollback` | `rolled_back`, o `rollback_failed` si tampoco arranca |
 | Mismo SHA y sin recuperar salud | Sale con error | `rollback_failed` |

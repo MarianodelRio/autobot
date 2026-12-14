@@ -41,3 +41,32 @@ test("loads further notifications with the cursor of the previous page", async (
   expect(urls[1]).toContain("cursor=abc");
   expect(screen.queryByRole("button", { name: "Cargar más" })).toBeNull();
 });
+
+test("shows the status of a notice in Spanish", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            items: [
+              notice("Aviso enviado"),
+              { ...notice("Aviso retenido"), status: "held" },
+            ],
+            next_cursor: null,
+          }),
+          { headers: { "Content-Type": "application/json" } },
+        ),
+    ),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <NotificationsTab slug="demo" />
+    </QueryClientProvider>,
+  );
+  await screen.findByText("Aviso enviado");
+  expect(screen.getByText(/^Enviado/)).toBeInTheDocument();
+  expect(screen.getByText(/^Retenido/)).toBeInTheDocument();
+  expect(screen.queryByText(/^sent/)).toBeNull();
+  expect(screen.queryByText(/^held/)).toBeNull();
+});

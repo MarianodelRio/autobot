@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, unwrap } from "@/api/client";
 import type { components } from "@/api/schema";
@@ -9,6 +9,7 @@ import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
 import { errorDetail } from "@/lib/errors";
 import { qk } from "@/lib/queries";
+import { clearSetupResults } from "@/lib/setup-checks";
 import { useApiMutation } from "@/lib/use-api-mutation";
 
 type Detail = components["schemas"]["TenantDetail"];
@@ -24,6 +25,7 @@ export function DatasetSection({
   dataset: string;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const client = useQueryClient();
   const status = useQuery({
     queryKey: qk.tenantDataset(detail.slug, dataset),
     queryFn: () =>
@@ -46,7 +48,10 @@ export function DatasetSection({
     },
     success: "Horarios actualizados.",
     tenant: detail.slug,
-    onSuccess: () => setConfirming(false),
+    onSuccess: () => {
+      clearSetupResults(client, detail.slug);
+      setConfirming(false);
+    },
   });
   if (status.isPending) return <p className="text-sm">Cargando horarios…</p>;
   if (!status.data)

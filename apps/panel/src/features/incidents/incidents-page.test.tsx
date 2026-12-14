@@ -573,6 +573,15 @@ test("unknown case type, delivery and a platform incident do not crash", async (
   expect(screen.queryByText("Aviso al dueño")).toBeNull();
 }, 10_000);
 
+test("the time of an incident reads «Desde hace 2 h», without repeating «hace»", async () => {
+  vi.stubGlobal("fetch", stubFetch());
+  renderPage();
+  await screen.findByText("Envíos sin confirmar", {}, WAIT);
+  const text = document.body.textContent ?? "";
+  expect(text).toMatch(/Desde hace /);
+  expect(text).not.toMatch(/hace hace/);
+}, 10_000);
+
 test("the delivery hints read as the operator expects", async () => {
   vi.stubGlobal(
     "fetch",

@@ -117,6 +117,15 @@ def test_bad_credentials_bad_otp_or_no_device_are_generic_401(
     assert response.json() == {"detail": "Credenciales no válidas."}
 
 
+def test_a_failed_login_cannot_pass_for_a_real_actor(user: Any) -> None:
+    client = Client(enforce_csrf_checks=True)
+    name = "command:purge" + "x" * 100
+    response = login(client, csrf(client), username=name, password="wrong", otp="000000")
+    assert response.status_code == 401
+    actor = AuditEvent.objects.using("owner").get(action="auth.login_failed").actor
+    assert actor == f"login:{name[:64]}"
+
+
 def test_lockout_after_five_failures(user: Any) -> None:
     client = Client(enforce_csrf_checks=True)
     token = csrf(client)
