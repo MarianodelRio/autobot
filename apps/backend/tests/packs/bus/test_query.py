@@ -650,3 +650,91 @@ def test_el_par_se_calcula_una_sola_vez() -> None:
     par = horarios.cache_pares[("pozoluengo", "riomayor")]
     query.consultar(horarios, "pozoluengo", "riomayor", date(2026, 9, 25))
     assert horarios.cache_pares[("pozoluengo", "riomayor")] is par  # no se recalcula
+
+
+# ── Líneas que pasan dos veces por una misma localidad ───────────────────────
+
+_PARADAS_CIRCULAR = """\
+localidades:
+  alfa: { nombre: Alfa }
+  beta: { nombre: Beta }
+  gamma: { nombre: Gamma }
+paradas:
+  AAA: { nombre: Alfa centro, localidad: alfa }
+  AAB: { nombre: Alfa estacion, localidad: alfa }
+  BBB: { nombre: Beta centro, localidad: beta }
+  BBC: { nombre: Beta puerto, localidad: beta }
+  GGG: { nombre: Gamma, localidad: gamma }
+pendientes: []
+"""
+
+
+def _circular(tmp_path: Path, tabla: str) -> loader.Horarios:
+    """Dataset de una línea con la tabla dada (paradas de `_PARADAS_CIRCULAR`)."""
+    motor = FIXTURES / "horarios_motor"
+    (tmp_path / "lineas").mkdir()
+    (tmp_path / "paradas.yaml").write_text(_PARADAS_CIRCULAR)
+    (tmp_path / "calendario.yaml").write_text((motor / "calendario.yaml").read_text())
+    (tmp_path / "observaciones.yaml").write_text((motor / "observaciones.yaml").read_text())
+    cuerpo = "\n".join("      " + fila for fila in tabla.splitlines())
+    (tmp_path / "lineas" / "circular.yaml").write_text(
+        "nombre: Circular\navisos: []\nno_circula: []\ntemporadas:\n  anual: todo el año\n"
+        "dias:\n  anual: { lunes-viernes: horario, sabado: sin_servicio,"
+        " domingos-festivos: sin_servicio }\nhorarios:\n  - temporada: anual\n"
+        f"    dias: lunes-viernes\n    tabla: |\n{cuerpo}\npendientes: []\n"
+    )
+    return loader.cargar(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("tabla", "origen", "destino", "esperado"),
+    [
+        # Alfa aparece al principio y al final: Beta -> Alfa usa la segunda parada.
+        ("AAA    BBB    AAB\n08:00  08:20  08:40", "beta", "alfa", [("08:20", "08:40")]),
+        ("AAA    BBB    AAB\n08:00  08:20  08:40", "alfa", "beta", [("08:00", "08:20")]),
+        # Beta aparece dos veces: Alfa -> Beta usa la segunda parada, que es la única posterior.
+        (
+            "BBB    AAA    GGG    BBC\n08:00  08:10  08:20  08:30",
+            "alfa",
+            "beta",
+            [("08:10", "08:30")],
+        ),
+        # Con varios pares posibles gana el tramo más corto, no el primero que se encuentra.
+        (
+            "AAA    GGG    BBB    AAB    BBC\n08:00  08:10  08:20  08:30  08:40",
+            "alfa",
+            "beta",
+            [("08:30", "08:40")],
+        ),
+        # Línea circular completa: cada sentido toma su tramo más corto.
+        (
+            "AAA    BBB    GGG    AAB\n08:00  08:10  08:20  08:30",
+            "gamma",
+            "alfa",
+            [("08:20", "08:30")],
+        ),
+    ],
+)
+def test_localidad_repetida_en_el_viaje_usa_el_tramo_valido_mas_corto(
+    tmp_path: Path, tabla: str, origen: str, destino: str, esperado: list[tuple[str, str]]
+) -> None:
+    h = _circular(tmp_path, tabla)
+    assert destino in query.destinos_desde(h, origen)  # se ofrece...
+    c = query.consultar(h, origen, destino, date(2026, 3, 9))
+    assert c.estado == "con_salidas"  # ...y entonces hay trayecto
+    assert _horas(c) == esperado
+
+
+def test_fecha_en_el_ultimo_dia_representable_no_revienta_la_busqueda_del_siguiente(
+    tmp_path: Path,
+) -> None:
+    """`31/12/9999` en un día sin servicio general: el siguiente día con servicio no se sale
+    del rango de `date`."""
+    h = _circular(tmp_path, "AAA    BBB\n08:00  08:30")
+    (tmp_path / "calendario.yaml").write_text(
+        (tmp_path / "calendario.yaml").read_text() + "sin_servicio_todas_las_lineas: [31/12]\n"
+    )
+    h = loader.cargar(tmp_path)
+    c = query.consultar(h, "alfa", "beta", date(9999, 12, 31))
+    assert c.estado == "sin_servicio"
+    assert c.siguiente_con_servicio is None

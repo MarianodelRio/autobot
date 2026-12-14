@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from packs.bus import formato
+from packs.bus import formato, loader
 from tests.packs.bus.helpers import modelo_de
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -139,6 +139,61 @@ def test_horas_que_retroceden(tmp_path: Path) -> None:
     horarios_dir = _build(tmp_path, linea)
     resultado = formato.validar(horarios_dir)
     assert any("las horas retroceden" in e for e in resultado.errores)
+
+
+@pytest.mark.parametrize("no_circula", ["[agost]", "agosto", "[agosto, 8]", "{agosto: 1}", "8"])
+def test_no_circula_con_un_mes_invalido_se_rechaza(tmp_path: Path, no_circula: str) -> None:
+    linea = BASE_VALIDA.format(fila="08:00  08:10  08:20").replace(
+        "no_circula: []", f"no_circula: {no_circula}"
+    )
+    resultado = formato.validar(_build(tmp_path, linea))
+    assert any("no_circula" in e for e in resultado.errores), resultado.errores
+
+
+def test_no_circula_con_meses_validos_se_acepta(tmp_path: Path) -> None:
+    linea = BASE_VALIDA.format(fila="08:00  08:10  08:20").replace(
+        "no_circula: []", "no_circula: [agosto, Septiembre]"
+    )
+    assert formato.validar(_build(tmp_path, linea)).errores == []
+
+
+def test_un_dataset_guardado_con_no_circula_invalido_sigue_cargando_con_aviso(
+    tmp_path: Path,
+) -> None:
+    """Un dataset en uso no puede dejar de cargar porque la validación se haya endurecido:
+    `loader.cargar` (no estricto) lo avisa; subir uno nuevo (`formato.validar`) lo rechaza."""
+    linea = BASE_VALIDA.format(fila="08:00  08:10  08:20").replace(
+        "no_circula: []", "no_circula: [agost]"
+    )
+    horarios_dir = _build(tmp_path, linea)
+    assert formato.validar(horarios_dir).errores
+    assert loader.cargar(horarios_dir) is not None
+    assert any("no_circula" in a for a in formato.validar(horarios_dir, estricto=False).avisos)
+
+
+def test_no_circula_que_no_es_lista_ni_texto_no_lanza_y_se_avisa_al_cargar(
+    tmp_path: Path,
+) -> None:
+    linea = BASE_VALIDA.format(fila="08:00  08:10  08:20").replace(
+        "no_circula: []", "no_circula: 8"
+    )
+    horarios_dir = _build(tmp_path, linea)
+    estricto = formato.validar(horarios_dir)
+    assert any("no_circula" in e for e in estricto.errores)
+    suave = formato.validar(horarios_dir, estricto=False)
+    assert suave.errores == [] and any("no_circula" in a for a in suave.avisos)
+    assert modelo_de(suave).lineas["linea-prueba"].no_circula == ()
+
+
+def test_un_texto_sin_corchetes_ya_guardado_sigue_cargando_como_hasta_ahora(
+    tmp_path: Path,
+) -> None:
+    linea = BASE_VALIDA.format(fila="08:00  08:10  08:20").replace(
+        "no_circula: []", "no_circula: agosto"
+    )
+    suave = formato.validar(_build(tmp_path, linea), estricto=False)
+    assert suave.errores == []
+    assert modelo_de(suave).lineas["linea-prueba"].no_circula == tuple("agosto")
 
 
 def test_viaje_con_menos_de_2_horas(tmp_path: Path) -> None:

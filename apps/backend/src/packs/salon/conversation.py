@@ -294,14 +294,15 @@ class Turn:
         result = self.result(
             ui.back(booking_text(prefix, svc.name, svc.price_eur, event.start)), reset=True
         )
-        result.actions = [
-            UpdateContact(display_name=name),
+        # Moving keeps the contact's name: `name` may be the title of a manual event.
+        result.actions = [] if moving else [UpdateContact(display_name=name)]
+        result.actions.append(
             NotifyOwner(
                 kind,
                 owner_notice(title, name, detail),
                 self.ctx.idem.event(f"notify:{kind}"),
-            ),
-        ]
+            )
+        )
         if cancel_failed:
             result.replies.append(Text(self.cfg.texts.move_cancel_failed))
             old_when = f"{source.start:%d/%m %H:%M}" if source is not None else "la cita anterior"

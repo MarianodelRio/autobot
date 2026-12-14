@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
-from core.dates import MONTHS_ES, WEEKDAY_LABEL, minutes_of
+from core.dates import MONTH_NUMBER, MONTHS_ES, WEEKDAY_LABEL, minutes_of
 from packs.bus.formato import DIAS_INDIVIDUALES, GRUPOS_DIA
 from packs.bus.modelo import Especial, Linea, Modelo, Paso, Viaje
 
@@ -523,6 +523,24 @@ def _comparar_avisos(
     return mensajes
 
 
+def _comparar_no_circula(nombre_linea: str, anterior: Linea, actual: Linea) -> list[str]:
+    """Meses en los que la línea deja de circular o vuelve a hacerlo."""
+
+    def meses(linea: Linea) -> set[str]:
+        return {str(m).strip().lower() for m in linea.no_circula}
+
+    def en_orden(nombres: set[str]) -> str:
+        return ", ".join(sorted(nombres, key=lambda n: (MONTH_NUMBER.get(n, 13), n)))
+
+    mensajes: list[str] = []
+    ant, act = meses(anterior), meses(actual)
+    if act - ant:
+        mensajes.append(f"{nombre_linea}: deja de circular en {en_orden(act - ant)}.")
+    if ant - act:
+        mensajes.append(f"{nombre_linea}: vuelve a circular en {en_orden(ant - act)}.")
+    return mensajes
+
+
 def _comparar_linea(
     anterior: Linea,
     actual: Linea,
@@ -540,6 +558,7 @@ def _comparar_linea(
     mensajes.extend(
         _comparar_avisos(nombre_linea, anterior, actual, modelo_anterior, modelo_actual, agrupados)
     )
+    mensajes.extend(_comparar_no_circula(nombre_linea, anterior, actual))
     mensajes.extend(_comparar_temporadas(nombre_linea, anterior, actual))
     mensajes.extend(_comparar_dias(nombre_linea, anterior, actual))
     mensajes.extend(
@@ -650,6 +669,21 @@ def _comparar_calendario(anterior: Modelo, actual: Modelo) -> list[str]:
         mensajes.append(
             f"Se quita el {dia} de {MONTHS_ES[mes - 1]} como día sin servicio en ninguna línea."
         )
+
+    def periodo(inicio: date, fin: date) -> str:
+        return f"del {fecha_larga(inicio)} al {fecha_larga(fin)}"
+
+    vac_ant, vac_act = set(cal_ant.vacaciones), set(cal_act.vacaciones)
+    for inicio, fin in sorted(vac_act - vac_ant):
+        mensajes.append(f"Se añaden vacaciones {periodo(inicio, fin)}.")
+    for inicio, fin in sorted(vac_ant - vac_act):
+        mensajes.append(f"Se quitan las vacaciones {periodo(inicio, fin)}.")
+
+    lectivos_ant, lectivos_act = set(cal_ant.no_lectivos), set(cal_act.no_lectivos)
+    for fecha in sorted(lectivos_act - lectivos_ant):
+        mensajes.append(f"Se añade el día no lectivo {fecha_larga(fecha)}.")
+    for fecha in sorted(lectivos_ant - lectivos_act):
+        mensajes.append(f"Se quita el día no lectivo {fecha_larga(fecha)}.")
 
     for etiqueta, v_ant, v_act in (
         ("El inicio de las clases", cal_ant.inicio_clases, cal_act.inicio_clases),

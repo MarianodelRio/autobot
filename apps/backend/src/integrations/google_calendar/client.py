@@ -1,6 +1,7 @@
 """Google Calendar client; no cache, globals or personal-data logs."""
 
 import base64
+import http.client
 import json
 import logging
 import random
@@ -26,6 +27,7 @@ from googleapiclient.errors import HttpError  # type: ignore[import-untyped]
 from httplib2.error import HttpLib2Error  # type: ignore[import-untyped]
 
 from core.errors import PermanentError, TransientError
+from core.phone import description_phone, phone_key
 from core.text import fold, strip_html
 from integrations.google_calendar.breaker import CircuitBreaker
 
@@ -184,11 +186,6 @@ def thread_service(credentials_file: str) -> tuple[Any, Any]:
     return pair
 
 
-def _phone(value: str) -> str:
-    digits = re.sub(r"\D", "", value)
-    return "34" + digits if len(digits) == 9 else digits
-
-
 def owned(
     event: Event,
     contact_id: str,
@@ -200,10 +197,10 @@ def owned(
         return event.private["fp_contact"] in (contact_id, *alias_ids)
     description = strip_html(event.description)
     wa = re.search(r"(?im)^\s*waid\s*:\s*([^\s]+)", description)
-    tel = re.search(r"(?im)^\s*tel(?:[eé]fono)?\s*:\s*([+\d][\d -]*)", description)
+    tel = description_phone(description)
     return bool(
         (wa and external_id and wa[1] == external_id)
-        or (tel and phone and _phone(tel[1]) == _phone(phone))
+        or (tel and phone and phone_key(tel) == phone_key(phone))
     )
 
 
@@ -316,11 +313,12 @@ class CalendarClient:
             except CalendarPermanentError:
                 self._observe("denied")
                 raise
-            except OSError, TimeoutError, TransportError, HttpLib2Error:
-                # Any network error (httplib2's own, a DNS failure, a reset
-                # connection...) may mean the request reached Google: treated as
-                # transient so the job retries, and `insert_event`'s 409 handling
-                # finds the reservation already made instead of duplicating it.
+            except OSError, TimeoutError, TransportError, HttpLib2Error, http.client.HTTPException:
+                # Any network error (httplib2's own, a DNS failure, a reset connection, a
+                # response cut halfway: `IncompleteRead`, `BadStatusLine`...) may mean the
+                # request reached Google: treated as transient so the job retries, and
+                # `insert_event`'s 409 handling finds the reservation already made instead
+                # of duplicating it.
                 judge(False)
             finally:
                 if not judged:
@@ -436,14 +434,30 @@ class CalendarClient:
         return result
 
     def patch_description(self, gcal_id: str, fields: dict[str, str]) -> Event:
-        event = self.get_event(gcal_id)
-        if event is None:
+        """Sets the `key: value` lines of the description. It edits the RAW description
+        (the one `_event` shows has its tags stripped), touching only those lines: the rest
+        of what the owner wrote, `<...>` included, is kept byte for byte."""
+        try:
+            raw = self._call("get", eventId=gcal_id, fields=_EVENT_FIELDS)
+        except HttpError as exc:
+            if exc.resp.status in (404, 410):
+                raise CalendarPermanentError("Calendar event missing") from None
+            raise CalendarPermanentError(f"Calendar request refused ({exc.resp.status})") from None
+        if raw.get("status") == "cancelled":
             raise CalendarPermanentError("Calendar event missing")
-        lines = event.description.splitlines()
-        lines = [
-            line for line in lines if fold(line.partition(":")[0]) not in {fold(k) for k in fields}
-        ]
-        description = "\n".join([*lines, *(f"{k}: {v}" for k, v in fields.items())])
+        description = str(raw.get("description") or "")
+        for key, value in fields.items():
+            # The value runs to the end of the line, or to the next block tag (`<br>`).
+            value_re = r"(?:[^\n<]|<(?!/?(?:br|p|div|li)\b)[^\n>]*>)*"
+            line = re.compile(rf"(?im)(?:^|(?<=>))([ \t]*){re.escape(key)}[ \t]*:{value_re}")
+            new_line = f"{key}: {value}"
+
+            def put(match: re.Match[str], new_line: str = new_line) -> str:
+                return match[1] + new_line
+
+            description, found = line.subn(put, description)
+            if not found:
+                description = f"{description}\n{new_line}" if description else new_line
         result = self._event(
             self._request(
                 "patch",
@@ -452,7 +466,7 @@ class CalendarClient:
                 fields=_EVENT_FIELDS,
             )
         )
-        if result.description != description:
+        if result.description != strip_html(description):
             raise CalendarPermanentError("Calendar did not confirm description")
         return result
 

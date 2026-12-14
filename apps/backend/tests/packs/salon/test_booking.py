@@ -273,6 +273,49 @@ def test_periods_follow_the_effective_calendar_schedule(salon: Conversation) -> 
     assert "13:30" in salon.state["slots"] and "14:00" not in salon.state["slots"]
 
 
+def test_schedule_until_midnight_can_be_booked_and_moved(salon: Conversation) -> None:
+    """`[CFG] HORARIO 22:00-24:00`: the last slot ends at midnight, the event crosses into the
+    next day and the move flow offers the same hours."""
+    start = datetime.fromisoformat("2026-03-24T00:00:00+01:00")
+    salon.calendar.add(
+        CalendarEvent(
+            "late", "[CFG] HORARIO 22:00-24:00", "", start, start + timedelta(days=1), all_day=True
+        )
+    )
+    salon.send("hola")
+    salon.press("menu_book")
+    salon.press("service_corte")
+    salon.press("day_2026-03-24")
+    assert salon.state["all_slots"] == ["22:00", "22:30", "23:00", "23:30"]
+    salon.press("hour_23:30")
+    salon.send("Lucía García").expect(text_contains="¡Tu cita está confirmada!")
+    event = salon.calendar.created[0]
+    assert event.start == datetime.fromisoformat("2026-03-24T23:30:00+01:00")
+    assert event.end == datetime.fromisoformat("2026-03-25T00:00:00+01:00")
+    salon.send("hola")
+    salon.press("menu_move")
+    salon.press("move_appt:0")
+    salon.press("service_corte")
+    salon.press("day_2026-03-24")
+    assert salon.state["all_slots"] == ["22:00", "22:30", "23:00", "23:30"]
+    salon.press("hour_23:00")
+    assert salon.calendar.created[-1].end == datetime.fromisoformat("2026-03-24T23:30:00+01:00")
+
+
+def test_impossible_cfg_hour_closes_only_that_day(salon: Conversation) -> None:
+    start = datetime.fromisoformat("2026-03-26T00:00:00+01:00")
+    salon.calendar.add(
+        CalendarEvent(
+            "bad", "[CFG] HORARIO 10:00-25:00", "", start, start + timedelta(days=1), all_day=True
+        )
+    )
+    salon.send("hola")
+    salon.press("menu_book")
+    salon.press("service_corte")
+    assert "2026-03-26" not in salon.state["days"]
+    assert "2026-03-24" in salon.state["days"] and "2026-03-27" in salon.state["days"]
+
+
 def test_one_digit_calendar_hour_reaches_the_booking_flow(salon: Conversation) -> None:
     start = datetime.fromisoformat("2026-03-24T00:00:00+01:00")
     salon.calendar.add(

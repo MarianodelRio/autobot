@@ -581,12 +581,24 @@ def test_aviso_agrupado_no_se_repite_por_linea_y_el_bloque_general_va_primero() 
     assert sum("el aviso" in m for m in mensajes) == 1
 
 
-def test_avisos_no_circula_y_telefono_no_generan_frases() -> None:
+def test_telefono_de_demanda_no_genera_frases() -> None:
     ant = _linea()
     act = _linea()
-    object.__setattr__(act, "no_circula", ("agosto",))
     object.__setattr__(act, "telefono_demanda", "600 55 55 55")
     assert diff.comparar(_modelo({"l1": ant}), _modelo({"l1": act})) == []
+
+
+def test_no_circula_cambia_se_ve_en_el_diff() -> None:
+    ant = _linea()
+    act = _linea()
+    object.__setattr__(ant, "no_circula", ("marzo", "agosto"))
+    object.__setattr__(act, "no_circula", ("agosto", "abril"))
+    mensajes = diff.comparar(_modelo({"l1": ant}), _modelo({"l1": act}))
+    nombre = act.nombre
+    assert mensajes == [
+        f"{nombre}: deja de circular en abril.",
+        f"{nombre}: vuelve a circular en marzo.",
+    ]
 
 
 def _calendario(**cambios: Any) -> Calendario:
@@ -641,15 +653,24 @@ def test_calendario_cambios() -> None:
     assert any(m.startswith("El fin de las clases pasa") for m in mensajes)
     assert any(m.startswith("El calendario empieza a valer pasa") for m in mensajes)
     assert any(m.startswith("El calendario deja de valer pasa") for m in mensajes)
-    # vacaciones y no lectivos no generan frases
-    ant2 = _modelo({}, calendario=_calendario())
-    act2 = _modelo(
+
+
+def test_calendario_vacaciones_y_no_lectivos_se_ven_en_el_diff() -> None:
+    sin = _modelo({}, calendario=_calendario())
+    con = _modelo(
         {},
         calendario=_calendario(
             vacaciones=((date(2026, 12, 23), date(2027, 1, 7)),), no_lectivos=(date(2026, 10, 30),)
         ),
     )
-    assert diff.comparar(ant2, act2) == []
+    assert diff.comparar(sin, con) == [
+        "Se añaden vacaciones del 23 de diciembre de 2026 al 7 de enero de 2027.",
+        "Se añade el día no lectivo 30 de octubre de 2026.",
+    ]
+    assert diff.comparar(con, sin) == [
+        "Se quitan las vacaciones del 23 de diciembre de 2026 al 7 de enero de 2027.",
+        "Se quita el día no lectivo 30 de octubre de 2026.",
+    ]
 
 
 def test_paradas_localidades_alias_y_no_vendibles() -> None:

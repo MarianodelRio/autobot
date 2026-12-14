@@ -1,6 +1,7 @@
 """Calendar API contract, with recorded response shapes."""
 
 import contextlib
+import http.client
 import json
 from copy import deepcopy
 from datetime import datetime
@@ -56,7 +57,8 @@ def test_pagination_and_html() -> None:
     assert api.events().list.call_args.kwargs["calendarId"] == "test-calendar"
 
 
-CONFIRMED = EVENT | {"description": "Nombre: Lucía\nEstado: confirmada"}
+# The status line is changed in place: the rest of the description keeps its order.
+CONFIRMED = EVENT | {"description": "Estado: confirmada<br>Nombre: Lucía"}
 
 
 @pytest.mark.parametrize(
@@ -109,6 +111,8 @@ def test_permanent_errors(status: int) -> None:
         error(503),
         TimeoutError(),
         httplib2.ServerNotFoundError("no DNS"),  # any httplib2 error is transient
+        http.client.IncompleteRead(b""),  # a response cut halfway is no OSError
+        http.client.BadStatusLine(""),
     ],
 )
 def test_transient_failures_are_tried_twice(failure: Exception) -> None:
@@ -178,15 +182,77 @@ def test_private_owner_wins_over_legacy_phone() -> None:
     assert cal.list_contact_events("other", "34600000001", START, END) == []
 
 
+@pytest.mark.parametrize(
+    ("description", "is_theirs"),
+    [
+        ("Tel: 600000001", False),
+        ("Telefono: 12345", False),
+        ("Teléfono: +34 600 000 001", True),
+        ("Telefono: 600000001", True),
+    ],
+)
+def test_the_client_and_the_pack_agree_on_which_appointment_is_the_contacts(
+    description: str, is_theirs: bool
+) -> None:
+    from packs.salon.ownership import belongs
+
+    raw = EVENT | {"description": description, "extendedProperties": {}}
+    cal, _ = client({"items": [raw]})
+    event = cal._event(raw)
+    listed = bool(cal.list_contact_events("c1", "+34600000001", START, END))
+    assert listed == belongs(event, "c1", "+34600000001", None)
+    assert listed is is_theirs
+
+
 def test_description_patch_preserves_other_fields() -> None:
     cal, api = client()
     api.events().get.return_value.execute.return_value = EVENT
     api.events().patch.return_value.execute.return_value = EVENT | {
-        "description": "Nombre: Lucía\nEstado: confirmada"
+        "description": "Estado: confirmada<br>Nombre: Lucía"
     }
     result = cal.patch_description("abc123", {"Estado": "confirmada"})
-    assert "Nombre: Lucía" in result.description
-    assert result.description.count("Estado:") == 1
+    assert result.description == "Estado: confirmada\nNombre: Lucía"
+    assert api.events().patch.call_args.kwargs["body"] == {
+        "description": "Estado: confirmada<br>Nombre: Lucía"
+    }
+
+
+class Stored:
+    """A Calendar double that keeps the raw description, like Google does."""
+
+    def __init__(self, description: str) -> None:
+        self.raw = EVENT | {"description": description}
+        self.cal, self.api = client()
+        self.api.events().get.return_value.execute.side_effect = lambda **_: self.raw
+        self.api.events().patch.return_value.execute.side_effect = lambda **_: self.raw
+        self.api.events().patch.side_effect = self._record
+
+    def _record(self, **kwargs: Any) -> Any:
+        self.raw = self.raw | kwargs["body"]
+        return self.api.events().patch.return_value
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (
+            "Nombre: Ana <Pérez>\nTelefono: 34600000001\nEstado: pendiente\nNota: <a href=x>1</a>",
+            "Nombre: Ana <Pérez>\nTelefono: 34600000001\nEstado: confirmada\nNota: <a href=x>1</a>",
+        ),
+        (
+            "Nombre: Ana <Pérez><br>Estado: pendiente<br>Nota:  dos  espacios ",
+            "Nombre: Ana <Pérez><br>Estado: confirmada<br>Nota:  dos  espacios ",
+        ),
+        ("Nombre: Ana <Pérez>\n", "Nombre: Ana <Pérez>\n\nEstado: confirmada"),
+        ("", "Estado: confirmada"),
+    ],
+)
+def test_description_patch_changes_only_the_status_line_byte_for_byte(
+    before: str, after: str
+) -> None:
+    stored = Stored(before)
+    stored.cal.patch_description("abc123", {"Estado": "confirmada"})
+    assert stored.raw["description"] == after
 
 
 def test_service_caches_credentials_per_file(monkeypatch: pytest.MonkeyPatch) -> None:

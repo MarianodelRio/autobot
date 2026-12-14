@@ -165,6 +165,33 @@ def test_relleno_inicial_con_puntuacion() -> None:
         assert _nombres(h, r) == ["Pozoluengo"]
 
 
+def test_localidad_cuyo_nombre_empieza_como_un_relleno_se_encuentra_por_su_nombre(
+    tmp_path: Path,
+) -> None:
+    """«A Estrada» no pierde la «A»: el nombre entero se prueba antes de quitar el relleno,
+    y «a estrada» sigue valiendo como «voy a» + localidad."""
+    motor = FIXTURES / "horarios_motor"
+    (tmp_path / "lineas").mkdir()
+    (tmp_path / "paradas.yaml").write_text(
+        "localidades:\n  estrada: { nombre: A Estrada }\n  beta: { nombre: Beta }\n"
+        "paradas:\n  AAA: { nombre: A Estrada, localidad: estrada }\n"
+        "  BBB: { nombre: Beta, localidad: beta }\npendientes: []\n"
+    )
+    for nombre in ("calendario.yaml", "observaciones.yaml"):
+        (tmp_path / nombre).write_text((motor / nombre).read_text())
+    (tmp_path / "lineas" / "l.yaml").write_text(
+        "nombre: L\navisos: []\nno_circula: []\ntemporadas:\n  anual: todo el año\n"
+        "dias:\n  anual: { lunes-viernes: horario, sabado: sin_servicio,"
+        " domingos-festivos: sin_servicio }\nhorarios:\n  - temporada: anual\n"
+        "    dias: lunes-viernes\n    tabla: |\n      AAA    BBB\n      08:00  08:30\n"
+        "pendientes: []\n"
+    )
+    m = matcher.Matcher(loader.cargar(tmp_path))
+    for texto in ("A Estrada", "a estrada", "desde A Estrada", "¿A Estrada?"):
+        r = m.buscar(texto)
+        assert (r.tipo, r.localidades) == ("unico", ("estrada",)), texto
+
+
 def test_mayusculas_tildes_y_espacios() -> None:
     h = _horarios()
     m = matcher.Matcher(h)
