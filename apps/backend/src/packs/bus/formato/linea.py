@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from core.dates import minutes_of
+from core.dates import MONTH_NUMBER, minutes_of
 from packs.bus.formato.buses import InfoViaje
 from packs.bus.formato.comun import PENDIENTE_RE
 from packs.bus.formato.observaciones import CONDICIONES_CONOCIDAS, obs_por_letra
@@ -530,6 +530,17 @@ def _validar_horarios_cubiertos(
 # ── línea completa ────────────────────────────────────────────────────────────
 
 
+def _problemas_no_circula(valor: Any) -> list[str]:
+    """`no_circula` es una lista de nombres de mes en minúsculas y sin tilde."""
+    if not isinstance(valor, list):
+        return ["debe ser una lista de meses entre corchetes, p. ej. [agosto]"]
+    return [
+        f"'{mes}' no es un mes (usa {', '.join(MONTH_NUMBER)})"
+        for mes in valor
+        if not isinstance(mes, str) or mes.strip().lower() not in MONTH_NUMBER
+    ]
+
+
 def validar_linea(
     lid: str,
     datos: dict[str, Any],
@@ -539,7 +550,11 @@ def validar_linea(
     errores: list[str],
     avisos: list[str],
     infos_viaje: list[InfoViaje] | None = None,
+    estricto: bool = True,
 ) -> Linea | None:
+    """`estricto=False` es para cargar un dataset ya guardado: lo que un dataset nuevo
+    tendría que rechazar pero ya está en uso (p. ej. un mes mal escrito en `no_circula`)
+    se avisa en vez de impedir que el negocio cargue."""
     campos_desconocidos = set(datos.keys()) - CAMPOS_LINEA_PERMITIDOS
     if campos_desconocidos:
         errores.append(f"{path}: campo(s) desconocido(s): {sorted(campos_desconocidos)}")
@@ -553,6 +568,8 @@ def validar_linea(
     telefono_demanda = datos.get("telefono_demanda")
     avisos_linea = datos.get("avisos", []) or []
     no_circula = datos.get("no_circula", []) or []
+    for problema in _problemas_no_circula(no_circula):
+        (errores if estricto else avisos).append(f"{path}: no_circula: {problema}")
     pendientes_linea = datos.get("pendientes", []) or []
 
     for p in pendientes_linea:

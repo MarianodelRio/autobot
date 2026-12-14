@@ -32,8 +32,13 @@ from packs.bus.formato.yaml_io import cargar_yaml
 from packs.bus.modelo import Linea, Modelo, Resultado
 
 
-def validar(directorio: Path | str) -> Resultado:
+def validar(directorio: Path | str, *, estricto: bool = True) -> Resultado:
     """Valida `horarios/` al completo y devuelve (modelo, errores, avisos).
+
+    `estricto=False` es solo para cargar un dataset ya guardado (`loader.cargar`): las
+    comprobaciones añadidas después de que existieran datasets en uso pasan a avisos, para
+    que una regla nueva no deje sin servicio a un negocio activo. Subir un dataset nuevo
+    usa siempre el modo estricto.
 
     No lanza excepciones para errores de negocio esperados: solo las lanzaría
     ante un fallo de E/S catastrófico no capturado explícitamente.
@@ -93,6 +98,7 @@ def validar(directorio: Path | str) -> Resultado:
                 errores,
                 avisos,
                 infos_viaje,
+                estricto,
             )
             if linea is not None:
                 lineas[lid] = linea

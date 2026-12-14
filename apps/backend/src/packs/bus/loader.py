@@ -154,8 +154,10 @@ def calcular_especiales_por_linea(
 
 def cargar(directorio: Path | str) -> Horarios:
     """Valida `horarios/` y construye `Horarios`. Lanza `HorariosInvalidos`
-    si hay algún error; nunca devuelve un resultado parcial."""
-    resultado = formato.validar(directorio)
+    si hay algún error; nunca devuelve un resultado parcial. Valida en modo no
+    estricto: es la carga de datasets ya guardados, y subir uno nuevo se valida
+    antes con `formato.validar` estricto (`tools/bus/library.py`)."""
+    resultado = formato.validar(directorio, estricto=False)
     if resultado.errores:
         raise HorariosInvalidos(resultado.errores)
 

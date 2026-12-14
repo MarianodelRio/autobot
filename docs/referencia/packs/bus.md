@@ -181,7 +181,10 @@ intermedia; letras anexas (`09:55D`) remiten a `observaciones.yaml`. Tras una
 barra vertical se pueden declarar ids de observaciones de ámbito `viaje`, códigos
 pendientes `Pnn` y `bus:<id>` para el mismo vehículo compartido por líneas.
 Las horas nunca retroceden y cada viaje tiene al menos dos pasos. `no_circula`
-es una lista de nombres de mes (por ejemplo, `[agosto]`). `avisos` en la línea
+es una lista de nombres de mes en minúsculas y sin tilde (por ejemplo, `[agosto]`); un
+nombre que no es un mes, o un texto sin corchetes, se rechaza al validar un dataset nuevo. Un
+dataset ya guardado que lo tenga sigue cargando (la carga solo lo avisa) para no dejar sin
+servicio a un negocio activo. `avisos` en la línea
 aplican a todos sus viajes; `telefono_demanda` permite
 explicar paradas a demanda. Los nombres con coma dentro de mapas YAML en línea
 deben ir entre comillas.
