@@ -89,12 +89,8 @@ def parse_cfg(title: str | None) -> dict[str, str] | None:
     if "[cfg]" not in title_norm:
         return None
 
-    if "cerrado" in title_norm:
-        return {"type": "cerrado"}
-    if "vacaciones" in title_norm:
-        return {"type": "vacaciones"}
-
     # [CFG] HORARIO HH:MM-HH:MM  (space optional, separator: hyphen or en-dash).
+    # A valid schedule wins over a «cerrado»/«vacaciones» note in the same title.
     _pat = r"horario\s*(\d{1,2}:\d{2})\s*[-\u2013]\s*(\d{1,2}:\d{2})"
     match = re.search(_pat, title_norm)
     if match:
@@ -107,6 +103,11 @@ def parse_cfg(title: str | None) -> dict[str, str] | None:
             "[CFG] HORARIO con hora no válida (%s-%s): el día se trata como cerrado", start, end
         )
         return {"type": "cerrado"}
+
+    if "cerrado" in title_norm:
+        return {"type": "cerrado"}
+    if "vacaciones" in title_norm:
+        return {"type": "vacaciones"}
 
     return None
 

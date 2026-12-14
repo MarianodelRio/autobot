@@ -250,6 +250,19 @@ class TestParseCfg:
         assert "no válida" in caplog.text
         assert "[CFG]" in caplog.text and title not in caplog.text
 
+    @pytest.mark.parametrize(
+        "title",
+        [
+            "[CFG] HORARIO 10:00-13:00 (cerrado por la tarde)",
+            "[CFG] HORARIO 10:00-13:00 vacaciones de verano",
+        ],
+    )
+    def test_a_valid_schedule_wins_over_a_cerrado_note(self, title: str) -> None:
+        assert parse_cfg(title) == {"type": "horario", "start": "10:00", "end": "13:00"}
+
+    def test_a_title_with_only_cerrado_still_closes(self) -> None:
+        assert parse_cfg("[CFG] cerrado por obras") == {"type": "cerrado"}
+
 
 class TestParseServiceFromTitle:
     def test_basic_corte(self) -> None:

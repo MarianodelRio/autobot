@@ -129,7 +129,8 @@ flowchart LR
     MINE -->|no| BL["bloquea las horas<br/>que cubre"]
 ```
 
-- `[CFG] CERRADO` y `[CFG] VACACIONES` cierran el día.
+- `[CFG] CERRADO` y `[CFG] VACACIONES` cierran el día. Si el título trae además un horario
+  válido (`[CFG] HORARIO 10:00-13:00 (cerrado por la tarde)`), gana el horario.
 - `[CFG] HORARIO HH:MM-HH:MM` fija el horario de ese día, también si era festivo o estaba
   cerrado. `24:00` como hora de cierre significa fin del día (medianoche). Una hora imposible
   (`25:00`, `10:75`) cierra solo ese día, nunca las reservas de los demás, y queda en el log
