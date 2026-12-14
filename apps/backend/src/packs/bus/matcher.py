@@ -88,7 +88,10 @@ class Matcher:
             self.solo_exactas.setdefault(clave, set()).add(parada.localidad)
 
     def buscar(self, texto: str) -> Coincidencia:
-        q = _quitar_relleno_inicial(formato.normalizar(texto))
+        q = formato.normalizar(texto)
+        # Un nombre que empieza como un relleno («A Estrada») se prueba entero primero.
+        if q not in self.completas and q not in self.solo_exactas:
+            q = _quitar_relleno_inicial(q)
 
         if q == "":
             return Coincidencia(tipo="sin_coincidencia", localidades=(), texto_normalizado=q)
