@@ -42,6 +42,13 @@ export function recordSetupResult(
   }));
 }
 
+/** Forget every stored result of a tenant. For writes that change what the checks
+ * looked at without bumping the configuration version (credentials, the applied
+ * dataset): a green «Comprobar» obtained with the previous values must not stay. */
+export function clearSetupResults(client: QueryClient, slug: string) {
+  client.setQueryData<Checks>(qk.setupChecks(slug), {});
+}
+
 /** The steps read from the backend, with the stored results of the current version
  * laid over them. */
 export function overlaySteps(

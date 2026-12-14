@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { confirmApplied } from "@/lib/config-applied";
 import { errorDetail } from "@/lib/errors";
 import { invalidateTenantEverything } from "@/lib/queries";
+import { clearSetupResults } from "@/lib/setup-checks";
 
 type SecretField = components["schemas"]["SecretField"];
 
@@ -72,6 +73,7 @@ export function SecretsForm({
       }
       setOpen(false);
       reset();
+      clearSetupResults(client, slug);
       invalidateTenantEverything(client, slug, { channel: true });
       void confirmApplied(client, slug);
     } catch (caught) {
@@ -155,7 +157,10 @@ export function SecretsForm({
           <Button
             variant="outline"
             disabled={pending}
-            onClick={() => setOpen(false)}
+            onClick={() => {
+              setOpen(false);
+              reset();
+            }}
           >
             Cancelar
           </Button>

@@ -142,7 +142,9 @@ test("removing a middle range leaves the others with their own values", async ()
     />,
   );
   await user.click(
-    screen.getAllByRole("button", { name: "Quitar tramo de lunes" })[1] as HTMLElement,
+    screen.getAllByRole("button", {
+      name: "Quitar tramo de lunes",
+    })[1] as HTMLElement,
   );
   expect(last).toHaveBeenLastCalledWith({
     lunes: ["08:00-10:00", "16:00-20:00"],
