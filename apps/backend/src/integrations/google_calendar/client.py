@@ -27,6 +27,7 @@ from googleapiclient.errors import HttpError  # type: ignore[import-untyped]
 from httplib2.error import HttpLib2Error  # type: ignore[import-untyped]
 
 from core.errors import PermanentError, TransientError
+from core.phone import description_phone, phone_key
 from core.text import fold, strip_html
 from integrations.google_calendar.breaker import CircuitBreaker
 
@@ -185,11 +186,6 @@ def thread_service(credentials_file: str) -> tuple[Any, Any]:
     return pair
 
 
-def _phone(value: str) -> str:
-    digits = re.sub(r"\D", "", value)
-    return "34" + digits if len(digits) == 9 else digits
-
-
 def owned(
     event: Event,
     contact_id: str,
@@ -201,10 +197,10 @@ def owned(
         return event.private["fp_contact"] in (contact_id, *alias_ids)
     description = strip_html(event.description)
     wa = re.search(r"(?im)^\s*waid\s*:\s*([^\s]+)", description)
-    tel = re.search(r"(?im)^\s*tel(?:[eé]fono)?\s*:\s*([+\d][\d -]*)", description)
+    tel = description_phone(description)
     return bool(
         (wa and external_id and wa[1] == external_id)
-        or (tel and phone and _phone(tel[1]) == _phone(phone))
+        or (tel and phone and phone_key(tel) == phone_key(phone))
     )
 
 
@@ -318,10 +314,11 @@ class CalendarClient:
                 self._observe("denied")
                 raise
             except OSError, TimeoutError, TransportError, HttpLib2Error, http.client.HTTPException:
-                # Any network error (httplib2's own, a DNS failure, a reset
-                # connection, a response cut halfway: `IncompleteRead`, `BadStatusLine`...) may mean the request reached Google: treated as
-                # transient so the job retries, and `insert_event`'s 409 handling
-                # finds the reservation already made instead of duplicating it.
+                # Any network error (httplib2's own, a DNS failure, a reset connection, a
+                # response cut halfway: `IncompleteRead`, `BadStatusLine`...) may mean the
+                # request reached Google: treated as transient so the job retries, and
+                # `insert_event`'s 409 handling finds the reservation already made instead
+                # of duplicating it.
                 judge(False)
             finally:
                 if not judged:

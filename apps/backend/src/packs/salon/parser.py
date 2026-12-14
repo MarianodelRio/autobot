@@ -8,13 +8,11 @@ import logging
 import re
 from collections.abc import Mapping
 
+from core.phone import description_phone
 from core.text import fold as _norm
 from core.text import strip_html as _strip_html
 
 log = logging.getLogger(__name__)
-
-_PHONE_MIN_DIGITS = 7
-_PHONE_MAX_DIGITS = 15
 
 
 def parse_name(text: str | None) -> str | None:
@@ -42,23 +40,7 @@ def parse_phone(text: str | None) -> str | None:
     Extract phone number from 'Telefono:' field.
     Returns None if the stripped digit count is outside 7–15 (E.164 range).
     """
-    if not text:
-        return None
-    text = _strip_html(text)
-    match = re.search(r"tel[eé]fono\s*:\s*(\+?[\d\s\-]{6,})", text, re.IGNORECASE)
-    if match:
-        # Strip formatting, then remove leading '+' to normalise to digits-only
-        # (WhatsApp sends numbers without '+'; this avoids mismatches with
-        # manually created events that may have '+34...' in the description)
-        stripped = re.sub(r"[\s\-]", "", match.group(1)).lstrip("+")
-        digits = re.sub(r"\D", "", stripped)
-        if _PHONE_MIN_DIGITS <= len(digits) <= _PHONE_MAX_DIGITS:
-            # Normalise Spanish numbers written without country code:
-            # 9-digit numbers (e.g. '600000001') → '34600000001'
-            if len(digits) == 9:
-                stripped = "34" + stripped
-            return stripped
-    return None
+    return description_phone(text)
 
 
 def parse_status(text: str | None) -> str | None:
