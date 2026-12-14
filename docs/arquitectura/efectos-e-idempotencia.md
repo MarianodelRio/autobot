@@ -119,7 +119,7 @@ Pasado `expires_at`, el siguiente run lo marca `expired` en lugar de enviarlo. S
 
 Las respuestas de un contacto salen en orden con el candado `out:<h>`; los envíos proactivos usan `outp:<h>`, así que un recordatorio atascado no bloquea una respuesta (y entre ambos tipos no hay orden). Un `resend` manual (`ops/actions.py`) da al mensaje un `expires_at` nuevo.
 
-Si el trabajo se reintenta porque murió un worker con el mensaje en `sending`, el reintento lo ve y lo deja `unknown`. Nunca reenvía.
+Si el trabajo se reintenta porque murió un worker con el mensaje en `sending`, el reintento lo ve y lo deja `unknown`. Nunca reenvía. Si mientras tanto el proveedor aceptó el envío de la otra ejecución, su respuesta `Sent` (con `provider_message_id`) pasa el mensaje de `unknown` a `sent`: una entrega confirmada manda sobre el estado dudoso. Solo se resuelve `unknown`; un estado más avanzado (entregado, leído) o una resolución humana no se tocan.
 
 `send_notification` (avisos al dueño) también reintenta por tiempo, con `NotificationRetryStrategy`: un aviso de más de 2 h (`NOTICE_TTL`) pasa a `expired` sin enviarse. Ver [Avisos al dueño en ADR-024](adr/ADR-024-envio-saliente-por-caducidad.md#avisos-al-dueno).
 

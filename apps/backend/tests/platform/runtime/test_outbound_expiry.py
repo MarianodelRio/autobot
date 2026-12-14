@@ -731,3 +731,51 @@ def test_the_alert_callback_failure_never_breaks_a_send(
 
     monkeypatch.setattr(state, "record_provider", boom)
     outbound._signal("whatsapp", True)  # logs, does not raise
+
+
+def _other_run_changes_the_row_while_sending(
+    monkeypatch: pytest.MonkeyPatch, message: OutboundMessage, **changes: Any
+) -> None:
+    original = adapters.WHATSAPP.send
+
+    def send_and_another_run(*args: Any, **kwargs: Any) -> Any:
+        outcome = original(*args, **kwargs)
+        OutboundMessage.objects.using("owner").filter(id=message.id).update(**changes)
+        return outcome
+
+    monkeypatch.setattr(adapters.WHATSAPP, "send", send_and_another_run)
+
+
+def test_an_accepted_send_settles_a_message_another_run_left_unknown(
+    tenants: Any, meta: Meta, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another run found it `sending` and left it `unknown` while the provider accepted
+    it: the acceptance is evidence of delivery, so it ends `sent` (no resend, ADR-026)."""
+    tenants(wa_tenant())
+    message = reply_to()
+    _other_run_changes_the_row_while_sending(
+        monkeypatch,
+        message,
+        status="unknown",
+        unknown_at=clock.now,
+        last_error="interrupted while sending",
+    )
+    send_message(tenant().id, message.id)
+    final = reload(message)
+    assert final.provider_message_id
+    assert (final.status, final.last_error, final.unknown_at) == ("sent", "", None)
+    assert final.sent_at is not None
+    assert len(meta.sent_texts()) == 1
+
+
+@pytest.mark.parametrize("status", ["discarded", "failed", "expired"])
+def test_an_accepted_send_never_overrides_a_human_or_final_state(
+    tenants: Any, meta: Meta, monkeypatch: pytest.MonkeyPatch, status: str
+) -> None:
+    tenants(wa_tenant())
+    message = reply_to()
+    _other_run_changes_the_row_while_sending(monkeypatch, message, status=status)
+    send_message(tenant().id, message.id)
+    final = reload(message)
+    assert final.status == status
+    assert final.provider_message_id

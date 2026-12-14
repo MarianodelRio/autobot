@@ -341,7 +341,18 @@ def send_message(tenant_id: UUID, outbound_id: UUID) -> None:
             # A delivery status got here first (apply_status): it knows better.
             if isinstance(outcome, Sent) and not message.provider_message_id:
                 message.provider_message_id = outcome.provider_message_id
-                message.save(update_fields=["provider_message_id"])
+                fields = ["provider_message_id"]
+                if message.status == Status.UNKNOWN:
+                    # Another run left it doubtful ("interrupted while sending") while the
+                    # provider was accepting it: the acceptance is evidence of delivery,
+                    # and it settles the doubt. Only `unknown` is settled: a more advanced
+                    # state (delivered, read) or a human resolution is never touched.
+                    message.status = Status.SENT
+                    message.sent_at = timezone.now()
+                    message.unknown_at = None
+                    message.last_error = ""
+                    fields += ["status", "sent_at", "unknown_at", "last_error"]
+                message.save(update_fields=fields)
             return
         retry = _record(tenant.slug, message, outcome)
     if retry is not None:
