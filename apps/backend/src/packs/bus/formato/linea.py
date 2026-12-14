@@ -598,7 +598,8 @@ def validar_linea(
         nombre=str(datos["nombre"]),
         telefono_demanda=telefono_demanda,
         avisos=tuple(avisos_linea),
-        no_circula=tuple(no_circula),
+        # Un valor que no es una lista ni un texto (ya avisado arriba) no da ningún mes.
+        no_circula=tuple(no_circula) if isinstance(no_circula, list | str | dict) else (),
         temporadas=tuple(temporadas),
         dias=dias_estado,
         pendientes=tuple(pendientes_linea),
