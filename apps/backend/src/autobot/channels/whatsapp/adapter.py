@@ -248,6 +248,8 @@ def classify(response: httpx.Response) -> SendOutcome:
         except LookupError, TypeError:
             return Ambiguous("2xx without a message id")
     code = error.get("code") if error is not None else None
+    if not isinstance(code, int):  # a list or object would not even be hashable
+        code = None
     if status == 401 or code == AUTH_ERROR:
         return Rejected(reason, "auth")
     if status == 429 or (400 <= status < 500 and code in RATE_LIMIT_ERRORS):
@@ -373,7 +375,10 @@ def _message(
     if external_id is None:
         log.warning("WhatsApp message without a valid sender dropped")
         return None
-    if message.get("type") in IGNORED_TYPES:
+    kind = message.get("type")
+    if not isinstance(kind, str):  # a signed but odd body: dropped, never breaks the batch
+        return None
+    if kind in IGNORED_TYPES:
         return None
     incoming = _incoming(message, received_at)
     if incoming is None:
@@ -428,7 +433,7 @@ def _incoming(message: WaMessage, received_at: datetime) -> IncomingMessage | No
 def _status(entry: dict[str, Any], value: dict[str, Any], status: WaStatus) -> StatusItem | None:
     wamid = status.get("id")
     name = status.get("status")
-    if not isinstance(wamid, str) or not wamid or name not in STATUSES:
+    if not isinstance(wamid, str) or not wamid or not isinstance(name, str) or name not in STATUSES:
         return None
     if _too_old(status.get("timestamp")):
         log.warning("WhatsApp status older than %s dropped", MAX_AGE)

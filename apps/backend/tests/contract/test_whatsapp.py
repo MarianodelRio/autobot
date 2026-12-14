@@ -24,6 +24,7 @@ from autobot.channels.base import (
     parse_stored,
 )
 from autobot.channels.whatsapp import WhatsAppAdapter
+from autobot.channels.whatsapp.adapter import classify
 from autobot.tenancy.schema import WhatsAppChannel, WhatsAppSecrets
 from core.messages import IncomingMessage
 from core.proactive import ProactiveMessage, TemplateSpec
@@ -264,6 +265,27 @@ def test_stored_payload_parses_back_to_the_same_item(name: str) -> None:
     (item,) = ADAPTER.parse(load(name), CHANNEL)
     stored = json.loads(json.dumps(item.payload))  # through jsonb
     assert parse_stored(ADAPTER, stored, CHANNEL) == item
+
+
+def test_an_odd_message_type_does_not_take_the_batch_down() -> None:
+    body = load("text.json")
+    value = body["entry"][0]["changes"][0]["value"]
+    good = dict(value["messages"][0], id="wamid.good")
+    value["messages"] = [dict(good, id="wamid.odd", type=["text"]), good]
+    assert [i.provider_event_id for i in ADAPTER.parse(body, CHANNEL)] == ["wamid.good"]
+
+
+@pytest.mark.parametrize("odd", [["sent"], {"a": 1}, 3, None])
+def test_a_status_with_an_odd_name_is_dropped(odd: object) -> None:
+    body = load("status_delivered.json")
+    body["entry"][0]["changes"][0]["value"]["statuses"][0]["status"] = odd
+    assert ADAPTER.parse(body, CHANNEL) == []
+
+
+@pytest.mark.parametrize("code", [[1], {"a": 1}, "4", None, True])
+def test_an_odd_error_code_is_an_ordinary_rejection(code: object) -> None:
+    response = httpx.Response(400, json={"error": {"code": code}})
+    assert isinstance(classify(response), Rejected)
 
 
 def test_each_message_of_a_batch_stores_its_own_payload() -> None:
