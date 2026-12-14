@@ -131,7 +131,9 @@ flowchart LR
 
 - `[CFG] CERRADO` y `[CFG] VACACIONES` cierran el día.
 - `[CFG] HORARIO HH:MM-HH:MM` fija el horario de ese día, también si era festivo o estaba
-  cerrado.
+  cerrado. `24:00` como hora de cierre significa fin del día (medianoche). Una hora imposible
+  (`25:00`, `10:75`) cierra solo ese día, nunca las reservas de los demás, y queda en el log
+  como aviso (sin el título del evento).
 - Cualquier otro evento (un cumpleaños, «Vacaciones» sin el prefijo `[CFG]`) **no cierra el
   día por sí solo**, pero **bloquea las horas que cubre**; uno de día completo las bloquea
   todas. Es la opción conservadora: nunca se reserva sobre algo que el peluquero apuntó. Para

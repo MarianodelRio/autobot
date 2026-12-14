@@ -29,9 +29,8 @@ class SlotRules(Protocol):
 def generate_slots(start: str, end: str, presence_min: int = 30, step_min: int = 30) -> list[time]:
     if min(presence_min, step_min) <= 0:
         raise ValueError("slot lengths must be positive")
-    begin, finish = parse_hhmm(start), parse_hhmm(end)
-    minute = minutes_of(begin)
-    last = minutes_of(finish)
+    minute = minutes_of(start)
+    last = minutes_of(end)  # "24:00" closes at midnight
     slots: list[time] = []
     while minute + presence_min <= last:
         slots.append(time(minute // 60, minute % 60))

@@ -53,7 +53,9 @@ def parse_hhmm(value: str) -> time:
 
 
 def minutes_of(value: time | str) -> int:
-    """Minutes since midnight of a time or an 'HH:MM' text."""
+    """Minutes since midnight of a time or an 'HH:MM' text ('24:00' = end of the day)."""
     if isinstance(value, str):
+        if value == "24:00":
+            return 24 * 60
         value = parse_hhmm(value)
     return value.hour * 60 + value.minute

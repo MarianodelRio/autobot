@@ -4,11 +4,14 @@ Robust parser for Google Calendar event descriptions.
 All functions: case insensitive, tolerant of spaces, never raise exceptions.
 """
 
+import logging
 import re
 from collections.abc import Mapping
 
 from core.text import fold as _norm
 from core.text import strip_html as _strip_html
+
+log = logging.getLogger(__name__)
 
 _PHONE_MIN_DIGITS = 7
 _PHONE_MAX_DIGITS = 15
@@ -76,6 +79,7 @@ def parse_cfg(title: str | None) -> dict[str, str] | None:
     Parse [CFG] event titles.
     Returns dict with key 'type' and optional 'start'/'end' strings.
     Types: 'cerrado', 'vacaciones', 'horario'
+    A closing time of '24:00' means the end of the day; an impossible time gives 'cerrado'.
     Example: {'type': 'horario', 'start': '10:00', 'end': '13:00'}
     Tolerant of: accents, extra spaces, en-dash vs hyphen, no space before time.
     """
@@ -90,13 +94,29 @@ def parse_cfg(title: str | None) -> dict[str, str] | None:
     if "vacaciones" in title_norm:
         return {"type": "vacaciones"}
 
-    # [CFG] HORARIO HH:MM-HH:MM  (space optional, separator: hyphen or en-dash)
+    # [CFG] HORARIO HH:MM-HH:MM  (space optional, separator: hyphen or en-dash).
     _pat = r"horario\s*(\d{1,2}:\d{2})\s*[-\u2013]\s*(\d{1,2}:\d{2})"
     match = re.search(_pat, title_norm)
     if match:
-        return {"type": "horario", "start": match.group(1), "end": match.group(2)}
+        start, end = match.group(1), match.group(2)
+        if _valid_hhmm(start) and _valid_hhmm(end, end_of_day=True):
+            return {"type": "horario", "start": start, "end": end}
+        # An impossible time closes only that day; the title may hold free text, so
+        # only the matched times are logged.
+        log.warning(
+            "[CFG] HORARIO con hora no válida (%s-%s): el día se trata como cerrado", start, end
+        )
+        return {"type": "cerrado"}
 
     return None
+
+
+def _valid_hhmm(value: str, *, end_of_day: bool = False) -> bool:
+    """'HH:MM' with hour 0-23 and minute 0-59; as a closing time, '24:00' is midnight."""
+    hour, minute = (int(part) for part in value.split(":"))
+    if end_of_day and (hour, minute) == (24, 0):
+        return True
+    return hour <= 23 and minute <= 59
 
 
 def parse_service_title(

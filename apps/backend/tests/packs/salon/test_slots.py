@@ -45,6 +45,7 @@ def event(
         ("10:00", "11:00", 30, ["10:00", "10:30"]),
         ("17:00", "21:00", 180, ["17:00", "17:30", "18:00"]),
         ("10:00", "14:00", 180, ["10:00", "10:30", "11:00"]),
+        ("23:00", "24:00", 30, ["23:00", "23:30"]),
     ],
 )
 def test_generate_slots(start: str, end: str, presence: int, expected: list[str]) -> None:
@@ -152,3 +153,23 @@ def test_cfg_injection_in_a_booking_title_does_not_close_the_day() -> None:
 
     injected = replace(event("[CFG] CERRADO"), private={"fp_key": "booking"})
     assert compute_slots(DAY, Service(), [("09:00", "12:00")], [injected], NOW, Rules()) != []
+
+
+@pytest.mark.parametrize("title", ["[CFG] HORARIO 10:00-25:00", "[CFG] HORARIO 10:00-10:75"])
+def test_cfg_schedule_with_an_impossible_time_closes_only_that_day(title: str) -> None:
+    spans = [("10:00", "14:00")]
+    assert compute_slots(DAY, Service(), spans, [event(title, "00:00", "23:59")], NOW, Rules()) == []
+    other = DAY + timedelta(days=1)
+    assert compute_slots(other, Service(), spans, [], NOW, Rules()) != []
+
+
+def test_cfg_schedule_until_24_00_offers_slots_up_to_midnight() -> None:
+    slots = compute_slots(
+        DAY,
+        Service(),
+        [("10:00", "14:00")],
+        [event("[CFG] HORARIO 22:00-24:00", "00:00", "23:59")],
+        NOW,
+        Rules(),
+    )
+    assert [s.strftime("%H:%M") for s in slots] == ["22:00", "22:30", "23:00", "23:30"]

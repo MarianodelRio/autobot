@@ -3,6 +3,8 @@ Unit tests for utils/parser.py.
 All functions must be case-insensitive, accent-tolerant and never raise.
 """
 
+import pytest
+
 from core.text import fold as _norm
 from core.text import strip_html as _strip_html
 from packs.salon.parser import (
@@ -225,6 +227,28 @@ class TestParseCfg:
     def test_horario_single_digit_hour(self) -> None:
         result = parse_cfg("[CFG] HORARIO 9:00-13:00")
         assert result == {"type": "horario", "start": "9:00", "end": "13:00"}
+
+    def test_horario_24_00_is_the_end_of_the_day(self) -> None:
+        result = parse_cfg("[CFG] HORARIO 10:00-24:00")
+        assert result == {"type": "horario", "start": "10:00", "end": "24:00"}
+
+    @pytest.mark.parametrize(
+        "title",
+        [
+            "[CFG] HORARIO 10:00-25:00",
+            "[CFG] HORARIO 10:00-24:30",
+            "[CFG] HORARIO 10:00-10:75",
+            "[CFG] HORARIO 24:00-24:00",
+            "[CFG] HORARIO 99:99-10:00",
+        ],
+    )
+    def test_horario_with_an_impossible_time_closes_the_day_and_is_logged(
+        self, title: str, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level("WARNING", logger="packs.salon.parser"):
+            assert parse_cfg(title) == {"type": "cerrado"}
+        assert "no válida" in caplog.text
+        assert "[CFG]" in caplog.text and title not in caplog.text
 
 
 class TestParseServiceFromTitle:
