@@ -74,10 +74,26 @@ class LinkResult:
     replaced_chat_id: int | None = None  # the chat that was connected and no longer is
 
 
+def code_digest(code: str) -> str:
+    return hashlib.sha256(code.encode()).hexdigest()
+
+
+def still_linked(code: str, tenant_id: UUID, chat_id: int) -> LinkResult | None:
+    """A retry of a `/start <code>` whose code this same chat already spent: `linked`
+    again if the chat is still the one connected to that tenant, else None. Never lets a
+    spent code work from another chat (the caller only asks for the tenant and the code
+    recorded when the link was made)."""
+    link = OwnerLink.objects.filter(tenant_id=tenant_id, chat_id=chat_id).first()
+    tenant = tenant_by_id(tenant_id)
+    if link is None or tenant is None or tenant.document.status == "offboarded":
+        return None
+    return LinkResult("linked", tenant)
+
+
 def start_link(code: str, chat_id: int) -> LinkResult:
     """The `/start <code>` flow. The code is single-use: linking clears the
     invite, so a replay of the same code always answers `invalid`."""
-    digest = hashlib.sha256(code.encode()).hexdigest()
+    digest = code_digest(code)
     link = OwnerLink.objects.filter(
         invite_hash=digest, invite_expires_at__gt=timezone.now()
     ).first()

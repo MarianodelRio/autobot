@@ -29,6 +29,10 @@ from core.replies import Reply, Text
 
 log = logging.getLogger(__name__)
 
+# Key added to the stored update once its `/start` code is spent, so a retry of the
+# event recognizes it (the update is emptied when the event is done).
+LINKED_KEY = "autobot_linked"
+
 # A chat without a tenant gets the "not linked" refusal at most 3 times an hour
 # (worker memory); past that, silence.
 NOT_LINKED_LIMIT = WindowLimiter(limit=3, window_s=3600)
@@ -133,6 +137,17 @@ def _process(event: OwnerEvent) -> None:
 def _handle_start_code(event: OwnerEvent, chat_id: int, code: str) -> tuple[str, str | None] | None:
     """Redeem `/start <code>`: the text to answer with and the linked tenant's slug (None
     if none was linked), or None when the code is invalid and that was already answered."""
+    digest = links.code_digest(code)
+    marker = event.payload.get(LINKED_KEY) if isinstance(event.payload, dict) else None
+    if isinstance(marker, dict) and marker.get("code") == digest:
+        # A retry of this same event, whose code this chat already spent: answer the
+        # success the first attempt could not deliver (the invite stays single-use).
+        try:
+            again = links.still_linked(code, UUID(str(marker.get("tenant"))), chat_id)
+        except ValueError:
+            again = None
+        if again is not None and again.tenant is not None:
+            return texts.linked(again.tenant), again.tenant.slug
     result = links.start_link(code, chat_id)
     if result.status == "invalid":
         _reply_limited(event, chat_id, texts.invite_invalid())  # someone guessing codes
@@ -140,6 +155,10 @@ def _handle_start_code(event: OwnerEvent, chat_id: int, code: str) -> tuple[str,
     if result.status == "taken":
         return texts.chat_taken(), None
     assert result.tenant is not None
+    # Recorded before answering: if the answer is retried, the code is already spent.
+    OwnerEvent.objects.filter(id=event.id).update(
+        payload={**event.payload, LINKED_KEY: {"code": digest, "tenant": str(result.tenant.id)}}
+    )
     if result.replaced_chat_id is not None:
         _notify_replaced_chat(event, result.replaced_chat_id, result.tenant)
     return texts.linked(result.tenant), result.tenant.slug

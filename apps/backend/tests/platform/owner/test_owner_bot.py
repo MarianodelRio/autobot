@@ -21,6 +21,7 @@ from pytest_django import Settings
 
 from autobot.ops.models import AuditEvent
 from autobot.owner import inbox, links, menu
+from autobot.runtime import notifications
 from autobot.runtime.models import MetricEvent, OwnerEvent, OwnerLink
 from autobot.tenancy.registry import get_registry
 from core.limits import MAX_BUTTON_TITLE, MAX_ID_BYTES
@@ -76,6 +77,16 @@ def press(chat_id: int, data: str) -> dict[str, Any]:
             "data": data,
         },
     }
+
+
+def receive(update: dict[str, Any]) -> None:
+    """The webhook stores the update; the job is not run (the test runs it)."""
+    Client().post(
+        URL,
+        data=json.dumps(update).encode(),
+        content_type="application/json",
+        headers={"X-Telegram-Bot-Api-Secret-Token": SECRET},
+    )
 
 
 def post(update: dict[str, Any], secret: str | None = SECRET) -> int:
@@ -185,6 +196,48 @@ def test_start_code_is_single_use(tenants: Any, providers: Providers) -> None:
     assert post(say(other_chat, f"/start {code}")) == 200
     assert "válido" in texts(providers, other_chat)[-1]
     assert OwnerLink.objects.get(tenant_id=get_registry().by_slug["wa"].id).chat_id == OWNER_CHAT
+
+
+def test_a_retried_start_after_a_failed_answer_still_says_connected(
+    tenants: Any, providers: Providers, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from autobot.channels.base import RetryLater
+    from core.errors import TransientError
+
+    tenants(wa_tenant())
+    code = invite("wa")
+    real = notifications.deliver
+    monkeypatch.setattr(inbox, "deliver", lambda *a, **k: RetryLater())  # 429 when answering
+    receive(say(OWNER_CHAT, f"/start {code}"))
+    event = OwnerEvent.objects.get()
+    with pytest.raises(TransientError):
+        inbox.handle_owner_event(event.id)
+    assert OwnerLink.objects.get().chat_id == OWNER_CHAT  # already linked
+    monkeypatch.setattr(inbox, "deliver", real)
+    inbox.handle_owner_event(event.id)  # the job's retry
+    sent = texts(providers)
+    assert any("conectado" in t for t in sent), sent
+    assert not any("ya no es válido" in t for t in sent), sent
+
+
+def test_a_spent_code_from_another_chat_is_still_invalid_after_a_retry(
+    tenants: Any, providers: Providers, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from autobot.channels.base import RetryLater
+    from core.errors import TransientError
+
+    tenants(wa_tenant())
+    code = invite("wa")
+    real = notifications.deliver
+    monkeypatch.setattr(inbox, "deliver", lambda *a, **k: RetryLater())
+    receive(say(OWNER_CHAT, f"/start {code}"))
+    with pytest.raises(TransientError):
+        inbox.handle_owner_event(OwnerEvent.objects.get().id)
+    monkeypatch.setattr(inbox, "deliver", real)
+    other_chat = OWNER_CHAT + 1
+    assert post(say(other_chat, f"/start {code}")) == 200
+    assert "válido" in texts(providers, other_chat)[-1]
+    assert OwnerLink.objects.get().chat_id == OWNER_CHAT
 
 
 def test_a_replaced_chat_is_told_it_no_longer_gets_the_notices(
