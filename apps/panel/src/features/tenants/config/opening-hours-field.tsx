@@ -74,7 +74,12 @@ export function OpeningHoursField({
                     const [start, end] = splitRange(range);
                     return (
                       <div
-                        key={`${key}-${range}`}
+                        // Un tramo no tiene identidad propia (es el texto que se
+                        // edita): la clave por contenido desmontaba el campo al
+                        // teclear. Los inputs son controlados, así que la posición
+                        // basta aunque se quite un tramo intermedio.
+                        // biome-ignore lint/suspicious/noArrayIndexKey: ver arriba
+                        key={`${key}-${index}`}
                         className="flex items-center gap-2"
                       >
                         <input
