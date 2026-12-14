@@ -181,11 +181,10 @@ def test_changing_telegram_secrets_reregisters_the_webhook(
     # stay registered after the panel writes new secrets.
     tenants(tg_tenant())
     settings.PUBLIC_URL = "https://api.example.org/"
-    calls = []
+    calls: list[tuple[str, Any]] = []
 
     def handle(request: httpx.Request) -> httpx.Response:
-        calls.append(request.url.path)
-        assert request.url.path.endswith("/setWebhook")
+        calls.append((request.url.path, json.loads(request.content)))
         return httpx.Response(200, json={"ok": True, "result": True})
 
     _mock_telegram(monkeypatch, handle)
@@ -193,7 +192,11 @@ def test_changing_telegram_secrets_reregisters_the_webhook(
     response = put(authed_client, "tenants/tg/secrets", {"secrets": new_secrets})
     assert response.status_code == 200, response.content
     assert response.json()["telegram_webhook_registered"] is True
-    assert calls  # setWebhook was actually called, not just assumed
+    # Registered on the new bot and with the new secret, not with the ones of the
+    # configuration snapshot the request started from.
+    [(path, body)] = calls
+    assert path == "/bot999:new-token/setWebhook"
+    assert body["secret_token"] == "z" * 32
     assert AuditEvent.objects.using("owner").filter(action="tenant.webhook_register").exists()
 
 
