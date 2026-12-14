@@ -62,6 +62,16 @@ def test_silent_tenant_fires(tenants: Any, alerts: Any) -> None:
     assert "tenant_silent" in kinds(alerts)
 
 
+@pytest.mark.parametrize(("hours", "fires"), [(61, False), (89, False), (91, True)])
+def test_a_long_weekend_of_silence_does_not_fire(
+    tenants: Any, alerts: Any, hours: int, fires: bool
+) -> None:
+    tenants(wa_tenant())
+    inbound("wa", [hours + 10 * i for i in range(6)])  # a message every 10 h until then
+    check.run()
+    assert ("tenant_silent" in kinds(alerts)) is fires
+
+
 def test_normal_gap_does_not_fire(tenants: Any, alerts: Any) -> None:
     tenants(wa_tenant())
     inbound("wa", [10, 20, 30, 40, 50, 60])

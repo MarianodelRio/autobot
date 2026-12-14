@@ -75,9 +75,10 @@ CHECK_FAILED = "check_failed"
 CONFIG_STALE_AFTER = timedelta(seconds=60)
 
 # `tenant_silent`: no customer message for max(SILENT_MIN, SILENT_GAP_FACTOR x the median
-# gap between its messages over the last SILENT_WINDOW). 48 h so a business closed for the
-# weekend does not alert on Monday morning; business hours are not modelled.
-SILENT_MIN = timedelta(hours=48)
+# gap between its messages over the last SILENT_WINDOW). 90 h so a business closed for the
+# weekend (even a long one, Friday evening to Tuesday morning) does not alert when it
+# reopens; business hours are not modelled.
+SILENT_MIN = timedelta(hours=90)
 SILENT_WINDOW = timedelta(days=14)
 SILENT_GAP_FACTOR = 3
 SILENT_MIN_HISTORY = 5  # messages seen; a new tenant (or a tester's one) never alerts
