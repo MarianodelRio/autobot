@@ -3,6 +3,7 @@ hourly dispatch (ADR-007). The on-demand status, as
 the owner bot answers it, is in `test_owner_bot.py`."""
 
 import logging
+import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -26,6 +27,10 @@ pytestmark = [
 ]
 
 MADRID = ZoneInfo("Europe/Madrid")
+# A UUIDv7 stamped 2026-01-02: a tenant that existed during every month the tests sum up.
+OLD_ID = uuid.UUID(
+    int=(int(datetime(2026, 1, 2, tzinfo=UTC).timestamp() * 1000) << 80) | (7 << 76) | (2 << 62)
+)
 START = datetime(2026, 10, 1, tzinfo=MADRID)
 END = datetime(2026, 11, 1, tzinfo=MADRID)
 
@@ -238,7 +243,7 @@ def test_render_two_blocks_for_a_shared_demo_chat(tenants: Any) -> None:
     ],
 )
 def test_due_checks_day_and_hour_local(tenants: Any, when: datetime, expected: bool) -> None:
-    tenants(wa_tenant(owner={"summary_monthly": True}))
+    tenants(wa_tenant(owner={"summary_monthly": True}, id=str(OLD_ID)))
     link("wa")
     wa = get_registry().by_slug["wa"]
     assert summary._due(wa, when) is expected
@@ -268,7 +273,7 @@ def test_dispatch_skips_inactive_and_unsubscribed_tenants(tenants: Any) -> None:
 
 
 def test_dispatch_waits_for_noon_of_day_one(tenants: Any) -> None:
-    tenants(wa_tenant(owner={"summary_monthly": True}))
+    tenants(wa_tenant(owner={"summary_monthly": True}, id=str(OLD_ID)))
     link("wa")
     assert summary.dispatch_owner_summaries(datetime(2026, 11, 1, 11, tzinfo=MADRID)) == 0
     assert [j for j in jobs() if j[0] == "send_owner_summary"] == []
@@ -277,7 +282,7 @@ def test_dispatch_waits_for_noon_of_day_one(tenants: Any) -> None:
 def test_dispatch_recovers_a_missed_summary_any_later_day_but_not_a_created_one(
     tenants: Any,
 ) -> None:
-    tenants(wa_tenant(owner={"summary_monthly": True}))
+    tenants(wa_tenant(owner={"summary_monthly": True}, id=str(OLD_ID)))
     link("wa")
     wa = get_registry().by_slug["wa"]
     mid_month = datetime(2026, 11, 15, 12, tzinfo=MADRID)
@@ -295,10 +300,30 @@ def test_dispatch_recovers_a_missed_summary_any_later_day_but_not_a_created_one(
     assert summary.dispatch_owner_summaries(mid_month) == 0
 
 
+def test_dispatch_skips_a_month_in_which_the_tenant_did_not_exist(tenants: Any) -> None:
+    # A tenant created today (its UUIDv7 says so) that just linked its chat.
+    tenants(wa_tenant(owner={"summary_monthly": True}))
+    link("wa")
+    today = datetime.now(MADRID).replace(day=14, hour=12)
+    assert summary.dispatch_owner_summaries(today) == 0
+    assert [j for j in jobs() if j[0] == "send_owner_summary"] == []
+    # The first day of the following month the summary is of a month it did exist in.
+    next_month = summary._add_months(today.replace(day=1), 1).replace(hour=12)
+    assert summary.dispatch_owner_summaries(next_month) == 1
+
+
+def test_dispatch_still_sends_zeros_to_a_tenant_that_existed_without_activity(
+    tenants: Any,
+) -> None:
+    tenants(wa_tenant(owner={"summary_monthly": True}, id=str(OLD_ID)))
+    link("wa")
+    assert summary.dispatch_owner_summaries(datetime(2026, 12, 14, 12, tzinfo=MADRID)) == 1
+
+
 def test_dispatch_queues_send_owner_summary_once_for_the_closed_previous_month(
     tenants: Any,
 ) -> None:
-    tenants(wa_tenant(owner={"summary_monthly": True}))
+    tenants(wa_tenant(owner={"summary_monthly": True}, id=str(OLD_ID)))
     link("wa")
     wa = get_registry().by_slug["wa"]
     now = datetime(2026, 11, 1, 12, tzinfo=MADRID)
@@ -314,7 +339,7 @@ def test_dispatch_queues_send_owner_summary_once_for_the_closed_previous_month(
 
 
 def test_send_owner_summary_is_idempotent_and_skips_calendar_on_replay(tenants: Any) -> None:
-    tenants(wa_tenant(owner={"summary_monthly": True}))
+    tenants(wa_tenant(owner={"summary_monthly": True}, id=str(OLD_ID)))
     link("wa")
     t = Tenant.objects.using("owner").get(slug="wa")
     wa = get_registry().by_slug["wa"]
@@ -339,7 +364,7 @@ def test_send_owner_summary_is_idempotent_and_skips_calendar_on_replay(tenants: 
 
 
 def test_send_owner_summary_raises_transient_error_on_a_failed_pack_hook(tenants: Any) -> None:
-    tenants(wa_tenant(owner={"summary_monthly": True}))
+    tenants(wa_tenant(owner={"summary_monthly": True}, id=str(OLD_ID)))
     link("wa")
     wa = get_registry().by_slug["wa"]
     assert wa.pack is not None
