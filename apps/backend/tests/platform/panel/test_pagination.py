@@ -1,6 +1,8 @@
 """Panel lists: keyset pagination is complete and tamper-proof, and the number of queries
 of a request does not grow with the rows (no N+1, no unbounded reads)."""
 
+import base64
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid7
@@ -214,6 +216,15 @@ def test_tenant_list_query_count_is_constant_in_the_tenants(
     seed([f"t{n}" for n in range(12)])
     assert len(get(authed_client, "tenants").json()) == 14
     assert queries(authed_client, "tenants") == few
+
+
+@pytest.mark.parametrize("bad_id", [123, [1], {"a": 1}, None, 1.5])
+def test_a_cursor_with_a_non_text_id_is_400(authed_client: Any, bad_id: Any) -> None:
+    raw = json.dumps({"at": "2026-01-01T00:00:00+00:00", "id": bad_id}).encode()
+    cursor = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+    for path in ("demo/invites", "audit"):
+        response = get(authed_client, f"{path}?cursor={cursor}")
+        assert response.status_code == 400, (path, response.status_code)
 
 
 def test_page_limit_is_capped() -> None:
