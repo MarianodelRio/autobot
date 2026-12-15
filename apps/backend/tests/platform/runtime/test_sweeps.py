@@ -163,3 +163,22 @@ def test_a_failing_sweep_does_not_stop_the_others(
     assert result.outbound_unknown == 1  # the part before it is kept
     msg.refresh_from_db(using="owner")
     assert msg.status == "unknown"
+
+
+def test_a_failure_of_the_check_keeps_what_the_sweep_rescued(
+    tenants: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The sweeps and the row checks share a transaction: a database error in the checks
+    (it aborts whatever is not in a savepoint) must not undo the message queued again."""
+    from autobot.ops import cases, check
+
+    tenant, _ = make(tenants, "pending", 11)
+
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1/0")
+
+    monkeypatch.setattr(cases, "ambiguous", broken)
+    findings = check.collect()
+    assert [f.tenant_id for f in findings if f.kind == check.CHECK_FAILED] == [tenant.id]
+    assert len([j for j in jobs() if j[0] == "send_message"]) == 1
