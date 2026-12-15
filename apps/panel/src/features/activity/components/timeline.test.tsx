@@ -87,3 +87,18 @@ test("refetches the first page every 15s while only one page is loaded", async (
   await vi.advanceTimersByTimeAsync(15_000);
   await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
 });
+
+test("does not poll timeline in background", async () => {
+  vi.stubGlobal("fetch", stubFetch());
+  const client = new QueryClient();
+  await renderWithRouter(
+    <QueryClientProvider client={client}>
+      <Timeline tenant="demo" />
+    </QueryClientProvider>,
+  );
+  const query = client.getQueryCache().findAll()[0];
+  expect(
+    (query?.options as { refetchIntervalInBackground?: boolean } | undefined)
+      ?.refetchIntervalInBackground,
+  ).toBe(false);
+});

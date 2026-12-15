@@ -32,7 +32,7 @@ import {
   formatDateTime,
   formatNumber,
 } from "@/lib/format";
-import { qk } from "@/lib/queries";
+import { LIVE, qk } from "@/lib/queries";
 import { tlsLevel } from "@/lib/status-levels";
 import { ConfigCard } from "./config-card";
 import { ContainersCard } from "./containers-card";
@@ -64,7 +64,7 @@ export function SystemPage() {
   const query = useQuery({
     queryKey: qk.system(),
     queryFn: () => unwrap(api.GET("/system")),
-    refetchInterval: 30_000,
+    ...LIVE,
   });
   return (
     <div className="space-y-6">
