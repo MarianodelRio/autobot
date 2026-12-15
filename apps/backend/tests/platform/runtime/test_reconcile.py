@@ -460,14 +460,51 @@ def test_a_stored_status_of_another_message_does_not_hold_it_back(
     assert reload(message).status == "pending"
 
 
-def test_an_applied_status_no_longer_holds_it_back(tenants: Any, clock: Clock, meta: Meta) -> None:
+def test_only_pending_status_events_hold_it_back(tenants: Any, clock: Clock, meta: Meta) -> None:
     tenants(wa_tenant())
     message = make_unknown(reply_to(), clock)
-    stored = store_status(str(message.id), "wamid.3", "failed")
-    process.apply_status(tenant().id, stored.id)  # a failure was applied: it is `failed` now
-    assert reload(message).status == "failed"
+    stored = store_status(str(message.id), "wamid.3")
+    InboundEvent.objects.using("owner").filter(id=stored.id).update(status="done")  # not applied
     clock.advance(minutes=11)
-    assert run() == reconcile.ReconcileResult()
+    result = run()
+    assert (result.resent, result.awaiting_status) == (1, 0)
+
+
+def test_only_status_events_hold_it_back(tenants: Any, clock: Clock, meta: Meta) -> None:
+    tenants(wa_tenant())
+    message = make_unknown(reply_to(), clock)
+    stored = store_status(str(message.id), "wamid.8")
+    InboundEvent.objects.using("owner").filter(id=stored.id).update(kind="message")
+    clock.advance(minutes=11)
+    assert (run().resent, run().awaiting_status) == (1, 0)
+
+
+def test_a_backlog_of_other_statuses_does_not_hide_it(
+    tenants: Any, clock: Clock, meta: Meta, monkeypatch: Any
+) -> None:
+    tenants(wa_tenant())
+    monkeypatch.setattr(reconcile, "STATUS_BATCH", 3)
+    message = make_unknown(reply_to(), clock)
+    for n in range(8):  # more unrelated pending statuses than a batch, all older
+        store_status("00000000-0000-4000-8000-00000000000" + str(n), f"wamid.o{n}")
+        clock.advance(seconds=1)
+    store_status(str(message.id), "wamid.mine")
+    clock.advance(minutes=11)
+    result = run()
+    assert (result.resent, result.awaiting_status) == (0, 1)
+    assert reload(message).status == "unknown"
+
+
+def test_the_window_ignores_rows_that_just_expired(tenants: Any, clock: Clock, meta: Meta) -> None:
+    tenants(wa_tenant())
+    old = make_unknown(reply_to(), clock)
+    clock.advance(minutes=25)
+    young = make_unknown(reply_to("otra"), clock)
+    store_status("00000000-0000-4000-8000-000000000001", "wamid.x")
+    clock.advance(minutes=11)  # `old` is past its 30 minutes; `young` is not
+    result = run()
+    assert (result.expired, result.resent) == (1, 1)
+    assert reload(old).status == "expired" and reload(young).status == "pending"
 
 
 def test_a_stuck_status_does_not_hold_it_past_its_expiry(
@@ -505,3 +542,70 @@ def test_without_unknown_rows_no_status_is_read(tenants: Any, clock: Clock, meta
         assert run() == reconcile.ReconcileResult()
     assert not [q for q in queries if 'FROM "inbound_event"' in q["sql"]]
     assert len([q for q in queries if 'FROM "outbound_message"' in q["sql"]]) == 1
+
+
+# ── What each condition of the later-reply rule keeps out ──────────────────────────
+
+
+def test_a_doubtful_reply_with_no_incoming_event_is_resent(chat: Chat) -> None:
+    doubtful, _ = doubtful_then_later(chat)
+    OutboundMessage.objects.using("owner").filter(id=doubtful.id).update(inbound_event=None)
+    assert (chat.run().resent, chat.run().superseded) == (1, 0)
+
+
+def test_a_doubtful_apology_is_resent_even_with_a_later_reply(chat: Chat) -> None:
+    doubtful, _ = doubtful_then_later(chat)
+    OutboundMessage.objects.using("owner").filter(id=doubtful.id).update(
+        idem_key=f"apology:{doubtful.id}"
+    )
+    result = chat.run()
+    assert (result.resent, result.superseded) == (1, 0)
+
+
+def test_a_later_reply_on_another_channel_does_not_count(chat: Chat) -> None:
+    doubtful, newer = doubtful_then_later(chat)
+    OutboundMessage.objects.using("owner").filter(id=newer.id).update(channel="demo_tg")
+    assert chat.run().resent == 1
+
+
+def test_a_later_proactive_with_an_event_does_not_count(chat: Chat) -> None:
+    doubtful, newer = doubtful_then_later(chat)
+    OutboundMessage.objects.using("owner").filter(id=newer.id).update(kind="proactive")
+    assert chat.run().resent == 1
+
+
+def test_one_query_serves_the_whole_batch(chat: Chat) -> None:
+    from django.db import connections
+    from django.test.utils import CaptureQueriesContext
+
+    doubtful, _ = doubtful_then_later(chat)
+    for n in range(3):
+        extra = chat.say(f"x{n}")[0]
+        chat.mark(extra, "unknown", unknown_at=doubtful.unknown_at, last_error="timeout")
+    with CaptureQueriesContext(connections["default"]) as queries:
+        chat.run()
+    sent_lookups = [
+        q for q in queries if 'FROM "outbound_message"' in q["sql"] and "'sent'" in q["sql"]
+    ]
+    assert len(sent_lookups) == 1
+
+
+def test_a_doubtful_proactive_with_an_event_is_resent_even_with_a_later_reply(chat: Chat) -> None:
+    doubtful, _ = doubtful_then_later(chat)
+    OutboundMessage.objects.using("owner").filter(id=doubtful.id).update(kind="proactive")
+    result = chat.run()
+    assert (result.resent, result.superseded) == (1, 0)
+
+
+def test_a_later_sent_reply_without_its_event_is_ignored(chat: Chat) -> None:
+    doubtful, newer = doubtful_then_later(chat)
+    assert doubtful.inbound_event_id and newer.inbound_event_id
+    older = InboundEvent.objects.using("owner").get(id=doubtful.inbound_event_id)
+    InboundEvent.objects.using("owner").filter(id=newer.inbound_event_id).update(
+        received_at=older.received_at - timedelta(minutes=1)  # this one does not count
+    )
+    chat.clock.advance(seconds=1)
+    purged = chat.say("tres")[0]  # a sent reply whose event was purged afterwards
+    chat.mark(purged, "sent", inbound_event=None)
+    result = chat.run()
+    assert (result.resent, result.superseded) == (1, 0)
