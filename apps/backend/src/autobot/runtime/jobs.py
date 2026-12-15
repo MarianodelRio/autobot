@@ -36,6 +36,13 @@ from core.pack import Pack
 
 log = logging.getLogger(__name__)
 
+# `_stalled_jobs` uses `get_stalled_jobs(nb_seconds=…)`, which warns it is deprecated. A
+# filter for that one message, installed once, instead of `catch_warnings()` around an
+# `await` (it swaps the process-wide filters while the call waits).
+warnings.filterwarnings(
+    "ignore", message=r"The `nb_seconds` parameter is deprecated", category=DeprecationWarning
+)
+
 # Each queue shows what gets stuck, and each worker serves its own (ADR-023), so a slow
 # dependency only ever holds the slots of its own queue. `ops` (ops_check, whose
 # health checks make slow external calls one after another) is served by worker-periodic
@@ -381,9 +388,7 @@ async def _stalled_jobs(manager: Any) -> list[Job]:
     there."""
     found = {job.id: job for job in await manager.get_stalled_jobs()}
     for queue, limit_s in STALLED_RUNNING_S.items():
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", DeprecationWarning)
-            old = await manager.get_stalled_jobs(nb_seconds=limit_s, queue=queue)
+        old = await manager.get_stalled_jobs(nb_seconds=limit_s, queue=queue)
         for job in old:
             if job.id not in found:
                 log.error(

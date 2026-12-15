@@ -2,7 +2,9 @@
 database fails right then, tries again: otherwise the job stays `doing` with its worker
 alive, which `retry_stalled_jobs` does not see, and everything under its `lock` stops."""
 
+import asyncio
 import logging
+from types import SimpleNamespace
 from typing import Any
 
 import psycopg
@@ -13,6 +15,7 @@ from procrastinate.contrib.django.django_connector import DjangoConnector
 from procrastinate.exceptions import ConnectorException
 from procrastinate.psycopg_connector import PsycopgConnector
 
+from autobot.runtime import job_close
 from autobot.runtime.jobs import INBOUND, QUEUES, app
 from core.errors import TransientError
 
@@ -46,10 +49,6 @@ def clear_ran() -> None:
 
 @pytest.fixture(autouse=True)
 def fast_waits(monkeypatch: pytest.MonkeyPatch) -> None:
-    try:
-        from autobot.runtime import job_close
-    except ImportError:  # before the fix exists
-        return
     monkeypatch.setattr(job_close, "CLOSE_WAITS_S", (0.01, 0.01, 0.01, 0.01))
     monkeypatch.setattr(job_close, "CLOSE_BUDGET_S", 5.0)
 
@@ -142,10 +141,12 @@ def test_a_retry_job_that_took_effect_is_not_applied_twice(
     """If the first `retry_job` took effect, the job is `todo` (or already running again):
     the second one must not queue it a second time."""
     job_id = close_flaky.defer(label="b")
-    Failing(monkeypatch, sql.queries["retry_job"], job_id, times=1, applied=True)
+    failing = Failing(monkeypatch, sql.queries["retry_job"], job_id, times=1, applied=True)
     run_worker()
     assert RAN == ["b", "b"]
     assert rows("tests.close_flaky", "attempts") == [2]
+    # Only the call that took effect: without the re-read a second one would be sent.
+    assert failing.calls == 1
 
 
 def test_when_the_database_does_not_come_back_the_error_is_raised(
@@ -168,3 +169,120 @@ def run_worker_once() -> None:
             install_signal_handlers=False,
             listen_notify=False,
         )
+
+
+# ── The retry logic on its own, with a stand-in for the job's current state ──
+
+
+class Manager:
+    """What `close_with_retries` reads: the job as it is now."""
+
+    def __init__(self, status: str = "doing", attempts: int = 0) -> None:
+        self.status, self.attempts = status, attempts
+
+    async def list_jobs_async(self, id: int) -> list[Any]:
+        return [SimpleNamespace(status=self.status, attempts=self.attempts)]
+
+
+def lost() -> ConnectorException:
+    error = ConnectorException()
+    error.__cause__ = psycopg.OperationalError("connection lost")
+    return error
+
+
+def close(manager: Manager, errors: list[BaseException], *, attempts: int = 0) -> list[int]:
+    """Run a closing command that raises `errors` in turn, then succeeds; returns its calls."""
+    calls: list[int] = []
+
+    async def command() -> None:
+        calls.append(1)
+        if len(calls) <= len(errors):
+            raise errors[len(calls) - 1]
+
+    job: Any = SimpleNamespace(id=1, attempts=attempts)
+    asyncio.run(job_close.close_with_retries(manager, job, command))  # type: ignore[arg-type]
+    return calls
+
+
+def test_a_retry_taken_by_another_worker_is_not_touched(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The first `retry_job` took effect and another worker already took the job again:
+    `doing`, but with one more attempt. It is not the run this worker had."""
+    monkeypatch.setattr(job_close, "CLOSE_WAITS_S", (0.0, 0.0))
+    assert close(Manager("doing", attempts=1), [lost()], attempts=0) == [1]
+
+
+def test_a_job_still_running_is_closed_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(job_close, "CLOSE_WAITS_S", (0.0, 0.0))
+    assert close(Manager("doing", attempts=0), [lost()], attempts=0) == [1, 1]
+
+
+def test_a_job_already_closed_is_not_closed_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(job_close, "CLOSE_WAITS_S", (0.0, 0.0))
+    assert close(Manager("succeeded", attempts=1), [lost()]) == [1]
+
+
+def test_an_error_that_is_not_the_database_is_not_retried(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(job_close, "CLOSE_WAITS_S", (0.0, 0.0))
+    for error in (ValueError("bug"), ConnectorException()):
+        calls: list[int] = []
+
+        async def command(calls: list[int] = calls, error: Exception = error) -> None:
+            calls.append(1)
+            raise error
+
+        job: Any = SimpleNamespace(id=1, attempts=0)
+        with pytest.raises(type(error)):
+            asyncio.run(job_close.close_with_retries(Manager(), job, command))  # type: ignore[arg-type]
+        assert calls == [1]
+
+
+def test_a_cancellation_is_not_swallowed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(job_close, "CLOSE_WAITS_S", (0.0, 0.0))
+    calls: list[int] = []
+
+    async def command() -> None:
+        calls.append(1)
+        raise asyncio.CancelledError
+
+    job: Any = SimpleNamespace(id=1, attempts=0)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(job_close.close_with_retries(Manager(), job, command))  # type: ignore[arg-type]
+    assert calls == [1]
+
+
+def test_when_the_tries_run_out_the_original_error_is_raised(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(job_close, "CLOSE_WAITS_S", (0.0, 0.0))
+    errors = [lost(), lost(), lost()]
+    calls: list[int] = []
+
+    async def command() -> None:
+        calls.append(1)
+        raise errors[len(calls) - 1]
+
+    job: Any = SimpleNamespace(id=1, attempts=0)
+    with pytest.raises(ConnectorException) as raised:
+        asyncio.run(job_close.close_with_retries(Manager(), job, command))  # type: ignore[arg-type]
+    assert raised.value is errors[2] and len(calls) == 3
+
+
+def test_when_the_budget_runs_out_the_original_error_is_raised(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Not a bare `TimeoutError`: what the worker logs is the database error."""
+    monkeypatch.setattr(job_close, "CLOSE_WAITS_S", (10.0,))
+    monkeypatch.setattr(job_close, "CLOSE_BUDGET_S", 0.05)
+    error = lost()
+
+    async def command() -> None:
+        raise error
+
+    job: Any = SimpleNamespace(id=1, attempts=0)
+    with pytest.raises(ConnectorException) as raised:
+        asyncio.run(job_close.close_with_retries(Manager(), job, command))  # type: ignore[arg-type]
+    assert raised.value is error
