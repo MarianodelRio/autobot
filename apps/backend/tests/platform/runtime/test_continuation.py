@@ -179,6 +179,17 @@ def test_the_sweep_queues_again_a_pending_operation_with_no_job(tenants: Any) ->
     assert sweeps.sweep_tenant(tenant()).continuation_requeued == 0
 
 
+def test_an_operation_with_nothing_to_resume_from_is_released(tenants: Any) -> None:
+    event = start(tenants)
+    InboundEvent.objects.using("owner").filter(id=event.id).update(effect_state={})
+    continuation.run(tenant().id, event.id)
+    assert conversation().pending_event_id is None
+    assert conversation().pending_until is None
+    with connections["owner"].cursor() as cursor:
+        cursor.execute("DELETE FROM procrastinate_jobs WHERE task_name = 'continue_event'")
+    assert sweeps.sweep_tenant(tenant()).continuation_requeued == 0
+
+
 def test_a_pack_failing_in_a_later_run_ends_it_with_its_expiry_answer(
     tenants: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -160,7 +160,10 @@ def run(tenant_id: UUID, event_id: UUID, *, calendars: CalendarFactory = google_
     now = timezone.now()
     pending = _load(tenant, event_id)
     if pending is None:
-        return  # already finished: a repeated job
+        # Already finished (a repeated job), or nothing readable to resume from: then the
+        # marker goes too, so the sweep does not queue it again for ever.
+        _release(tenant, event_id)
+        return
     bind(tenant=tenant.slug, channel=pending.event.channel, event_id=str(event_id))
     pack = tenant.pack
     if pack is None or tenant.is_degraded or pack.continuation is None:
