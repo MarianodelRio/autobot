@@ -175,17 +175,24 @@ services:
 
   # The four workers (ADR-023); queues and concurrency are in compose.yaml. Per worker,
   # WORKER_DB_POOL_MAX bounds procrastinate's own pool (LISTEN, fetch, heartbeat and the
-  # finish of each running job) and each job thread opens one Django connection on top
-  # (closed when the job ends): concurrency + pool is the most it can hold. PYTHON_CPU_COUNT
-  # sizes asyncio's default thread pool, which runs the sync jobs: min(32, cpus + 4)
-  # threads, i.e. 6 on a 2-vCPU VPS, which would silently cap a --concurrency 8 worker.
+  # finish of each running job). PYTHON_CPU_COUNT sizes asyncio's default thread pool, which
+  # runs the sync jobs: min(32, cpus + 4) threads (6 on a 2-vCPU VPS, which would silently
+  # cap a --concurrency 8 worker). Django keeps one connection per thread, and with
+  # DB_CONN_MAX_AGE=60 it survives between jobs (a reconnect per job, with its SCRAM
+  # handshake, cost more CPU in db than the jobs): a worker holds up to its pool plus its
+  # threads. `close_old_connections()` around each job (runtime/jobs.py) drops the ones past
+  # their age or that Django finds unusable, and `conn_health_checks` (which
+  # `close_old_connections()` re-arms) pings a reused one before the first query of the next
+  # job, so a restart of PostgreSQL costs a reconnect, not a failed job. worker-periodic keeps 0: its two threads run
+  # slow, infrequent jobs and reuse buys nothing.
   # Connections in the worst case (max_connections in db, below): web 2x4 threads + one
-  # recycling worker = 12, web-panel 24, worker-inbound 4+8 = 12, worker-calendar 8+10 = 18,
-  # worker-periodic 2+6 = 8, worker-outbound 8+10 = 18: 92. Each process that polls the
-  # config revision (ADR-030: every gunicorn worker, including the one recycling, and every
-  # queue worker) keeps one more persistent connection for its refresher thread, whatever
-  # DB_CONN_MAX_AGE says: 3 web + 3 web-panel + 4 workers = 10 more, 102 in all. Plus 5
-  # reserved for superusers, pg_dump, migrations and one-off commands: about half of 200.
+  # recycling worker = 12, web-panel 24, worker-inbound 8 threads + 8 pool = 16,
+  # worker-calendar 10+10 = 20, worker-periodic 2+6 = 8, worker-outbound 10+10 = 20: 100.
+  # Each process that polls the config revision (ADR-030: every gunicorn worker, including
+  # the one recycling, and every queue worker) keeps one more persistent connection for its
+  # refresher thread, whatever DB_CONN_MAX_AGE says: 3 web + 3 web-panel + 4 workers = 10
+  # more, 110 in all. Plus 5 reserved for superusers, pg_dump, migrations and one-off
+  # commands: a bit more than half of 200.
   worker-inbound:
     <<: *app
     environment:
@@ -193,7 +200,7 @@ services:
       DB_OWNER_URL: ""
       DB_READONLY_URL: ""
       SERVICE_NAME: worker-inbound
-      DB_CONN_MAX_AGE: "0"  # procrastinate's own connection handling; no idle persistent ones
+      DB_CONN_MAX_AGE: "60"
       WORKER_DB_POOL_MAX: "8"
       PYTHON_CPU_COUNT: "4"
     mem_limit: 384m
@@ -208,7 +215,7 @@ services:
       DB_OWNER_URL: ""
       DB_READONLY_URL: ""
       SERVICE_NAME: worker-calendar
-      DB_CONN_MAX_AGE: "0"  # procrastinate's own connection handling; no idle persistent ones
+      DB_CONN_MAX_AGE: "60"
       WORKER_DB_POOL_MAX: "10"
       PYTHON_CPU_COUNT: "6"
     mem_limit: 384m
@@ -223,7 +230,7 @@ services:
       DB_OWNER_URL: ""
       DB_READONLY_URL: ""
       SERVICE_NAME: worker-periodic
-      DB_CONN_MAX_AGE: "0"  # procrastinate's own connection handling; no idle persistent ones
+      DB_CONN_MAX_AGE: "0"  # few, slow jobs: nothing to gain from idle connections
       WORKER_DB_POOL_MAX: "6"
       PYTHON_CPU_COUNT: "4"
     mem_limit: 384m
@@ -238,7 +245,7 @@ services:
       DB_OWNER_URL: ""
       DB_READONLY_URL: ""
       SERVICE_NAME: worker-outbound
-      DB_CONN_MAX_AGE: "0"  # procrastinate's own connection handling; no idle persistent ones
+      DB_CONN_MAX_AGE: "60"
       WORKER_DB_POOL_MAX: "10"
       PYTHON_CPU_COUNT: "6"
     mem_limit: 384m
