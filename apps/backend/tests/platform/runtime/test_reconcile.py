@@ -2,6 +2,7 @@
 """Ambiguous sends are reconciled (ADR-026): resent once after the wait when a duplicate is
 harmless, never twice, never expired, never on evidence of delivery."""
 
+import json
 from datetime import timedelta
 from typing import Any
 
@@ -12,13 +13,23 @@ from django.utils import timezone
 from autobot.channels import adapters
 from autobot.channels.base import StatusItem
 from autobot.runtime import outbound, process, reconcile
-from autobot.runtime.models import Notification, OutboundMessage
+from autobot.runtime.models import Contact, InboundEvent, Notification, OutboundMessage
 from autobot.runtime.outbound import RECONCILE_WAIT, dup_policy
 from autobot.tenancy.tx import tenant_tx
-from tests.helpers.integration import jobs, wa_tenant
+from tests.helpers.integration import (
+    events,
+    fixture,
+    jobs,
+    post_tg,
+    post_wa,
+    tg_tenant,
+    wa_tenant,
+    wa_text,
+)
 from tests.platform.runtime.test_outbound_expiry import (  # noqa: F401
     Clock,
     Meta,
+    apologies,
     clock,
     meta,
     reload,
@@ -183,3 +194,217 @@ def test_held_notices_expire(tenants: Any, clock: Clock) -> None:
     clock.advance(hours=3)
     assert reconcile.expire_held(tenant().id, clock.now) == 1
     assert Notification.objects.using("owner").get(id=row.id).status == "expired"
+
+
+# ── A reply the contact has already moved past is not resent ───────────────────────
+
+
+def tg_text(update_id: int) -> bytes:
+    body = json.loads(fixture("telegram/message.json"))
+    body["update_id"] = update_id
+    body["message"]["message_id"] = update_id
+    return json.dumps(body).encode()
+
+
+class Chat:
+    """One contact talking through a channel: each `say` is one incoming message, processed,
+    and returns the reply rows it created."""
+
+    def __init__(self, tenants: Any, clock: Clock, kind: str) -> None:
+        self.clock, self.kind, self.n = clock, kind, 810000100
+        tenants(wa_tenant() if kind == "wa" else tg_tenant())
+        self.slug = kind if kind == "wa" else "tg"
+
+    @property
+    def tenant(self) -> Any:
+        from autobot.tenancy.registry import get_registry
+
+        return get_registry().by_slug[self.slug]
+
+    def say(self, text: str = "hola") -> list[OutboundMessage]:
+        known = set(OutboundMessage.objects.using("owner").values_list("id", flat=True))
+        self.n += 1
+        body = wa_text(text) if self.kind == "wa" else tg_text(self.n)
+        assert (post_wa if self.kind == "wa" else post_tg)(body) == 200
+        process.process_event(self.tenant.id, events()[-1].id, last_attempt=False)
+        return list(
+            OutboundMessage.objects.using("owner")
+            .exclude(id__in=known)
+            .order_by("seq", "created_at")
+        )
+
+    def run(self) -> reconcile.ReconcileResult:
+        return reconcile.reconcile_tenant(self.tenant, timezone.now())
+
+    def proactive(self, like: OutboundMessage, key: str) -> OutboundMessage:
+        with tenant_tx(self.tenant.id):
+            return OutboundMessage.objects.create(
+                tenant_id=self.tenant.id,
+                contact_id=like.contact_id,
+                channel=like.channel,
+                idem_key=key,
+                kind="proactive",
+                payload=like.payload,
+            )
+
+    def mark(self, message: OutboundMessage, status: str, **fields: Any) -> None:
+        OutboundMessage.objects.using("owner").filter(id=message.id).update(status=status, **fields)
+
+
+@pytest.fixture(params=["wa", "tg"])
+def chat(request: Any, tenants: Any, clock: Clock, meta: Meta) -> Chat:
+    return Chat(tenants, clock, request.param)
+
+
+def doubtful_then_later(chat: Chat, later: str = "sent") -> tuple[OutboundMessage, OutboundMessage]:
+    doubtful = chat.say("uno")[0]
+    chat.mark(doubtful, "unknown", unknown_at=chat.clock.now, last_error="timeout")
+    chat.clock.advance(minutes=2)
+    newer = chat.say("dos")[0]
+    chat.mark(newer, later)
+    chat.clock.advance(minutes=9)
+    return reload(doubtful), reload(newer)
+
+
+def test_a_doubtful_reply_is_closed_when_a_later_reply_went_out(chat: Chat) -> None:
+    doubtful, _ = doubtful_then_later(chat)
+    jobs_before = len(jobs())
+    result = chat.run()
+    assert (result.resent, result.expired, result.superseded) == (0, 0, 1)
+    closed = reload(doubtful)
+    assert closed.status == "expired" and closed.unknown_at is None
+    assert closed.last_error == "superseded by a later reply" and closed.ambiguous_resends == 0
+    assert len(jobs()) == jobs_before  # nothing queued
+    assert not apologies()  # closed with no apology, and so no incident (not failed/unknown)
+
+
+@pytest.mark.parametrize("later", ["pending", "unknown", "failed", "expired"])
+def test_a_later_reply_that_did_not_go_out_changes_nothing(chat: Chat, later: str) -> None:
+    doubtful, _ = doubtful_then_later(chat, later)
+    result = chat.run()
+    assert (result.resent, result.superseded) == (1, 0)
+    assert reload(doubtful).status == "pending"
+
+
+def test_a_sent_reply_to_an_earlier_event_does_not_count(chat: Chat) -> None:
+    # The incoming message of the "later" reply is older than the doubtful one's.
+    doubtful, newer = doubtful_then_later(chat)
+    assert doubtful.inbound_event_id and newer.inbound_event_id
+    older = InboundEvent.objects.using("owner").get(id=doubtful.inbound_event_id)
+    InboundEvent.objects.using("owner").filter(id=newer.inbound_event_id).update(
+        received_at=older.received_at - timedelta(minutes=1)
+    )
+    assert chat.run().resent == 1
+
+
+def test_another_bubble_of_the_same_reply_is_not_a_later_reply(chat: Chat) -> None:
+    doubtful = chat.say("uno")[0]
+    chat.mark(doubtful, "unknown", unknown_at=chat.clock.now, last_error="timeout")
+    chat.clock.advance(minutes=1)
+    with tenant_tx(chat.tenant.id):
+        OutboundMessage.objects.create(
+            tenant_id=chat.tenant.id,
+            contact=Contact.objects.get(id=doubtful.contact_id),
+            channel=doubtful.channel,
+            idem_key=f"reply:{doubtful.inbound_event_id}:7",
+            seq=7,
+            kind="reply",
+            payload=doubtful.payload,
+            inbound_event_id=doubtful.inbound_event_id,
+            status="sent",
+        )
+    chat.clock.advance(minutes=10)
+    result = chat.run()
+    assert (result.resent, result.superseded) == (1, 0)
+
+
+def test_an_apology_is_not_a_later_reply(chat: Chat) -> None:
+    doubtful = chat.say("uno")[0]
+    chat.mark(doubtful, "unknown", unknown_at=chat.clock.now, last_error="timeout")
+    chat.clock.advance(minutes=2)
+    newer = chat.say("dos")[0]
+    # What a stale reply leaves behind: an apology for the newer event, already sent.
+    chat.mark(newer, "expired")
+    with tenant_tx(chat.tenant.id):
+        OutboundMessage.objects.create(
+            tenant_id=chat.tenant.id,
+            contact=Contact.objects.get(id=newer.contact_id),
+            channel=newer.channel,
+            idem_key=f"apology:{newer.id}",
+            kind="reply",
+            payload=newer.payload,
+            inbound_event_id=newer.inbound_event_id,
+            status="sent",
+        )
+    chat.clock.advance(minutes=9)
+    result = chat.run()
+    assert (result.resent, result.superseded) == (1, 0)
+
+
+def test_a_sent_reminder_is_not_a_later_reply(chat: Chat) -> None:
+    doubtful = chat.say("uno")[0]
+    chat.mark(doubtful, "unknown", unknown_at=chat.clock.now, last_error="timeout")
+    chat.clock.advance(minutes=2)
+    reminder = chat.proactive(doubtful, "r1")
+    chat.mark(reminder, "sent")
+    chat.clock.advance(minutes=9)
+    assert (chat.run().resent, chat.run().superseded) == (1, 0)
+
+
+def test_a_later_reply_of_another_contact_does_not_count(chat: Chat) -> None:
+    doubtful, newer = doubtful_then_later(chat)
+    with tenant_tx(chat.tenant.id):
+        stranger = Contact.objects.create(
+            tenant_id=chat.tenant.id, channel=doubtful.channel, external_id="otra-persona"
+        )
+    OutboundMessage.objects.using("owner").filter(id=newer.id).update(contact_id=stranger.id)
+    assert chat.run().resent == 1
+
+
+def test_a_reminder_that_is_doubtful_is_resent_whatever_came_later(chat: Chat) -> None:
+    first = chat.say("uno")[0]
+    chat.mark(first, "sent")
+    reminder = chat.proactive(first, "r2")
+    chat.mark(reminder, "unknown", unknown_at=chat.clock.now, last_error="timeout")
+    chat.clock.advance(minutes=2)
+    chat.mark(chat.say("dos")[0], "sent")
+    chat.clock.advance(minutes=9)
+    result = chat.run()
+    assert (result.resent, result.superseded) == (1, 0)
+
+
+def test_a_late_delivery_status_still_settles_a_superseded_reply(
+    tenants: Any, clock: Clock, meta: Meta
+) -> None:
+    chat = Chat(tenants, clock, "wa")
+    doubtful, _ = doubtful_then_later(chat)
+    assert chat.run().superseded == 1
+    with tenant_tx(chat.tenant.id):
+        process._update_from_status(
+            OutboundMessage.objects.get(id=doubtful.id),
+            StatusItem("e9", None, "wamid.9", "delivered", None, None, None, {}),
+        )
+    again = reload(doubtful)
+    assert (again.status, again.last_error) == ("sent", "") and again.provider_message_id
+
+
+def test_the_later_reply_lookup_is_indexed(chat: Chat) -> None:
+    from django.db import connection
+
+    doubtful, _ = doubtful_then_later(chat)
+    with tenant_tx(chat.tenant.id), connection.cursor() as cursor:
+        cursor.execute("SET LOCAL enable_seqscan = off")
+        query = OutboundMessage.objects.filter(
+            tenant_id=chat.tenant.id,
+            created_at__gt=doubtful.created_at,
+            contact_id=doubtful.contact_id,
+            channel=doubtful.channel,
+            kind="reply",
+            status="sent",
+        ).query
+        sql, params = query.sql_with_params()
+        cursor.execute("EXPLAIN " + sql, params)
+        plan = "\n".join(row[0] for row in cursor.fetchall())
+    # A tiny table: the planner picks any index led by the tenant; what matters is that it
+    # never reads the table whole (`created_at` is the range that `outbound_retention_idx` serves).
+    assert "Index" in plan and "Seq Scan" not in plan, plan
