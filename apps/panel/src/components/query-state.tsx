@@ -11,6 +11,9 @@ export interface QueryLike<T> {
   refetch: () => Promise<unknown>;
 }
 
+/** Loading, error and empty states of a query. A failed background refetch keeps the last
+ * data on screen, and `children` at the same place in the tree, so an editor inside never
+ * loses unsaved input: the full error is only for having nothing to show. */
 export function QueryState<T>({
   query,
   loading,
