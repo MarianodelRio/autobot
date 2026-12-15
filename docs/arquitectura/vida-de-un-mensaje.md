@@ -96,7 +96,7 @@ flowchart LR
     T1 --> NT --> T2
 ```
 
-**tx1: cargar.** Con `tenant_tx` (ver [tenants y RLS](tenants-y-rls.md)): lee el evento (si ya no está `pending`, termina: es un reintento tras un tx2 confirmado), reconstruye el mensaje desde el `payload` guardado, crea o actualiza el contacto y carga su conversación con el estado efectivo (caducidad y versión del estado).
+**tx1: cargar.** Con `tenant_tx` (ver [tenants y RLS](tenants-y-rls.md)): lee el evento (si ya no está `pending`, termina: es un reintento tras un tx2 confirmado), reconstruye el mensaje desde el `payload` guardado, actualiza el contacto y carga su conversación con el estado efectivo (un contacto conocido llega con su conversación en una sola consulta; si no existe, se crean) (caducidad y versión del estado).
 
 **Sin transacción.**
 

@@ -125,8 +125,24 @@ def process_event(
             raise ValueError(f"event {event.id} holds no message")
         # The time it reached us: a Telegram callback has no date of its own.
         message = dataclasses.replace(item.message, received_at=event.received_at)
-        contact = _upsert_contact(tenant, event.channel, item, now)
-        conversation, _ = Conversation.objects.get_or_create(tenant_id=tenant.id, contact=contact)
+        # A known contact (almost every message) comes with its conversation in one query.
+        conversation = (
+            Conversation.objects.select_related("contact")
+            .filter(
+                tenant_id=tenant.id,
+                contact__channel=event.channel,
+                contact__external_id=item.external_id,
+            )
+            .first()
+        )
+        if conversation is not None:
+            contact = conversation.contact
+            _refresh_contact(contact, item, now)
+        else:
+            contact = _upsert_contact(tenant, event.channel, item, now)
+            conversation, _ = Conversation.objects.get_or_create(
+                tenant_id=tenant.id, contact=contact
+            )
         effective = _effective_state(tenant, conversation, now)
         info = _contact_info(contact, aliases_for(contact))  # needs this tenant_tx
         informed = contact.notice_sent_at is not None
@@ -283,7 +299,6 @@ def _persist(
         event = InboundEvent.objects.select_for_update().get(id=event_id)
         if event.status != Status.PENDING:
             return  # another run finished it meanwhile: never answer twice
-        contact.refresh_from_db()
         later = (
             not keep_conversation
             and not error
@@ -299,9 +314,12 @@ def _persist(
             conversation.save(
                 update_fields=["state", "state_version", "last_inbound_at", "updated_at"]
             )
-        if intro is not None and contact.notice_sent_at is None:
-            contact.notice_sent_at = now
-            contact.save(update_fields=["notice_sent_at"])
+        if intro is not None:
+            # Atomic and first-write-wins: no need to read the contact again. A contact
+            # erased meanwhile makes nothing match (and the replies' FK then fails).
+            Contact.objects.filter(id=contact.id, notice_sent_at__isnull=True).update(
+                notice_sent_at=now
+            )
         replies = [*notices, *result.replies]
         replies = plan_sends(with_notice(replies, intro) if intro else replies)
         messages = create_replies(tenant.id, contact, event, replies)
@@ -624,16 +642,18 @@ def _upsert_contact(tenant: LoadedTenant, channel: str, item: InboundItem, now: 
         },
     )
     if not created:
-        if item.phone:
-            contact.phone_e164 = item.phone
-        if item.display_name and not contact.display_name:
-            contact.display_name = item.display_name
-        contact.last_activity_at = now
-        contact.unreachable = False  # the contact just wrote: reachable again
-        contact.save(
-            update_fields=["phone_e164", "display_name", "last_activity_at", "unreachable"]
-        )
+        _refresh_contact(contact, item, now)
     return contact
+
+
+def _refresh_contact(contact: Contact, item: InboundItem, now: Any) -> None:
+    if item.phone:
+        contact.phone_e164 = item.phone
+    if item.display_name and not contact.display_name:
+        contact.display_name = item.display_name
+    contact.last_activity_at = now
+    contact.unreachable = False  # the contact just wrote: reachable again
+    contact.save(update_fields=["phone_e164", "display_name", "last_activity_at", "unreachable"])
 
 
 def _effective_state(tenant: LoadedTenant, conversation: Conversation, now: Any) -> EffectiveState:
