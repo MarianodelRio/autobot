@@ -2,8 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, unwrap } from "@/api/client";
 import type { components } from "@/api/schema";
-import { ErrorState } from "@/components/error-state";
-import { RefreshWarning } from "@/components/refresh-warning";
+import { QueryState } from "@/components/query-state";
 import { StatusDot } from "@/components/status-dot";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
@@ -53,91 +52,85 @@ export function DatasetSection({
       setConfirming(false);
     },
   });
-  if (status.isPending) return <p className="text-sm">Cargando horarios…</p>;
-  if (!status.data)
-    return (
-      <ErrorState
-        message={errorDetail(
-          status.error,
-          "No se pudieron cargar los horarios.",
-        )}
-        onRetry={() => void status.refetch()}
-      />
-    );
-  const d = status.data;
   return (
-    <div className="space-y-2 border-t pt-4 text-sm">
-      {status.isError && (
-        <RefreshWarning onRetry={() => void status.refetch()} />
-      )}
-      <h3 className="font-medium text-muted-foreground">Horarios en uso</h3>
-      {d.version === null ? (
-        <p className="text-status-warning">
-          Sin horarios elegidos todavía (se exigen al dar de alta).
-        </p>
-      ) : (
-        <>
-          <p>
-            {d.source_name ? (
-              <>
-                <strong>{d.source_name}</strong> v{d.source_version} de la
-                biblioteca
-              </>
-            ) : (
-              "Importados directamente (fuera de la biblioteca)"
-            )}
-            {d.created_at && (
-              <>
-                {" "}
-                · <TimeAgo date={d.created_at} />
-              </>
-            )}
-          </p>
-          {d.newer_version_available != null && (
-            <div className="flex items-center gap-2">
-              <StatusDot level="notice" />
-              <span>
-                Hay una versión más nueva ({d.source_name} v
-                {d.newer_version_available}).
-              </span>
-              {!confirming ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setConfirming(true)}
-                >
-                  Aplicar
-                </Button>
-              ) : (
-                <>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={apply.isPending}
-                    onClick={() => apply.mutate()}
-                  >
-                    Confirmar
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setConfirming(false)}
-                  >
-                    Cancelar
-                  </Button>
-                </>
+    <QueryState
+      query={status}
+      loading="Cargando horarios…"
+      loadingClassName="text-sm"
+      error="No se pudieron cargar los horarios."
+    >
+      {(d) => (
+        <div className="space-y-2 border-t pt-4 text-sm">
+          <h3 className="font-medium text-muted-foreground">Horarios en uso</h3>
+          {d.version === null ? (
+            <p className="text-status-warning">
+              Sin horarios elegidos todavía (se exigen al dar de alta).
+            </p>
+          ) : (
+            <>
+              <p>
+                {d.source_name ? (
+                  <>
+                    <strong>{d.source_name}</strong> v{d.source_version} de la
+                    biblioteca
+                  </>
+                ) : (
+                  "Importados directamente (fuera de la biblioteca)"
+                )}
+                {d.created_at && (
+                  <>
+                    {" "}
+                    · <TimeAgo date={d.created_at} />
+                  </>
+                )}
+              </p>
+              {d.newer_version_available != null && (
+                <div className="flex items-center gap-2">
+                  <StatusDot level="notice" />
+                  <span>
+                    Hay una versión más nueva ({d.source_name} v
+                    {d.newer_version_available}).
+                  </span>
+                  {!confirming ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setConfirming(true)}
+                    >
+                      Aplicar
+                    </Button>
+                  ) : (
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={apply.isPending}
+                        onClick={() => apply.mutate()}
+                      >
+                        Confirmar
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setConfirming(false)}
+                      >
+                        Cancelar
+                      </Button>
+                    </>
+                  )}
+                </div>
               )}
-            </div>
+            </>
           )}
-        </>
+          {apply.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              {errorDetail(apply.error, "No se pudo aplicar.")}
+            </p>
+          )}
+        </div>
       )}
-      {apply.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {errorDetail(apply.error, "No se pudo aplicar.")}
-        </p>
-      )}
-    </div>
+    </QueryState>
   );
 }

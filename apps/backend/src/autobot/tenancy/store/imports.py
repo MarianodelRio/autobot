@@ -36,11 +36,8 @@ def import_source(source: TenantSource, *, actor: str, comment: str) -> int:
     """Validate a directory's document and datasets together before publishing either."""
     revision = validate.lock()
     doc = validated_document(source.document)
-    sources = validate.current_sources()
-    existing = [
-        s for s in sources if isinstance(s.document, dict) and s.document.get("slug") == doc["slug"]
-    ]
-    if not existing:
+    current = validate.source_of(doc["slug"])
+    if current is None:
         return create_tenant(
             document=doc,
             datasets=source.datasets or None,
@@ -50,7 +47,6 @@ def import_source(source: TenantSource, *, actor: str, comment: str) -> int:
             comment=comment,
             keep_status=True,
         )
-    current = existing[0]
     if identity_changed(doc, current.document):
         raise StoreError(
             "forbidden_change",
@@ -64,7 +60,7 @@ def import_source(source: TenantSource, *, actor: str, comment: str) -> int:
         secrets=current.secrets if raw_secrets is None else raw_secrets,
         secrets_error=current.secrets_error if raw_secrets is None else None,
     )
-    validate.validate_candidate(candidate, sources)
+    validate.validate_candidate(candidate)
     version = write_document(
         candidate,
         revision,

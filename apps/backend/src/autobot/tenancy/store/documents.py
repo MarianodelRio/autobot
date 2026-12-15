@@ -122,7 +122,7 @@ def create_tenant(
     _check_new_tenant(doc, datasets)
     raw_secrets = secrets_for(doc, secrets)
     source = TenantSource(doc["slug"], doc, datasets=datasets or {}, secrets=raw_secrets)
-    validate.validate_candidate(source, validate.current_sources())
+    validate.validate_candidate(source)
     version = write_document(
         source,
         revision,
@@ -144,8 +144,7 @@ def publish(
     slug: str, *, document: dict[str, Any], base_version: int, actor: str, comment: str
 ) -> int:
     revision = validate.lock()
-    sources = validate.current_sources()
-    current = validate.find_source(slug, sources)
+    current = validate.require_source(slug)
     if current.version != base_version:
         raise StoreError("conflict", "Hay una versión más reciente; recarga la configuración")
     doc = validated_document(document)
@@ -155,7 +154,7 @@ def publish(
             "La publicación no permite cambiar la identidad, el estado o el tipo de canal",
         )
     candidate = replace(current, document=doc)
-    validate.validate_candidate(candidate, sources)
+    validate.validate_candidate(candidate)
     return write_document(
         candidate,
         revision,
@@ -169,8 +168,7 @@ def publish(
 @transaction.atomic(using="owner")
 def rollback(slug: str, *, version: int, actor: str, comment: str) -> int:
     revision = validate.lock()
-    sources = validate.current_sources()
-    current = validate.find_source(slug, sources)
+    current = validate.require_source(slug)
     previous = (
         TenantDocumentVersion.objects.using("owner")
         .filter(tenant_id=current.document["id"], version=version)
@@ -189,7 +187,7 @@ def rollback(slug: str, *, version: int, actor: str, comment: str) -> int:
         if key in previous_doc:
             doc[key] = copy.deepcopy(previous_doc[key])
     candidate = replace(current, document=validated_document(doc))
-    validate.validate_candidate(candidate, sources)
+    validate.validate_candidate(candidate)
     return write_document(
         candidate,
         revision,
@@ -214,15 +212,14 @@ def change_status(
     if action in ("activate", "offboard") and confirm_slug != slug:
         raise StoreError("bad_request", "Escribe el slug para confirmar")
     if action == "activate":
-        before = validate.find_source(slug, validate.current_sources())
+        before = validate.require_source(slug)
         if before.document.get("status") != "onboarding" or before.document.get("demo") is not None:
             raise StoreError("invalid_status", "El estado no permite esta acción")
         if activation.checklist(slug).blocking:
             raise StoreError("bad_request", "La activación tiene comprobaciones pendientes")
     with transaction.atomic(using="owner"):
         revision = validate.lock()
-        sources = validate.current_sources()
-        current = validate.find_source(slug, sources)
+        current = validate.require_source(slug)
         allowed, status = TRANSITIONS[action]
         if current.document["status"] not in allowed:
             raise StoreError("invalid_status", "El estado no permite esta acción")
@@ -234,7 +231,7 @@ def change_status(
             # degraded for a reason unrelated to this change: they change
             # nothing else, so there is nothing new to validate, and they are
             # precisely the way to take a broken tenant out of service.
-            validate.validate_candidate(candidate, sources)
+            validate.validate_candidate(candidate)
         return write_document(
             candidate,
             revision,

@@ -116,6 +116,7 @@ export function Timeline({
     // Only the first page refreshes, so "Cargar más" keeps its place.
     refetchInterval: (q) =>
       (q.state.data?.pages.length ?? 0) <= 1 ? 15_000 : false,
+    refetchIntervalInBackground: false,
   });
   if (query.isPending) return <p>Cargando actividad…</p>;
   if (query.isError && !query.data)

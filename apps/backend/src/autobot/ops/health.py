@@ -5,7 +5,7 @@ import logging
 import socket
 import ssl
 import time
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -429,7 +429,12 @@ def tls_health(
 
 
 def daily(
-    name: UUID | str, check: Any, *, force: bool = False, budget: HealthBudget | None = None
+    name: UUID | str,
+    check: Any,
+    *,
+    force: bool = False,
+    budget: HealthBudget | None = None,
+    snapshots: Mapping[UUID | str, HealthSnapshot | None] | None = None,
 ) -> list[Issue]:
     """Cache a success for about a day (see `success_ttl_s`); a failure only for
     `RETRY_FAILED_S` (~15 min), so a one-off failure does not stay cached a full day once
@@ -438,10 +443,12 @@ def daily(
     A separate checked_at controls refresh, so a stale failure remains observable if
     a checker is interrupted. Calls are serialized by ops_check's queueing lock. With a
     `budget`, a due check is skipped (the cached result, if any, is returned) once the
-    run has spent it; the next run picks it up.
+    run has spent it; the next run picks it up. `snapshots`: the results already read for
+    many names at once (`read_snapshots`), so that a run over every tenant does not read
+    each one again.
     """
     now = timezone.now()
-    snapshot = read_snapshot(name)
+    snapshot = snapshots.get(name) if snapshots is not None else read_snapshot(name)
     stale = snapshot is None or (now - snapshot.checked_at).total_seconds() >= ttl_s(name, snapshot)
     if force or stale:
         if budget is not None and not force:

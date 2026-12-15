@@ -88,3 +88,43 @@ test("calls onSuccess once the API accepts the login", async () => {
 
   await waitFor(() => expect(onSuccess).toHaveBeenCalledOnce());
 });
+
+test("focuses the first invalid field on validation error", async () => {
+  renderLoginPage();
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Usuario"), "operator");
+  await user.type(screen.getByLabelText("Contraseña"), "secret");
+  await user.click(screen.getByRole("button", { name: "Entrar" }));
+
+  expect(
+    await screen.findByText("El código tiene 6 dígitos."),
+  ).toBeInTheDocument();
+  expect(screen.getByLabelText("Código")).toHaveFocus();
+});
+
+test("disables the submit button while login is pending", async () => {
+  let resolveFetch: (res: Response) => void = () => {};
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    ),
+  );
+  renderLoginPage();
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Usuario"), "operator");
+  await user.type(screen.getByLabelText("Contraseña"), "secret");
+  await user.type(screen.getByLabelText("Código"), "123456");
+  await user.click(screen.getByRole("button", { name: "Entrar" }));
+
+  expect(screen.getByRole("button", { name: "Entrar" })).toBeDisabled();
+  resolveFetch(
+    new Response(JSON.stringify({ username: "operator" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
+});

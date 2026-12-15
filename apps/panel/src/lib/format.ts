@@ -1,13 +1,25 @@
-import { formatInTimeZone } from "date-fns-tz";
-
 const MADRID = "Europe/Madrid";
+const dtf = (opts: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("es-ES", {
+    timeZone: MADRID,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    ...opts,
+  });
+const dateTimeFmt = dtf({
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+const dateFmt = dtf({});
 
 export function formatDateTime(date: string | Date): string {
-  return formatInTimeZone(date, MADRID, "dd/MM/yyyy HH:mm");
+  return dateTimeFmt.format(new Date(date)).replace(", ", " ");
 }
 
 export function formatDate(date: string | Date): string {
-  return formatInTimeZone(date, MADRID, "dd/MM/yyyy");
+  return dateFmt.format(new Date(date));
 }
 
 const RELATIVE_STEPS: [limit: number, divisor: number, unit: string][] = [

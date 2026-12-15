@@ -22,7 +22,7 @@ import os
 import socket
 import threading
 import time
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -336,17 +336,19 @@ def _with_secrets(tenant: LoadedTenant, raw: Any) -> LoadedTenant:
     return replace(tenant, secrets=secrets, main_disabled=disabled)
 
 
-def _mark_duplicates(registry: Registry) -> None:
-    def keys(t: LoadedTenant) -> Iterable[tuple[str, str]]:
-        yield "id", str(t.id)
-        if t.document.channel is not None:
-            yield "public_id", t.document.channel.public_id
-            if t.document.channel.type == "whatsapp" and t.document.channel.phone_number_id:
-                yield "phone_number_id", t.document.channel.phone_number_id
+def identity_keys(document: TenantDocument) -> Iterator[tuple[str, str]]:
+    """The values that no two tenants may share (a repeated one makes both ambiguous)."""
+    yield "id", str(document.id)
+    if document.channel is not None:
+        yield "public_id", document.channel.public_id
+        if document.channel.type == "whatsapp" and document.channel.phone_number_id:
+            yield "phone_number_id", document.channel.phone_number_id
 
+
+def _mark_duplicates(registry: Registry) -> None:
     owners: dict[tuple[str, str], list[int]] = {}
     for i, t in enumerate(registry.tenants):
-        for key in keys(t):
+        for key in identity_keys(t.document):
             owners.setdefault(key, []).append(i)
     for (name, _), indexes in owners.items():
         if len(indexes) > 1:
@@ -401,12 +403,14 @@ def read_config(
     known: Mapping[UUID, Fingerprint] | None = None,
     *,
     fingerprints: bool = True,
+    only: Collection[UUID] | None = None,
 ) -> ConfigRead:
     """The config in ONE read-only REPEATABLE READ snapshot, with a bounded query count.
 
     With `known` (the fingerprints of what the caller already holds) only the tenants
     whose fingerprint differs, or that it lacks, are read in full; the rest cost three
-    aggregate queries that carry no payload."""
+    aggregate queries that carry no payload. With `only`, just those tenants are read in
+    full (the writes of the store validate the one tenant they change)."""
     from autobot.tenancy.crypto import SecretsUnreadable, decrypt
     from autobot.tenancy.models import (
         ConfigRevision,
@@ -422,8 +426,8 @@ def read_config(
                 cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         revision = ConfigRevision.objects.using(alias).get(pk=1).revision
         current = _fingerprints(alias) if fingerprints or known is not None else None
-        wanted: set[UUID] | None = None  # None: every tenant
-        if known is not None and current is not None:
+        wanted: set[UUID] | None = set(only) if only is not None else None  # None: every tenant
+        if only is None and known is not None and current is not None:
             wanted = {tid for tid, fp in current.items() if known.get(tid) != fp}
         if wanted is not None and not wanted:
             documents: list[Any] = []

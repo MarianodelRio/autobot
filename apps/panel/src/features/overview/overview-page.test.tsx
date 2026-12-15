@@ -96,3 +96,23 @@ test("shows an error and allows retry", async () => {
     screen.getByRole("button", { name: "Reintentar" }),
   ).toBeInTheDocument();
 });
+
+test("does not poll overview in background", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(null, { status: 503 })),
+  );
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  await renderWithRouter(
+    <QueryClientProvider client={client}>
+      <OverviewPage />
+    </QueryClientProvider>,
+  );
+  const query = client.getQueryCache().find({ queryKey: ["overview"] });
+  expect(
+    (query?.options as { refetchIntervalInBackground?: boolean } | undefined)
+      ?.refetchIntervalInBackground,
+  ).toBe(false);
+});
