@@ -25,6 +25,7 @@ from autobot.runtime.models import OwnerEvent, OwnerLink
 from autobot.runtime.notifications import bot_secrets, deliver
 from autobot.runtime.queue import enqueue
 from autobot.tenancy.registry import LoadedTenant
+from autobot.tenancy.tx import apply_request_limits
 from core.replies import Reply, Text
 
 log = logging.getLogger(__name__)
@@ -70,6 +71,7 @@ def store_owner_event(item: InboundItem) -> bool:
     event_id = uuid.uuid7()
     bind(event_id=str(event_id))
     with transaction.atomic(using="default"), connections["default"].cursor() as cursor:
+        apply_request_limits(cursor)
         cursor.execute(
             INSERT_EVENT,
             [event_id, item.provider_event_id, json.dumps(item.payload), timezone.now()],
