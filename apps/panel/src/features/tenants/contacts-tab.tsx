@@ -4,7 +4,7 @@ import { api, unwrap } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
-import { RefreshWarning } from "@/components/refresh-warning";
+import { QueryState } from "@/components/query-state";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -73,25 +73,16 @@ export function ContactsTab({ slug }: { slug: string }) {
         value={search}
         onChange={(event) => setSearch(event.target.value)}
       />
-      {list.isPending ? (
-        <p>Cargando contactos…</p>
-      ) : list.isError && !list.data ? (
-        <ErrorState
-          message={errorMessage(
-            list.error,
-            "No se pudieron cargar los contactos.",
-          )}
-          onRetry={() => void list.refetch()}
-        />
-      ) : list.data.pages.every((page) => page.items.length === 0) ? (
-        <EmptyState message="No hay contactos." />
-      ) : (
-        <>
-          {list.isError && (
-            <RefreshWarning onRetry={() => void list.refetch()} />
-          )}
+      <QueryState
+        query={list}
+        loading="Cargando contactos…"
+        error="No se pudieron cargar los contactos."
+        isEmpty={(data) => data.pages.every((page) => page.items.length === 0)}
+        empty={<EmptyState message="No hay contactos." />}
+      >
+        {(data) => (
           <ul>
-            {list.data.pages
+            {data.pages
               .flatMap((page) => page.items)
               .map((contact) => (
                 <li key={contact.id} className="border-b py-3">
@@ -106,8 +97,8 @@ export function ContactsTab({ slug }: { slug: string }) {
                 </li>
               ))}
           </ul>
-        </>
-      )}
+        )}
+      </QueryState>
       {list.hasNextPage && (
         <Button
           variant="outline"

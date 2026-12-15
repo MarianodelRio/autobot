@@ -15,7 +15,7 @@ import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { KpiCard } from "@/components/kpi-card";
 import { PageHeader } from "@/components/page-header";
-import { RefreshWarning } from "@/components/refresh-warning";
+import { QueryState } from "@/components/query-state";
 import { TimeAgo } from "@/components/time-ago";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -26,7 +26,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { errorMessage } from "@/lib/errors";
 import {
   formatAge,
   formatBytes,
@@ -70,21 +69,13 @@ export function SystemPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Sistema" help="procedimientos/despliegue/" />
-      {query.isPending ? (
-        <p>Cargando sistema…</p>
-      ) : query.isError && !query.data ? (
-        <ErrorState
-          message={errorMessage(query.error, "No se pudo cargar el sistema.")}
-          onRetry={() => void query.refetch()}
-        />
-      ) : (
-        <>
-          {query.isError && (
-            <RefreshWarning onRetry={() => void query.refetch()} />
-          )}
-          <SystemContent data={query.data} />
-        </>
-      )}
+      <QueryState
+        query={query}
+        loading="Cargando sistema…"
+        error="No se pudo cargar el sistema."
+      >
+        {(data) => <SystemContent data={data} />}
+      </QueryState>
     </div>
   );
 }

@@ -2,9 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { EmptyState } from "@/components/empty-state";
-import { ErrorState } from "@/components/error-state";
 import { PageHeader } from "@/components/page-header";
-import { RefreshWarning } from "@/components/refresh-warning";
+import { QueryState } from "@/components/query-state";
 import { type Status, StatusBadge } from "@/components/status-badge";
 import { TimeAgo } from "@/components/time-ago";
 import { Input } from "@/components/ui/input";
@@ -16,7 +15,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { errorMessage } from "@/lib/errors";
 import { formatEur, formatNumber } from "@/lib/format";
 import { tenantsQueryOptions } from "@/lib/queries";
 
@@ -90,23 +88,14 @@ export function TenantListPage() {
           ))}
         </select>
       </div>
-      {query.isPending ? (
-        <p>Cargando clientes…</p>
-      ) : query.isError && !query.data ? (
-        <ErrorState
-          message={errorMessage(
-            query.error,
-            "No se pudieron cargar los clientes.",
-          )}
-          onRetry={() => void query.refetch()}
-        />
-      ) : filtered.length === 0 ? (
-        <EmptyState message="No hay clientes que mostrar." />
-      ) : (
-        <>
-          {query.isError && (
-            <RefreshWarning onRetry={() => void query.refetch()} />
-          )}
+      <QueryState
+        query={query}
+        loading="Cargando clientes…"
+        error="No se pudieron cargar los clientes."
+        isEmpty={() => filtered.length === 0}
+        empty={<EmptyState message="No hay clientes que mostrar." />}
+      >
+        {() => (
           <Table>
             <TableHeader>
               <TableRow>
@@ -160,8 +149,8 @@ export function TenantListPage() {
               ))}
             </TableBody>
           </Table>
-        </>
-      )}
+        )}
+      </QueryState>
     </div>
   );
 }

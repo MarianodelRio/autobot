@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { KpiCard } from "@/components/kpi-card";
 import { PageHeader } from "@/components/page-header";
-import { RefreshWarning } from "@/components/refresh-warning";
+import { QueryState } from "@/components/query-state";
 import { type Status, StatusBadge } from "@/components/status-badge";
 import { StatusDot } from "@/components/status-dot";
 import { TimeAgo } from "@/components/time-ago";
@@ -233,97 +233,97 @@ export function TenantDetailPage({
     ...LIVE,
     queryFn: () => unwrap(api.GET("/tenants/{slug}", param(slug))),
   });
-  if (q.isPending) return <p>Cargando cliente…</p>;
-  // A failed background refetch keeps the last data (and the editors with their
-  // unsaved input): the full error is only for having nothing to show.
-  if (!q.data)
-    return (
-      <ErrorState
-        message={errorMessage(q.error, "No se pudo cargar el cliente.")}
-        onRetry={() => void q.refetch()}
-      />
-    );
-  const d = q.data;
   return (
-    <div>
-      {q.isError && <RefreshWarning onRetry={() => void q.refetch()} />}
-      <PageHeader
-        title={d.name}
-        help="procedimientos/panel/#clientes"
-        description={
-          <span className="flex flex-wrap items-center gap-2">
-            <span>
-              {d.slug} · {d.pack}
-            </span>
-            <StatusBadge status={d.status as Status} />
-            <StatusBadge status={d.health as Status} />
-          </span>
-        }
-        actions={
-          <div className="flex items-center gap-2">
-            {/* "Activar" moved into the Alta tab, the natural last step of
+    <QueryState
+      query={q}
+      loading="Cargando cliente…"
+      error="No se pudo cargar el cliente."
+    >
+      {(d) => (
+        <div>
+          <PageHeader
+            title={d.name}
+            help="procedimientos/panel/#clientes"
+            description={
+              <span className="flex flex-wrap items-center gap-2">
+                <span>
+                  {d.slug} · {d.pack}
+                </span>
+                <StatusBadge status={d.status as Status} />
+                <StatusBadge status={d.health as Status} />
+              </span>
+            }
+            actions={
+              <div className="flex items-center gap-2">
+                {/* "Activar" moved into the Alta tab, the natural last step of
                 onboarding; pause/resume stay here for an already-active tenant. */}
-            {d.status !== "onboarding" && (
-              <StatusAction slug={slug} status={d.status} version={d.version} />
-            )}
-            <DeleteTenantAction detail={d} />
-          </div>
-        }
-      />
-      <Tabs
-        value={tab}
-        onValueChange={(value) => {
-          if (
-            dirty &&
-            value !== tab &&
-            !window.confirm("Hay cambios sin guardar. ¿Quieres salir?")
-          )
-            return;
-          onDirtyChange(false);
-          setTab(value);
-        }}
-      >
-        <TabsList className="max-w-full overflow-x-auto">
-          {(
-            [
-              ["resumen", "Resumen"],
-              ["configuracion", "Configuración"],
-              ["actividad", "Actividad"],
-              ["contactos", "Contactos"],
-              ["avisos", "Avisos"],
-            ] as const
-          ).map(([id, label]) => (
-            <TabsTrigger key={id} value={id}>
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent value="resumen">
-          <Summary detail={d} />
-        </TabsContent>
-        <TabsContent value="configuracion">
-          <ConfigEditor
-            detail={d}
-            onDirtyChange={onDirtyChange}
-            initialSection={
-              initialSection === "canal"
-                ? "channel"
-                : initialSection === "personas"
-                  ? "people"
-                  : undefined
+                {d.status !== "onboarding" && (
+                  <StatusAction
+                    slug={slug}
+                    status={d.status}
+                    version={d.version}
+                  />
+                )}
+                <DeleteTenantAction detail={d} />
+              </div>
             }
           />
-        </TabsContent>
-        <TabsContent value="actividad">
-          <ActivityTab slug={slug} />
-        </TabsContent>
-        <TabsContent value="contactos">
-          <ContactsTab slug={slug} />
-        </TabsContent>
-        <TabsContent value="avisos">
-          <NotificationsTab slug={slug} />
-        </TabsContent>
-      </Tabs>
-    </div>
+          <Tabs
+            value={tab}
+            onValueChange={(value) => {
+              if (
+                dirty &&
+                value !== tab &&
+                !window.confirm("Hay cambios sin guardar. ¿Quieres salir?")
+              )
+                return;
+              onDirtyChange(false);
+              setTab(value);
+            }}
+          >
+            <TabsList className="max-w-full overflow-x-auto">
+              {(
+                [
+                  ["resumen", "Resumen"],
+                  ["configuracion", "Configuración"],
+                  ["actividad", "Actividad"],
+                  ["contactos", "Contactos"],
+                  ["avisos", "Avisos"],
+                ] as const
+              ).map(([id, label]) => (
+                <TabsTrigger key={id} value={id}>
+                  {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            <TabsContent value="resumen">
+              <Summary detail={d} />
+            </TabsContent>
+            <TabsContent value="configuracion">
+              <ConfigEditor
+                detail={d}
+                onDirtyChange={onDirtyChange}
+                initialSection={
+                  initialSection === "canal"
+                    ? "channel"
+                    : initialSection === "personas"
+                      ? "people"
+                      : undefined
+                }
+              />
+            </TabsContent>
+            <TabsContent value="actividad">
+              <ActivityTab slug={slug} />
+            </TabsContent>
+            <TabsContent value="contactos">
+              <ContactsTab slug={slug} />
+            </TabsContent>
+            <TabsContent value="avisos">
+              <NotificationsTab slug={slug} />
+            </TabsContent>
+          </Tabs>
+        </div>
+      )}
+    </QueryState>
   );
 }

@@ -1,12 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, unwrap } from "@/api/client";
-import { ErrorState } from "@/components/error-state";
 import { PageHeader } from "@/components/page-header";
-import { RefreshWarning } from "@/components/refresh-warning";
+import { QueryState } from "@/components/query-state";
 import { StatusBadge } from "@/components/status-badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { errorMessage } from "@/lib/errors";
 import { LIVE, qk } from "@/lib/queries";
 import { ClosedHistory } from "./history";
 import { IncidentCard } from "./incident-card";
@@ -40,35 +38,30 @@ export function IncidentsPage() {
           ) : undefined
         }
       />
-      {query.isPending ? (
-        <p>Cargando incidencias…</p>
-      ) : query.isError && !query.data ? (
-        <ErrorState
-          message={errorMessage(
-            query.error,
-            "No se pudieron cargar las incidencias.",
-          )}
-          onRetry={() => void query.refetch()}
-        />
-      ) : query.data.total === 0 ? (
-        <Card>
-          <CardContent className="py-6 text-center">
-            <p className="font-medium">Todo en orden</p>
-            <p className="text-sm text-muted-foreground">
-              No hay incidencias abiertas.
-            </p>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {query.isError && (
-            <RefreshWarning onRetry={() => void query.refetch()} />
-          )}
-          {query.data.items.map((incident) => (
-            <IncidentCard key={incident.id} incident={incident} />
-          ))}
-        </div>
-      )}
+      <QueryState
+        query={query}
+        loading="Cargando incidencias…"
+        error="No se pudieron cargar las incidencias."
+        isEmpty={(data) => data.total === 0}
+        empty={
+          <Card>
+            <CardContent className="py-6 text-center">
+              <p className="font-medium">Todo en orden</p>
+              <p className="text-sm text-muted-foreground">
+                No hay incidencias abiertas.
+              </p>
+            </CardContent>
+          </Card>
+        }
+      >
+        {(data) => (
+          <div className="space-y-3">
+            {data.items.map((incident) => (
+              <IncidentCard key={incident.id} incident={incident} />
+            ))}
+          </div>
+        )}
+      </QueryState>
       <details
         open={historyOpen}
         onToggle={(event) =>
