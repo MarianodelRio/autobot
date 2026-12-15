@@ -21,7 +21,7 @@ help: ## Enseña esta ayuda
 
 ##@ Desarrollo
 
-.PHONY: help up down status db-roles logs shell telegram-poll chat local dev-bootstrap dev-reset dev-activity tenant-import ngrok
+.PHONY: help up down status db-roles logs shell telegram-poll chat local dev-bootstrap dev-reset tenant-import ngrok
 
 up: ## Construye y levanta los contenedores de desarrollo (docker compose up -d --build)
 	docker compose up -d --build
@@ -66,9 +66,6 @@ dev-reset: ## Exige escribir RESET, borra el volumen local y repite `make local`
 	@read -r -p "Borrar la BD local y reiniciar (escribe RESET): " answer; test "$$answer" = RESET
 	docker compose down -v
 	$(MAKE) local
-
-dev-activity: ## Crea actividad falsa en local para ver el panel con datos
-	docker compose exec web python manage.py seed_dev_activity
 
 tenant-import: ## Importa un directorio contra la BD local (DIR=<dir> [SECRETS=<yaml>])
 	bash apps/backend/src/tools/tenant/tenant_import.sh

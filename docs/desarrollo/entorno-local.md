@@ -55,14 +55,6 @@ La imagen local instala las dependencias de desarrollo (`INSTALL_DEV=true`); la 
 
 `.env` es opcional en local. Para usar Google Calendar, `GOOGLE_SERVICE_ACCOUNT_FILE` apunta al fichero de la cuenta de servicio, con ruta relativa a `deploy/compose/` (por convención `../../var/google_sa.json`). Vacío, monta `/dev/null` y no crea ninguna credencial. Las variables están en [Variables de entorno](../referencia/variables-entorno.md).
 
-### Actividad falsa para el panel
-
-`make dev-activity` crea actividad realista (mensajes, respuestas, avisos, incidencias abiertas, reabiertas y cerradas, envíos `unknown` y rechazados, un trabajo fallido y muestras de sistema) para ver el panel con datos. Se niega a ejecutarse fuera de `local`. El objetivo no admite argumentos; para cambiar los días o limpiar lo creado, ejecuta el comando directamente:
-
-```bash
-docker compose exec web python manage.py seed_dev_activity --days 7 --reset
-```
-
 ## Calidad: `make check` o `make test-fast`
 
 | Objetivo | Qué ejecuta | Necesita |
