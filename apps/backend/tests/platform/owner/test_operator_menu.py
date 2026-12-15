@@ -2,7 +2,6 @@
 database: only the operator's chat sees it, it comes before the owner's options when
 the chat also owns a business, and a long answer never breaks the common limits."""
 
-from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -13,9 +12,9 @@ from autobot.owner import inbox, menu, operator
 from autobot.runtime.models import OwnerEvent
 from core.limits import MAX_BUTTON_TITLE, MAX_ID_BYTES, MAX_INTERACTIVE_BODY, MAX_TEXT
 from tests.helpers.integration import Providers, providers, wa_tenant
-from tests.platform.owner.test_owner_bot import SECRET, link, post, press, say, texts
+from tests.platform.owner.test_owner_bot import link, notify_bot, post, press, say, texts
 
-__all__ = ["providers"]  # re-exported fixture
+__all__ = ["notify_bot", "providers"]  # re-exported fixtures
 
 pytestmark = [
     pytest.mark.django_db(transaction=True, databases=["default", "owner"]),
@@ -29,12 +28,8 @@ OWNER_TITLES = [o.title for o in menu.MENU]
 
 
 @pytest.fixture(autouse=True)
-def notify_bot(settings: Settings) -> Iterator[None]:
-    settings.NOTIFY_BOT_TOKEN = "123:NOTIFY-TOKEN"
-    settings.NOTIFY_BOT_WEBHOOK_SECRET = SECRET
-    settings.OWNER_SUPPORT_EMAIL = "soporte@autobot.invalid"
+def ops_chat(settings: Settings) -> None:
     settings.OPS_TELEGRAM_CHAT_ID = str(OPS_CHAT)
-    yield
 
 
 def titles(providers: Providers) -> list[str]:

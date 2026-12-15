@@ -18,17 +18,10 @@ from tests.platform.tenancy.helpers import WA_SECRETS
 
 pytestmark = [
     pytest.mark.django_db(transaction=True, databases=["default", "owner"]),
-    pytest.mark.usefixtures("clean_jobs"),
+    pytest.mark.usefixtures("clean_jobs", "no_real_health_checks"),
 ]
 
 NOW = datetime(2026, 11, 4, 10, tzinfo=UTC)
-
-
-@pytest.fixture(autouse=True)
-def no_real_health_checks(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every route here but the health-check tests themselves must never reach a
-    real provider (External network disabled in tests)."""
-    monkeypatch.setattr(health, "tenant_health", lambda tenant, **kw: [])
 
 
 def tenant_id(slug: str) -> Any:

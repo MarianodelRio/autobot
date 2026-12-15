@@ -18,11 +18,12 @@ from autobot.ops.health import Issue, whatsapp_template_statuses
 from autobot.ops.status import tenant_status
 from autobot.panel.errors import ApiError
 from autobot.panel.services._common import get_tenant_or_404
+from autobot.panel.services.forms import template_dataset_names
 from autobot.panel.services.tenants import tenant_dataset_status
 from autobot.runtime.context import CalendarUnavailable, build_context
 from autobot.runtime.models import Channel, InboundEvent
 from autobot.tenancy import activation, store
-from autobot.tenancy.registry import LoadedTenant, get_registry, source_from_dir
+from autobot.tenancy.registry import LoadedTenant, get_registry
 from autobot.tenancy.schema import TelegramChannel, WhatsAppChannel, WhatsAppSecrets
 from core.errors import PermanentError, TransientError
 from integrations.google_calendar.client import service_account_email
@@ -341,20 +342,11 @@ def tenant_setup_add_tester(slug: str, tester_id: str, *, actor: str) -> SetupSt
     raise ApiError("not_found", "No se encuentra el paso de testers", 404)  # pragma: no cover
 
 
-def _dataset_names(tenant: LoadedTenant) -> tuple[str, ...]:
-    """The dataset names a pack's own template declares : its directory
-    layout is the only canonical source of them. Looked up by name, never via
-    `tenant.pack` — a tenant missing its dataset is degraded (no bound pack), which
-    is exactly when this step matters most."""
-    pack = pack_registry.PACKS.get(tenant.document.pack)
-    if pack is None or pack.template is None:
-        return ()
-    return tuple(sorted(source_from_dir(pack.template).datasets))
-
-
 def _dataset_steps(slug: str, tenant: LoadedTenant) -> list[SetupStepOut]:
     steps = []
-    for name in _dataset_names(tenant):
+    # Looked up by name, never via `tenant.pack`: a tenant missing its dataset is
+    # degraded (no bound pack), which is exactly when this step matters most.
+    for name in template_dataset_names(pack_registry.PACKS.get(tenant.document.pack)):
         status = tenant_dataset_status(slug, name)
         if status.version is None:
             detail = "No tiene datos cargados: elige uno en la biblioteca."

@@ -10,6 +10,8 @@ from django.test import Client
 from django_otp.oath import totp  # type: ignore[import-untyped]
 from django_otp.plugins.otp_totp.models import TOTPDevice  # type: ignore[import-untyped]
 
+from autobot.ops import health
+
 HOST = "127.0.0.1"
 PASSWORD = "Sup3r-Secret-Panel-42"
 User = get_user_model()
@@ -22,6 +24,13 @@ def user() -> Any:
     )
     TOTPDevice.objects.using("owner").create(user=created, name="default", confirmed=True)
     return created
+
+
+@pytest.fixture
+def no_real_health_checks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every route must never reach a real provider (external network disabled in tests);
+    the health-check tests themselves patch `tenant_health` again."""
+    monkeypatch.setattr(health, "tenant_health", lambda tenant, **kw: [])
 
 
 def get(client: Client, path: str) -> Any:

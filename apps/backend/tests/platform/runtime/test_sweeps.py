@@ -15,15 +15,10 @@ from autobot.tenancy.registry import get_registry
 from tests.helpers.integration import jobs, post_wa, wa_tenant, wa_text
 from tests.platform.test_models import contact, outbound
 
-pytestmark = pytest.mark.django_db(transaction=True, databases=["default", "owner"])
-
-
-@pytest.fixture(autouse=True)
-def _clean_jobs() -> Any:
-    yield
-    with connections["owner"].cursor() as cursor:
-        cursor.execute("DELETE FROM procrastinate_periodic_defers")
-        cursor.execute("DELETE FROM procrastinate_jobs")
+pytestmark = [
+    pytest.mark.django_db(transaction=True, databases=["default", "owner"]),
+    pytest.mark.usefixtures("clean_jobs"),
+]
 
 
 def make(tenants: Any, status: str, age_min: int) -> tuple[Any, OutboundMessage]:
