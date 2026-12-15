@@ -33,7 +33,6 @@ _RELLENO_INICIAL = ("hacia", "desde", "voy a", "para", "a")
 class Coincidencia:
     tipo: str  # unico | confirmar | elegir | demasiadas | sin_coincidencia
     localidades: tuple[str, ...]  # ids, orden alfabético por nombre normalizado
-    texto_normalizado: str
 
 
 def damerau(a: str, b: str) -> int:
@@ -94,7 +93,7 @@ class Matcher:
             q = _quitar_relleno_inicial(q)
 
         if q == "":
-            return Coincidencia(tipo="sin_coincidencia", localidades=(), texto_normalizado=q)
+            return Coincidencia(tipo="sin_coincidencia", localidades=())
 
         candidatas: set[str] = set()
         via_errata = False
@@ -131,7 +130,7 @@ class Matcher:
             tipo = "demasiadas"
 
         ordenadas = tuple(sorted(candidatas, key=lambda lid: self._nombre_normalizado(lid)))
-        return Coincidencia(tipo=tipo, localidades=ordenadas, texto_normalizado=q)
+        return Coincidencia(tipo=tipo, localidades=ordenadas)
 
     def _nombre_normalizado(self, lid: str) -> str:
         # Solo se llama con ids ya presentes en el índice, siempre localidades

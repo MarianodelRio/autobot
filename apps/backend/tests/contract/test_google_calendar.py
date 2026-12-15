@@ -194,13 +194,13 @@ def test_private_owner_wins_over_legacy_phone() -> None:
 def test_the_client_and_the_pack_agree_on_which_appointment_is_the_contacts(
     description: str, is_theirs: bool
 ) -> None:
-    from packs.salon.ownership import belongs
+    from core.phone import event_belongs
 
     raw = EVENT | {"description": description, "extendedProperties": {}}
     cal, _ = client({"items": [raw]})
     event = cal._event(raw)
     listed = bool(cal.list_contact_events("c1", "+34600000001", START, END))
-    assert listed == belongs(event, "c1", "+34600000001", None)
+    assert listed == event_belongs(event.private, event.description, "c1", "+34600000001", None)
     assert listed is is_theirs
 
 

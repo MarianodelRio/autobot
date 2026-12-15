@@ -35,8 +35,6 @@ class Horarios:
     líneas en cada consulta."""
 
     modelo: Modelo
-    # localidad -> códigos de parada de esa localidad, en cualquier línea
-    localidad_paradas: dict[str, tuple[str, ...]]
     # localidad -> viajes que paran en alguna parada de esa localidad
     localidad_viajes: dict[str, tuple[Viaje, ...]]
     # Todos los viajes, en el orden de `modelo.lineas` y, dentro de cada línea, de
@@ -164,12 +162,8 @@ def cargar(directorio: Path | str) -> Horarios:
     modelo = resultado.modelo
     assert modelo is not None
 
-    localidad_paradas: dict[str, set[str]] = {}
     todos: list[Viaje] = []
     localidad_idx: dict[str, list[int]] = {}
-
-    for codigo, parada in modelo.paradas.items():
-        localidad_paradas.setdefault(parada.localidad, set()).add(codigo)
 
     # Primero los viajes de las líneas y después los de los especiales: así el
     # orden de los viajes normales no cambia respecto a un dataset sin especiales.
@@ -190,9 +184,6 @@ def cargar(directorio: Path | str) -> Horarios:
 
     return Horarios(
         modelo=modelo,
-        localidad_paradas={
-            lid: tuple(sorted(codigos)) for lid, codigos in localidad_paradas.items()
-        },
         localidad_viajes={
             lid: tuple(todos[i] for i in indices) for lid, indices in localidad_idx.items()
         },

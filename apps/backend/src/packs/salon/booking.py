@@ -8,8 +8,8 @@ from typing import cast
 
 from core.errors import PermanentError
 from core.pack import PackContext
+from core.phone import event_belongs
 from packs.salon.config import SalonConfig
-from packs.salon.ownership import belongs
 from packs.salon.parser import parse_cfg
 from packs.salon.ports import CalendarPort, CalEvent
 from packs.salon.slots import compute_slots
@@ -142,8 +142,8 @@ def reserve(
         )
         existing = next((e for e in events if e.gcal_id == gcal_id), None)
         if existing is not None:
-            if existing.private.get("fp_key") != key or not belongs(
-                existing, str(ctx.contact.id), None, None
+            if existing.private.get("fp_key") != key or not event_belongs(
+                existing.private, existing.description, str(ctx.contact.id), None, None
             ):
                 raise PermanentError("Calendar id collision")
             return existing

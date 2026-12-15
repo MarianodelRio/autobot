@@ -11,6 +11,7 @@ from core.errors import PermanentError, TransientError
 from core.limits import MAX_ID_BYTES
 from core.messages import IncomingMessage
 from core.pack import PackContext, PackResult
+from core.phone import event_belongs
 from core.replies import Reply, Text
 from core.text import fold, normalize
 from core.ui import button, buttons_msg, row
@@ -18,7 +19,6 @@ from packs.salon import booking
 from packs.salon import interactive as ui
 from packs.salon.config import SalonConfig
 from packs.salon.messages import booking_text, owner_notice
-from packs.salon.ownership import belongs
 from packs.salon.parser import parse_name, parse_service_title
 from packs.salon.slots import split_periods
 
@@ -158,8 +158,9 @@ class Turn:
         return bool(
             event is not None
             and not event.all_day
-            and belongs(
-                event,
+            and event_belongs(
+                event.private,
+                event.description,
                 str(contact.id),
                 contact.phone,
                 contact.external_id,

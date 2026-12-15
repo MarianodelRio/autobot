@@ -68,7 +68,6 @@ class Tabla:
     temporada: str  # "" en una tabla de especial (ver `especial`)
     dias: str  # "" en una tabla de especial
     paradas: tuple[str, ...]  # cabecera ordenada, tal cual escrita
-    posicion: int  # orden de aparición en el fichero, 0-based
     especial: str | None = None  # id de especial si es una tabla de `especiales/<id>.yaml`
 
 

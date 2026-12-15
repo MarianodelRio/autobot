@@ -21,10 +21,12 @@ def test_cargar_horarios_ficticios() -> None:
     assert horarios.modelo is not None
     assert horarios.modelo.calendario is not None
     # Pozoluengo tiene dos paradas físicas (pueblo/hospital).
-    assert set(horarios.localidad_paradas["pozoluengo"]) == {"POZ", "POH"}
+    codigos_localidad = {
+        c for c, p in horarios.modelo.paradas.items() if p.localidad == "pozoluengo"
+    }
+    assert codigos_localidad == {"POZ", "POH"}
     # Todo viaje que pare en alguna parada de Pozoluengo debe estar indexado.
     for viaje in horarios.localidad_viajes["pozoluengo"]:
-        codigos_localidad = set(horarios.localidad_paradas["pozoluengo"])
         assert any(p.parada in codigos_localidad for p in viaje.pasos)
 
 
@@ -47,7 +49,7 @@ def test_cargar_directorio_invalido_lanza_horarios_invalidos(tmp_path: Path) -> 
 def test_cargar_motor_fixture() -> None:
     horarios = loader.cargar(FIXTURES / "horarios_motor")
     assert "linea-viernes" in horarios.modelo.lineas
-    assert set(horarios.localidad_paradas["pueblo-a"]) == {"AAA"}
+    assert [c for c, p in horarios.modelo.paradas.items() if p.localidad == "pueblo-a"] == ["AAA"]
 
 
 def test_festivos_por_linea_ficticios_solo_la_linea_de_odalla() -> None:

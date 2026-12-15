@@ -27,7 +27,7 @@ from googleapiclient.errors import HttpError  # type: ignore[import-untyped]
 from httplib2.error import HttpLib2Error  # type: ignore[import-untyped]
 
 from core.errors import PermanentError, TransientError
-from core.phone import description_phone, phone_key
+from core.phone import event_belongs
 from core.text import fold, strip_html
 from integrations.google_calendar.breaker import CircuitBreaker
 
@@ -192,24 +192,6 @@ def thread_service(credentials_file: str) -> tuple[Any, Any]:
     if pair is None:
         pair = cache[credentials_file] = _service_and_http(credentials_file)
     return pair
-
-
-def owned(
-    event: Event,
-    contact_id: str,
-    phone: str | None,
-    external_id: str | None,
-    alias_ids: Sequence[str] = (),
-) -> bool:
-    if event.private.get("fp_contact"):
-        return event.private["fp_contact"] in (contact_id, *alias_ids)
-    description = strip_html(event.description)
-    wa = re.search(r"(?im)^\s*waid\s*:\s*([^\s]+)", description)
-    tel = description_phone(description)
-    return bool(
-        (wa and external_id and wa[1] == external_id)
-        or (tel and phone and phone_key(tel) == phone_key(phone))
-    )
 
 
 class CalendarClient:
@@ -508,7 +490,9 @@ class CalendarClient:
             event
             for event in self.list_events(start, end)
             if not fold(event.summary).startswith("[cfg]")
-            and owned(event, contact_id, phone, external_id, alias_ids)
+            and event_belongs(
+                event.private, event.description, contact_id, phone, external_id, alias_ids
+            )
             and not event.all_day
         ]
 

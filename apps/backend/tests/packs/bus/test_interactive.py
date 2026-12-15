@@ -13,6 +13,7 @@ from packs.bus import interactive as I
 from packs.bus import matcher, query
 from packs.bus.datos import Datos
 from packs.bus.interactive import descripcion_linea
+from packs.bus.messages import msg_confirmar_errata
 from packs.bus.modelo import Linea, Localidad
 from tests.packs.bus.demo import CONFIG, NEGOCIO_TELEFONO, datos_demo
 
@@ -99,7 +100,7 @@ def build_candidatas(localidades: list[tuple[str, str]], campo: str) -> dict[str
 
 
 def build_confirmar(nombre: str) -> dict[str, Any]:
-    return wa(I.build_confirmar(CONFIG, nombre))
+    return wa(I.build_confirmar(CONFIG, msg_confirmar_errata(nombre)))
 
 
 def build_escribir(campo: str, texto: str) -> dict[str, Any]:
