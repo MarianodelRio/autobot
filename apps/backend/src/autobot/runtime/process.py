@@ -315,8 +315,8 @@ def _persist(
                 update_fields=["state", "state_version", "last_inbound_at", "updated_at"]
             )
         if intro is not None:
-            # Atomic and first-write-wins: no need to read the contact again. A contact
-            # erased meanwhile makes nothing match (and the replies' FK then fails).
+            # Atomic and first-write-wins: no need to read the contact again. Erasing a
+            # contact also erases its events, so a contact erased meanwhile never gets here.
             Contact.objects.filter(id=contact.id, notice_sent_at__isnull=True).update(
                 notice_sent_at=now
             )

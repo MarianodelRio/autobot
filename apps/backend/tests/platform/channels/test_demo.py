@@ -499,3 +499,31 @@ def test_a_database_failure_storing_a_demo_update_is_503(
     tenants(demo("wa"))
     monkeypatch.setattr("autobot.channels.demo.views.store_event", down)
     assert say(USER, "hola") == 503
+
+
+def test_the_demo_update_is_stored_with_short_local_limits(
+    tenants: Any, providers: Providers, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The demo door's insert has the webhook limits as a local setting of its own
+    transaction, and the connection keeps the role's limits afterwards."""
+    from django.db import connections
+
+    def show() -> str:
+        with connections["default"].cursor() as cursor:
+            cursor.execute("SHOW statement_timeout")
+            value: str = cursor.fetchone()[0]
+            return value
+
+    tenants(demo("wa"))
+    seen: list[str] = []
+    real_enqueue = selector.enqueue
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        seen.append(show())
+        return real_enqueue(*args, **kwargs)
+
+    monkeypatch.setattr(selector, "enqueue", spy)
+    before = show()
+    assert say(USER, "hola") == 200
+    assert seen == ["5s"]
+    assert show() == before
