@@ -614,3 +614,31 @@ def test_a_database_failure_storing_an_owner_update_is_503(monkeypatch: pytest.M
 
     monkeypatch.setattr("autobot.owner.views.store_owner_event", down)
     assert post(say(OWNER_CHAT, "hola")) == 503
+
+
+def test_the_owner_update_is_stored_with_short_local_limits(
+    tenants: Any, providers: Providers, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The owner bot's insert has the webhook limits as a local setting of its own
+    transaction, and the connection keeps the role's limits afterwards."""
+    from django.db import connections
+
+    def show() -> str:
+        with connections["default"].cursor() as cursor:
+            cursor.execute("SHOW statement_timeout")
+            value: str = cursor.fetchone()[0]
+            return value
+
+    tenants(wa_tenant())
+    seen: list[str] = []
+    from autobot.runtime.queue import enqueue as real_enqueue
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        seen.append(show())
+        return real_enqueue(*args, **kwargs)
+
+    monkeypatch.setattr("autobot.owner.inbox.enqueue", spy)
+    before = show()
+    assert post(say(OWNER_CHAT, "hola")) == 200
+    assert seen == ["5s"]
+    assert show() == before

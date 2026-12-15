@@ -276,9 +276,11 @@ def test_database_errors_are_503(tenants: Any, monkeypatch: pytest.MonkeyPatch) 
 def test_the_store_runs_with_short_db_limits_that_are_undone(
     tenants: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The role's 60 s timeout equals gunicorn's: while a webhook stores its event the
-    session has 5 s / 2 s, and afterwards the connection is as it was."""
+    """The role's 60 s timeout equals gunicorn's: the transaction that stores an event
+    has 5 s / 2 s (set local, in the same statement that fixes the tenant), and the
+    connection is as it was afterwards without any RESET."""
     from django.db import connections
+    from django.test.utils import CaptureQueriesContext
 
     def show() -> tuple[str, str]:
         with connections["default"].cursor() as cursor:
@@ -287,43 +289,33 @@ def test_the_store_runs_with_short_db_limits_that_are_undone(
             cursor.execute("SHOW lock_timeout")
             return statement, cursor.fetchone()[0]
 
+    def store_and_show(tenant: Any, items: Any) -> int:
+        with tenant_tx(tenant.id):
+            seen.append(show())
+        return 0
+
     tenants(wa_tenant())
     before = show()
     seen: list[tuple[str, str]] = []
-    monkeypatch.setattr(views, "store", lambda *a, **k: seen.append(show()))
-    assert post_wa(fixture("whatsapp/text.json")) == 200
+    monkeypatch.setattr(views, "store", store_and_show)
+    with CaptureQueriesContext(connections["default"]) as captured:
+        assert post_wa(fixture("whatsapp/text.json")) == 200
     assert seen == [("5s", "2s")]
     assert show() == before
+    sql = [q["sql"] for q in captured.captured_queries]
+    assert not any(s.startswith("RESET") for s in sql)
+    assert sum("set_config" in s and "statement_timeout" in s for s in sql) == 1
 
 
-def test_a_failure_resetting_the_limits_drops_the_connection(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Never reuse a connection that may still carry the short limits."""
-    from types import SimpleNamespace
+def test_the_limits_do_not_leak_to_a_later_tenant_tx(tenants: Any) -> None:
+    from django.db import connections
 
-    closed: list[bool] = []
-
-    class Cursor:
-        def __init__(self) -> None:
-            self.calls = 0
-
-        def __enter__(self) -> Cursor:
-            return self
-
-        def __exit__(self, *args: object) -> None:
-            return None
-
-        def execute(self, sql: str, params: object = None) -> None:
-            self.calls += 1
-            if sql.startswith("RESET"):
-                raise OperationalError("gone")
-
-    fake = SimpleNamespace(cursor=Cursor, in_atomic_block=False, close=lambda: closed.append(True))
-    monkeypatch.setattr(views, "connections", {"default": fake})
-    with views.webhook_db_limits():
-        pass
-    assert closed == [True]
+    tenants(wa_tenant())
+    tenant = get_registry().by_slug["wa"]
+    assert post_wa(fixture("whatsapp/text.json")) == 200
+    with tenant_tx(tenant.id), connections["default"].cursor() as cursor:
+        cursor.execute("SHOW statement_timeout")
+        assert cursor.fetchone()[0] not in ("5s", "5000ms")
 
 
 # ── /health and the Admin ─────────────────────────────────────────────────

@@ -67,7 +67,6 @@ export function QueryConsole({
       <CodeEditor
         value={sql}
         onChange={onSqlChange}
-        language="sql"
         sqlSchema={sqlSchemaFrom(tables.data)}
         onRun={() => run.mutate()}
       />

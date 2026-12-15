@@ -380,3 +380,28 @@ test("says so when no process has reported its configuration", async () => {
     await card.findByText(/Ningún proceso ha informado/),
   ).toBeInTheDocument();
 });
+
+test("does not poll system in background", () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify(BASE), {
+          headers: { "Content-Type": "application/json" },
+        }),
+    ),
+  );
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <SystemPage />
+    </QueryClientProvider>,
+  );
+  const query = client.getQueryCache().find({ queryKey: ["system"] });
+  expect(
+    (query?.options as { refetchIntervalInBackground?: boolean } | undefined)
+      ?.refetchIntervalInBackground,
+  ).toBe(false);
+});

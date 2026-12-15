@@ -380,3 +380,22 @@ def test_unknown_time_and_original_event_context(tenants: Any, meta: Any, monkey
         "event_id": str(row.inbound_event_id),
         "job": "send_message",
     }
+
+
+def test_a_simple_send_reads_the_contact_with_the_message_and_does_not_lock_twice(
+    tenants: Any, meta: Any
+) -> None:
+    """The contact comes in the same query as the message, and the end of a normal send
+    updates the message with one conditional UPDATE instead of a SELECT FOR UPDATE first."""
+    from django.test.utils import CaptureQueriesContext
+
+    tenants(wa_tenant())
+    meta(ok())
+    message = a_reply()
+    with CaptureQueriesContext(connections["default"]) as captured:
+        send(message)
+    sql = [q["sql"] for q in captured.captured_queries]
+    assert reload(message).status == "sent"
+    assert not any('FROM "contact"' in s for s in sql)
+    assert sum("FOR UPDATE" in s for s in sql) == 1  # the start; not again at the end
+    assert sum('UPDATE "contact"' in s for s in sql) == 1  # still conditional, as before

@@ -51,7 +51,7 @@ def test_lost_answer_then_google_cannot_be_asked(salon: Conversation) -> None:
     assert salon.pending and salon.state == {}
     assert len(cal.created) == 1
     assert salon.notifications == []
-    cal.fail("get_event", TransientError("circuit open"), times=2)
+    cal.fail("list_events", TransientError("circuit open"), times=2)
     salon.resume().expect(nothing=True)  # still down: it says nothing and waits again
     salon.resume().expect(nothing=True)
     assert salon.pending
@@ -129,7 +129,7 @@ def test_after_all_the_waits_it_says_clearly_that_it_could_not_be_confirmed(
 def test_a_lost_job_ends_at_the_next_message(salon: Conversation) -> None:
     lost_reply(salon)
     choose(salon)
-    salon.calendar.fail("get_event", TransientError("offline"), times=50)
+    salon.calendar.fail("list_events", TransientError("offline"), times=50)
     salon.send("Lucía").expect(text=CONFIRMING)
     salon.now("2026-03-24T09:20:00+01:00")
     turn = salon.send("hola")

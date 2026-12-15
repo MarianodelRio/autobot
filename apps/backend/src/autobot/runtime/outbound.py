@@ -281,7 +281,13 @@ def send_message(tenant_id: UUID, outbound_id: UUID) -> None:
 
     breaker_open = False
     with tenant_tx(tenant.id):
-        message = OutboundMessage.objects.select_for_update().filter(id=outbound_id).first()
+        # The contact comes in the same query; only the message row is locked.
+        message = (
+            OutboundMessage.objects.select_related("contact")
+            .select_for_update(of=("self",))
+            .filter(id=outbound_id)
+            .first()
+        )
         if message is not None:
             bind(
                 tenant=tenant.slug,
@@ -344,6 +350,8 @@ def send_message(tenant_id: UUID, outbound_id: UUID) -> None:
         _observe(provider, tenant.id, outcome)
 
     with tenant_tx(tenant.id):
+        if isinstance(outcome, Sent) and _mark_sent(outbound_id, message.contact_id, outcome):
+            return
         message = OutboundMessage.objects.select_for_update().get(id=outbound_id)
         if message.status != Status.SENDING:
             # A delivery status got here first (apply_status): it knows better.
@@ -365,6 +373,25 @@ def send_message(tenant_id: UUID, outbound_id: UUID) -> None:
         retry = _record(tenant.slug, message, outcome)
     if retry is not None:
         raise retry
+
+
+def _mark_sent(outbound_id: UUID, contact_id: UUID, outcome: Sent) -> bool:
+    """The common end of a send: one conditional UPDATE instead of locking the row to
+    read its status first. In READ COMMITTED it waits for a concurrent writer (a delivery
+    status being applied) and re-checks `status = 'sending'`; False if it no longer is,
+    and the caller takes the slow path that knows what to do with each state. Same effects
+    as `_record` for a `Sent`."""
+    updated = OutboundMessage.objects.filter(id=outbound_id, status=Status.SENDING).update(
+        status=Status.SENT,
+        provider_message_id=outcome.provider_message_id,
+        sent_at=timezone.now(),
+        last_error="",
+    )
+    if not updated:
+        return False
+    # A send got through: the contact is not unreachable any more.
+    Contact.objects.filter(id=contact_id, unreachable=True).update(unreachable=False)
+    return True
 
 
 def _observe(provider: str, tenant_id: UUID, outcome: SendOutcome) -> None:

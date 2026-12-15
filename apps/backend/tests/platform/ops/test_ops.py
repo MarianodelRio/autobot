@@ -819,6 +819,38 @@ def test_record_calendar_skips_the_write_when_nothing_changed(
     assert len(writes) == 3  # already recovered: no change, no write
 
 
+def test_record_skips_the_lock_and_the_write_when_nothing_changes(
+    tenants: Any, monkeypatch: Any
+) -> None:
+    """A success over a healthy baseline (no errors, observed_at present) rewrites the
+    same value: it must not take the advisory lock nor write. A failure, a recovery
+    from errors or a sweep still go through the locked path."""
+    tenants(wa_tenant())
+    tenant_id = get_registry().by_slug["wa"].id
+    writes: list[Any] = []
+    original_set = cache.set
+
+    def tracked(*args: Any, **kwargs: Any) -> None:
+        writes.append(args[0])
+        return original_set(*args, **kwargs)
+
+    monkeypatch.setattr(cache, "set", tracked)
+    state.record(tenant_id, "main", failed=False)
+    assert len(writes) == 1  # no baseline yet: written
+    state.record(tenant_id, "main", failed=False)
+    state.record(tenant_id, "main", failed=False)
+    assert len(writes) == 1  # unchanged: nothing written
+    state.record(tenant_id, "main", failed=True)
+    assert len(writes) == 2
+    assert state.read(tenant_id, "main")["errors"] == 1
+    state.record(tenant_id, "main", failed=False)  # recovers: errors back to 0
+    assert len(writes) == 3
+    assert state.read(tenant_id, "main")["errors"] == 0
+    state.record(tenant_id, "main", failed=False, sweep=True)
+    assert len(writes) == 4
+    assert "last_sweep" in state.read(tenant_id, "main")
+
+
 @pytest.mark.django_db(databases=["default", "owner"])
 def test_audit_record_strips_nul_characters() -> None:
     from autobot.ops import audit

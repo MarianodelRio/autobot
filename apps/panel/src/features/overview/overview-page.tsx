@@ -12,23 +12,15 @@ import {
 import type { components } from "@/api/schema";
 import { AppLink } from "@/components/app-link";
 import { EmptyState } from "@/components/empty-state";
-import { ErrorState } from "@/components/error-state";
 import { KpiCard } from "@/components/kpi-card";
 import { Meter } from "@/components/meter";
 import { PageHeader } from "@/components/page-header";
-import { RefreshWarning } from "@/components/refresh-warning";
-import { type Status, StatusBadge } from "@/components/status-badge";
+import { QueryState } from "@/components/query-state";
+import { StatusBadge } from "@/components/status-badge";
 import { StatusDot } from "@/components/status-dot";
 import { TimeAgo } from "@/components/time-ago";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { TenantsTable } from "@/features/tenants/tenants-table";
 import { formatEur, formatNumber } from "@/lib/format";
 import { backupLevel, tlsLevel } from "@/lib/status-levels";
 import { useOverview } from "./use-overview";
@@ -46,25 +38,6 @@ const titles = {
   warning: "Atención",
   critical: "Estado crítico",
 };
-
-const knownStatuses = new Set<string>([
-  "ok",
-  "notice",
-  "warning",
-  "critical",
-  "unknown",
-  "active",
-  "paused",
-  "onboarding",
-  "offboarded",
-]);
-function statusLabel(value: string) {
-  return knownStatuses.has(value) ? (
-    <StatusBadge status={value as Status} />
-  ) : (
-    value
-  );
-}
 
 export function OverviewContent({ data }: { data: Overview }) {
   const { status, tenants, month, system } = data;
@@ -180,59 +153,7 @@ export function OverviewContent({ data }: { data: Overview }) {
           {data.tenant_rows.length === 0 ? (
             <EmptyState message="No hay clientes." />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {[
-                    "Negocio",
-                    "Pack",
-                    "Canal",
-                    "Estado",
-                    "Salud",
-                    "Mensajes mes",
-                    "Coste",
-                    "Última actividad",
-                  ].map((label) => (
-                    <TableHead key={label}>{label}</TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.tenant_rows.map((row) => (
-                  <TableRow key={row.slug}>
-                    <TableCell>
-                      <Link
-                        className="underline"
-                        to="/clientes/$slug"
-                        params={{ slug: row.slug }}
-                      >
-                        {row.name}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{row.pack}</TableCell>
-                    <TableCell>{row.channel}</TableCell>
-                    <TableCell>{statusLabel(row.status)}</TableCell>
-                    <TableCell title={row.health_reasons.join(" · ")}>
-                      {statusLabel(row.health)}
-                    </TableCell>
-                    <TableCell>
-                      {formatNumber(row.inbound_month)} /{" "}
-                      {formatNumber(row.outbound_month)}
-                    </TableCell>
-                    <TableCell>
-                      {formatEur(Number(row.cost_eur_month))}
-                    </TableCell>
-                    <TableCell>
-                      {row.last_activity_at ? (
-                        <TimeAgo date={row.last_activity_at} />
-                      ) : (
-                        "—"
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <TenantsTable rows={data.tenant_rows} />
           )}
         </CardContent>
       </Card>
@@ -326,18 +247,14 @@ export function OverviewContent({ data }: { data: Overview }) {
 
 export function OverviewPage() {
   const query = useOverview();
-  if (query.isPending) return <p>Cargando resumen…</p>;
-  if (!query.data)
-    return (
-      <ErrorState
-        message="No se pudo cargar el resumen."
-        onRetry={() => void query.refetch()}
-      />
-    );
   return (
-    <>
-      {query.isError && <RefreshWarning onRetry={() => void query.refetch()} />}
-      <OverviewContent data={query.data} />
-    </>
+    <QueryState
+      query={query}
+      loading="Cargando resumen…"
+      error="No se pudo cargar el resumen."
+      exactError
+    >
+      {(data) => <OverviewContent data={data} />}
+    </QueryState>
   );
 }
