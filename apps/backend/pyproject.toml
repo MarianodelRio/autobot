@@ -70,6 +70,9 @@ DJANGO_SETTINGS_MODULE = "config.settings_dev"
 pythonpath = ["src"]
 testpaths = ["tests"]
 addopts = "--strict-markers"
+filterwarnings = [
+    "ignore:The `nb_seconds` parameter is deprecated:DeprecationWarning",
+]
 markers = [
     "db: needs PostgreSQL (applied automatically to anything requesting django_db)",
     "contract: contract test against a simulated external provider",
