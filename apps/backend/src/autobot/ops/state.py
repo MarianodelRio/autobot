@@ -25,8 +25,16 @@ def record(tenant_id: UUID, channel: str, *, failed: bool, sweep: bool = False) 
     Values contain counts and timestamps, never exceptions or calendar/customer ids.
     A success resets the consecutive failure counter; only a completed sweep updates
     last_sweep. The observation baseline detects a sweep that never completed.
+
+    A success over a baseline that already says "no errors" would rewrite the same value
+    (almost every message): that case skips the lock and the write. If another process
+    raised `errors` meanwhile, the read sees it and the locked path resets it.
     """
     name = key(tenant_id, channel)
+    if not failed and not sweep:
+        data = read(tenant_id, channel)
+        if "observed_at" in data and int(data.get("errors", 0)) == 0:
+            return
     lock = int.from_bytes(hashlib.sha256(name.encode()).digest()[:8], signed=True)
     with transaction.atomic():
         with connection.cursor() as cursor:

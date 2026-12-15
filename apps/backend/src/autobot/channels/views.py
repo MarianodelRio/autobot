@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from django.db import DataError, connections
+from django.db import DataError
 from django.db import Error as DatabaseError
 from django.http import HttpRequest, HttpResponse
 from django.views.decorators.csrf import csrf_exempt
@@ -37,6 +37,7 @@ from autobot.tenancy.schema import (
     WhatsAppChannel,
     WhatsAppSecrets,
 )
+from autobot.tenancy.tx import request_db_limits
 
 log = logging.getLogger(__name__)
 
@@ -90,28 +91,18 @@ def webhook_db_limits() -> Iterator[None]:
     update, so a slow or locked database fails fast (a `DatabaseError`, answered 503)
     instead of holding one of the few gunicorn threads for 60 s.
 
-    Session-level, undone on exit: `tenant_tx` is a durable atomic block, so the limits
-    cannot be `SET LOCAL` inside it. It only runs on the web request path (`receive` and
-    the owner bot's webhook); workers and `telegram_poll` never enter it, so they keep
-    the role's timeout. If the reset fails the connection is dropped, never reused with
-    the short limits."""
-    connection = connections["default"]
-    with connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT set_config('statement_timeout', %s, false),"
-            " set_config('lock_timeout', %s, false)",
-            [WEBHOOK_STATEMENT_TIMEOUT, WEBHOOK_LOCK_TIMEOUT],
-        )
+    It runs no SQL: it only tells the next transaction (`tenant_tx`, or the owner bot's
+    insert through `apply_request_limits`) to set them with `set_config(..., true)` in
+    the statement that opens it, and the COMMIT or ROLLBACK undoes them, so a connection
+    is never left with the short limits. It only runs on the web request path (`receive`
+    and the owner bot's webhook); workers and `telegram_poll` never enter it, so they
+    keep the role's timeout. A webhook that stores nothing (an offboarded tenant, an
+    update without items) does not touch the database at all."""
+    token = request_db_limits.set((WEBHOOK_STATEMENT_TIMEOUT, WEBHOOK_LOCK_TIMEOUT))
     try:
         yield
     finally:
-        try:
-            with connection.cursor() as cursor:
-                cursor.execute("RESET statement_timeout")
-                cursor.execute("RESET lock_timeout")
-        except DatabaseError:
-            if not connection.in_atomic_block:
-                connection.close()
+        request_db_limits.reset(token)
 
 
 def storage_failure(error: Exception, what: str) -> HttpResponse:

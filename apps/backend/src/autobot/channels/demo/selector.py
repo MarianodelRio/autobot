@@ -55,7 +55,7 @@ from autobot.runtime.locks import demo_user_lock
 from autobot.runtime.models import Channel, DemoEvent, DemoSession, OutboundMessage
 from autobot.runtime.queue import enqueue
 from autobot.tenancy.registry import LoadedTenant, get_registry, tenant_by_id
-from autobot.tenancy.tx import tenant_tx
+from autobot.tenancy.tx import apply_request_limits, tenant_tx
 from core.errors import TransientError
 from core.limits import MAX_ID_BYTES, plan_sends
 from core.replies import Reply, Text
@@ -115,6 +115,7 @@ def store_event(door: Door, item: InboundItem) -> bool:
     event_id = uuid.uuid7()
     bind(channel=str(door.channel), event_id=str(event_id))
     with transaction.atomic(using="default"), connections["default"].cursor() as cursor:
+        apply_request_limits(cursor)
         cursor.execute(
             INSERT_EVENT,
             [
