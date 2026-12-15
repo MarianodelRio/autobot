@@ -139,9 +139,9 @@ El pack devuelve un `PackResult`: respuestas (`Reply`), estado nuevo y acciones 
 
 `apps/backend/src/autobot/runtime/outbound.py` (`send_message`), en `worker-outbound`:
 
-1. **tx:** bloquea la fila (`select_for_update`). Si ya pasó su `expires_at` (30 minutos una respuesta; hasta 24 h un recordatorio), la deja `expired` sin enviarla (una respuesta caducada se sustituye por una disculpa). Si no, traduce la respuesta al formato del proveedor con el adaptador (`render`) y la pasa de `pending` a `sending` **confirmándolo antes de llamar**. Con el cortacircuitos del proveedor abierto, no llega a llamar: se aplaza.
+1. **tx:** bloquea la fila (`select_for_update`, solo la del mensaje; el contacto viene en la misma consulta). Si ya pasó su `expires_at` (30 minutos una respuesta; hasta 24 h un recordatorio), la deja `expired` sin enviarla (una respuesta caducada se sustituye por una disculpa). Si no, traduce la respuesta al formato del proveedor con el adaptador (`render`) y la pasa de `pending` a `sending` **confirmándolo antes de llamar**. Con el cortacircuitos del proveedor abierto, no llega a llamar: se aplaza.
 2. **Sin transacción:** `adapter.send(...)`.
-3. **tx:** guarda el resultado: `sent`, `failed`, `unknown` o vuelve a `pending` si el proveedor pidió reintentar (se reintenta hasta que caduque, sin tope de intentos).
+3. **tx:** guarda el resultado. Un envío aceptado (el caso normal) lo marca `sent` con un único `UPDATE ... WHERE status = 'sending'`; si ya no está `sending` (un estado de entrega llegó antes), bloquea la fila y decide como siempre. Resultados: `sent`, `failed`, `unknown` o vuelve a `pending` si el proveedor pidió reintentar (se reintenta hasta que caduque, sin tope de intentos).
 
 Las respuestas a un contacto salen de una en una y en orden gracias al candado `out:<h>`; los recordatorios y demás envíos proactivos usan `outp:<h>`, así que no se ordenan respecto a las respuestas ni las bloquean. El detalle de estados y por qué `unknown` no se reenvía está en [efectos e idempotencia](efectos-e-idempotencia.md#estados-de-un-envio).
 
