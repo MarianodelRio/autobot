@@ -24,7 +24,6 @@ sobre el servidor de producción (instalación dentro de la VM, el resto por SSH
 | `make dev-bootstrap` | Alias de `make local` |
 | `make dev-reset` | Exige escribir `RESET`, elimina el volumen local y repite `make local` |
 | `make tenant-import DIR=<dir> [SECRETS=<yaml>]` | Importa un directorio contra la BD local desde el host; acepta rutas con espacios |
-| `make dev-activity` | `manage.py seed_dev_activity`: actividad falsa y realista (mensajes, respuestas, avisos, incidencias abiertas, reabiertas y cerradas, envíos `unknown` y rechazados, un trabajo fallido y muestras de sistema) para ver el panel con datos; se niega fuera de `local` |
 | `make ngrok` | Abre el túnel al puerto 8000 con tu dominio reservado de ngrok |
 | `make down` | Para los contenedores |
 | `make status` | `docker compose ps` |
@@ -41,7 +40,7 @@ sobre el servidor de producción (instalación dentro de la VM, el resto por SSH
 | `make test` | `uv run pytest` |
 | `make test-fast` | `pytest -m "not db"`, sin base de datos levantada |
 | `make test-afectados` | `pytest` solo de los tests afectados por el cambio frente a `origin/main` (`apps/backend/tests/helpers/afectados.py`); toda la suite si el cambio toca algo común (`conftest.py`, migraciones, `config/`…). Avisa si la rama va por detrás de `origin/main`. Es el `test` de `.factory/config.toml`: la suite entera la pasa la CI del PR |
-| `make test-db` | Crea o pone al día la BD de test de este checkout dentro del contenedor `db` (`init-roles.sh` con `POSTGRES_TEST_DB`): `test_autobot` en el checkout principal, una propia con sufijo en un worktree de git. La ejecuta el setup de `orca.yaml` |
+| `make test-db` | Crea o pone al día la BD de test de este checkout dentro del contenedor `db` (`init-roles.sh` con `POSTGRES_TEST_DB`; `POSTGRES_TEST_DB_WORKERS` añade una base por worker de xdist, solo la CI): `test_autobot` en el checkout principal, una propia con sufijo en un worktree de git. La ejecuta el setup de `orca.yaml` |
 | `make test-db-drop` | Borra la BD de test propia de un worktree; se niega con la del checkout principal |
 | `make check-prod-config` | Ejecuta `apps/backend/src/tools/ops/check_prod_config.py`: prueba el allowlist de Caddy contra un *upstream* local y el endurecimiento del compose de producción (credenciales por servicio, capacidades, redes) |
 | `make check` | Puerta de calidad del backend: `make lint-backend`, `make typecheck-backend` y `make test` (`ruff check`, `ruff format --check`, `import-linter`, `mypy`, `pytest`) |
@@ -151,7 +150,6 @@ también se puede pasar en la línea de comandos.
 | `dataset_library list <pack> <dataset>` | Lista, en JSON, la última versión de cada entrada de la biblioteca (nombre, versión, resumen, autor), nunca su contenido |
 | `dataset_library current-sha <pack> <dataset> <nombre>` | Imprime el `sha256` vigente de esa entrada, o nada si no existe; para construir `--base-sha` |
 | `seed_demos` | Crea los demos de las plantillas solo si no tienen versiones; conserva los cambios posteriores y no recrea un demo eliminado |
-| `seed_dev_activity [--days N] [--reset]` | Crea actividad falsa en local (mensajes, avisos, incidencias, un trabajo fallido, muestras de sistema); sin `--days`, los transcurridos del mes en curso. Con `--reset`, borra antes lo que creó. Se niega fuera de `local` |
 | `tenant_status <slug> pause\|resume\|offboard` | Cambia el estado y crea una versión auditada; la baja exige escribir exactamente el slug |
 | `panel_user create <usuario>` | Crea el usuario único del panel: contraseña (dos veces, con los validadores de Django) y un TOTP confirmado; muestra la URI `otpauth://` y su QR en ASCII una sola vez |
 | `panel_user reset-totp <usuario>` | Sustituye el dispositivo TOTP; lo muestra una sola vez |

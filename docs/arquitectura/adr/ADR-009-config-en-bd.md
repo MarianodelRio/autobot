@@ -46,8 +46,8 @@ fija las decisiones de arquitectura.
 - **Cada pack trae su plantilla** (`Pack.template`): un documento de demo completo y, si
   el pack tiene datasets, sus ficheros iniciales. Los demos se siembran desde la plantilla
   (`seed_demos`) solo si el tenant no tiene ninguna versión; después, la verdad es la base
-  y se editan en el panel. La plantilla es también el punto de partida del asistente de
-  alta de un negocio nuevo.
+  y se editan en el panel. La plantilla es también el punto de partida del alta de un
+  negocio nuevo.
 - **Baja y purga.** Dar de baja (`offboarded`) por comando (`tenant_status <slug>
   offboard`) o, para un negocio pausado o en alta, desde el borrado del panel, que lo
   hace por su cuenta. La purga (`tenant_purge`, o «Eliminar cliente» en el panel) borra

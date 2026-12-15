@@ -297,8 +297,7 @@ def send_ops_alert(
                 if last_case_at is not None or (event and case_count is None):
                     changes["last_case_at"] = last_case_at or now
                 if details is not None:
-                    # Merged, not replaced: keys ops_check does not write survive (e.g.
-                    # the `seed_dev_activity` mark that `--reset` deletes by).
+                    # Merged, not replaced: keys ops_check does not write survive.
                     changes["details"] = {**existing.details, **details}
                 if event and existing.review_watermark is None:
                     # Converted from a condition: the bound the panel already used for it.

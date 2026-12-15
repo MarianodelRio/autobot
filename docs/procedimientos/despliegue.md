@@ -92,10 +92,11 @@ siempre, en paralelo, y `image` espera a todos:
 | Job | Qué comprueba |
 |---|---|
 | `lint` | Que no haya datos de clientes ni ficheros de `var/` en git; `ruff check` y `ruff format --check`; `shellcheck` de `deploy/scripts/*.sh`, `deploy/postgres/*.sh` y `apps/backend/src/tools/*/*.sh`; `mypy`; `import-linter` (capas de `core`, `integrations` y `packs`) |
-| `test` | PostgreSQL 18 de servicio con los roles de `init-roles.sh`; `pytest`; `makemigrations --check` y `lintmigrations`; que `apps/panel/openapi.json` esté al día con el backend |
+| `test` | PostgreSQL 18 de servicio con los roles de `init-roles.sh`; `pytest` con 4 workers de xdist, cada uno con su base de test (`test_autobot_gw0` a `gw3`); `makemigrations --check` y `lintmigrations`; que `apps/panel/openapi.json` esté al día con el backend |
 | `changes` | Decide qué jobs pesados hacen falta (arriba); no comprueba nada |
 | `audit` | `pip-audit` sobre las dependencias bloqueadas de `uv.lock` y `pnpm audit --prod --audit-level high` sobre las del panel. Corre siempre |
 | `secrets-scan` | `gitleaks` sobre todo el historial de git, con `.gitleaks.toml` |
+| `image-scan` | Solo en PR: construye las dos imágenes y las analiza con Trivy, en paralelo con los demás jobs |
 | `dockerfile-lint` | `hadolint` sobre los dos Dockerfile y `actionlint` sobre los workflows |
 | `forbidden-terms` | `deploy/scripts/check-forbidden-terms.py`: ningún fichero versionado contiene nombres de clientes reales (solo se guardan sus hashes) |
 | `panel` | En `apps/panel/`: tipos de la API (`schema.d.ts`) y `routeTree.gen.ts` versionados y al día, `biome`, `tsc`, `vitest` y el build |
@@ -106,10 +107,13 @@ siempre, en paralelo, y `image` espera a todos:
     `apps/backend/Dockerfile`, y las de Caddy salen de `compose.prod.yaml` y de
     `apps/panel/Dockerfile`: al subir una de esas versiones, el CI la valida sola.
 
-### Job `image`
+### Jobs `image-scan` e `image`
 
-Construye dos imágenes con la caché de GitHub Actions, las analiza con Trivy y, solo si el
-análisis pasa, las publica. Se etiquetan con el SHA completo:
+Los dos usan la acción local `.github/actions/build-scan-images`: construyen dos imágenes
+con la caché de GitHub Actions y las analizan con Trivy. En un PR corre `image-scan`, sin
+esperar a los tests y sin publicar nada. En `main` corre `image`, que espera a todas las
+puertas y, solo si el análisis pasa, publica las mismas imágenes que ha construido y
+analizado en ese job. Se etiquetan con el SHA completo:
 
 - `ghcr.io/<propietario>/autobot:<sha>` desde `apps/backend/Dockerfile`: web y workers.
 - `ghcr.io/<propietario>/autobot-panel:<sha>` desde `apps/panel/Dockerfile`: la SPA y su

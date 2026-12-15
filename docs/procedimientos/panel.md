@@ -58,13 +58,13 @@ Reúne el alta y la edición del documento en una sola pestaña
 - **Guardar:** una sola barra abajo; cada guardado es una versión nueva y solo envía lo que
   cambiaste, así que los valores por defecto del pack que nadie tocó siguen al día.
 
-### Asistente de alta de un cliente
+### Alta de un cliente
 
-`Clientes → Nuevo cliente` crea un negocio en `onboarding` en cinco pasos: pack, datos
-básicos (nombre, slug, zona horaria y canal), configuración precargada con la plantilla del
-pack, datasets (solo `bus`, elegidos de la biblioteca: [horarios-bus.md](horarios-bus.md)) y
-revisión. Al crear abre su Configuración con el banner de lo que falta
-([alta-baja-negocio.md](alta-baja-negocio.md)). El progreso solo se guarda en el navegador.
+`Clientes → Nuevo cliente` crea un negocio en `onboarding` con un formulario corto: pack,
+nombre, slug, canal, zona horaria, los campos obligatorios de la plantilla del pack y, en
+`bus`, la entrada inicial de la biblioteca de horarios ([horarios-bus.md](horarios-bus.md)).
+Parte de la configuración de la plantilla del pack y al crear abre su pestaña Configuración
+con el banner de lo que falta ([alta-baja-negocio.md](alta-baja-negocio.md)).
 
 ### Avisos del cliente
 
