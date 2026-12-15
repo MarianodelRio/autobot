@@ -5,10 +5,18 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from pydantic import ValidationError
 
-from autobot.tenancy.models import ConfigRevision
-from autobot.tenancy.registry import TenantSource, load_registry, sources_from_database
+from autobot.tenancy.models import ConfigRevision, Tenant, TenantDocumentVersion
+from autobot.tenancy.registry import (
+    TenantSource,
+    identity_keys,
+    load_registry,
+    read_config,
+    sources_from_database,
+)
+from autobot.tenancy.schema import TenantDocument
 from autobot.tenancy.store.errors import StoreError, validated_document, validation_error
 from packs import registry as packs_registry
 
@@ -17,6 +25,23 @@ INVALID = "La configuración no es válida"
 
 def current_sources(alias: str = "owner") -> list[TenantSource]:
     return sources_from_database(alias)[1]
+
+
+def source_of(slug: str, alias: str = "owner") -> TenantSource | None:
+    """The source of one tenant only: its document, datasets and secrets, without reading
+    nor decrypting those of the others."""
+    ids = list(Tenant.objects.using(alias).filter(slug=slug).values_list("id", flat=True))
+    if not ids:
+        return None
+    sources = read_config(alias, fingerprints=False, only=ids).sources
+    return sources[0] if sources else None
+
+
+def require_source(slug: str) -> TenantSource:
+    source = source_of(slug)
+    if source is None:
+        raise StoreError("not_found", "No se encuentra el negocio")
+    return source
 
 
 def find_source(slug: str, sources: list[TenantSource]) -> TenantSource:
@@ -37,23 +62,67 @@ def _calendar_key(document: Mapping[str, Any]) -> str | None:
     return value.strip().lower() if isinstance(value, str) and value.strip() else None
 
 
-def _reject_shared_calendar(document: Mapping[str, Any], others: list[TenantSource]) -> None:
+def _latest_documents(excluding: Any) -> QuerySet[TenantDocumentVersion]:
+    """The current document row of every tenant but `excluding` (its id)."""
+    newer = TenantDocumentVersion.objects.using("owner").filter(
+        tenant_id=OuterRef("tenant_id"), version__gt=OuterRef("version")
+    )
+    return (
+        TenantDocumentVersion.objects.using("owner")
+        .filter(~Exists(newer))
+        .exclude(tenant_id=excluding)
+    )
+
+
+def _same_id(document: Any, tenant_id: Any) -> bool:
+    return isinstance(document, dict) and str(document.get("id")) == str(tenant_id)
+
+
+def _reject_shared_calendar(document: Mapping[str, Any]) -> None:
     """Two businesses on one Google calendar would book over each other's events and
     read each other's appointments: refuse it at save time. Offboarded businesses no
-    longer use theirs, so they do not count."""
+    longer use theirs, so they do not count. Only the documents that mention this
+    calendar are read: the database narrows them down and the exact comparison is made
+    here, as it always was."""
     mine = _calendar_key(document)
     if mine is None or document.get("status") == "offboarded":
         return
-    for other in others:
-        other_doc = other.document
+    rows = _latest_documents(document["id"]).filter(document__config__calendar_id__icontains=mine)
+    for row in rows.values_list("document", flat=True):
         if (
-            isinstance(other_doc, dict)
-            and other_doc.get("status") != "offboarded"
-            and _calendar_key(other_doc) == mine
+            isinstance(row, dict)
+            and not _same_id(row, document["id"])
+            and row.get("status") != "offboarded"
+            and _calendar_key(row) == mine
         ):
             raise StoreError(
                 "validation_error", INVALID, ["config.calendar_id: ya lo usa otro negocio"]
             )
+
+
+def _repeated_identity(document: TenantDocument) -> list[str]:
+    """Which of the keys that identify the candidate (`public_id`, `phone_number_id`)
+    another tenant already holds. Only the documents that share a value are read; an
+    offboarded business still counts (its number and public id stay reserved), and one
+    whose document does not validate does not (it is left out of the registry)."""
+    keys = {name: value for name, value in identity_keys(document) if name != "id"}
+    if not keys:
+        return []
+    narrow = Q()
+    if "public_id" in keys:
+        narrow |= Q(document__channel__public_id=keys["public_id"])
+    if "phone_number_id" in keys:
+        narrow |= Q(document__channel__phone_number_id=keys["phone_number_id"])
+    taken: set[str] = set()
+    for row in _latest_documents(document.id).filter(narrow).values_list("document", flat=True):
+        if _same_id(row, document.id):
+            continue
+        try:
+            other = TenantDocument.model_validate(row)
+        except ValidationError:
+            continue
+        taken.update(name for name, value in identity_keys(other) if keys.get(name) == value)
+    return [name for name in ("public_id", "phone_number_id") if name in taken]
 
 
 def _check_pack_config(document: dict[str, Any]) -> None:
@@ -66,21 +135,18 @@ def _check_pack_config(document: dict[str, Any]) -> None:
         raise validation_error(error, "config.") from None
 
 
-def _check_registry(slug: str, candidates: list[TenantSource]) -> None:
-    """Load the registry as it would be with the candidate and refuse it if the
-    candidate comes out degraded, ambiguous or rejected."""
-    registry = load_registry(candidates, packs_registry.PACKS)
+def _check_registry(slug: str, candidate: TenantSource) -> None:
+    """Load the candidate as it would be and refuse it if it comes out degraded,
+    ambiguous or rejected. What it shares with the other tenants (`_repeated_identity`)
+    is checked apart, with queries."""
+    registry = load_registry([candidate], packs_registry.PACKS)
     tenant = registry.by_slug.get(slug)
     if slug in registry.errors or tenant is None:
         raise StoreError(
             "validation_error", "El documento no es válido", ["document: documento no válido"]
         )
-    if tenant.is_degraded or tenant.ambiguous:
-        duplicate = [
-            name
-            for name in ("id", "public_id", "phone_number_id")
-            if f"{name} repeated" in tenant.degraded
-        ]
+    duplicate = _repeated_identity(tenant.document)
+    if tenant.is_degraded or duplicate:
         # Surface the real reason (e.g. a bus town missing from its dataset)
         # instead of a generic, unhelpful message.
         details = (
@@ -91,7 +157,9 @@ def _check_registry(slug: str, candidates: list[TenantSource]) -> None:
         raise StoreError("validation_error", INVALID, details)
 
 
-def validate_candidate(source: TenantSource, sources: list[TenantSource]) -> None:
+def validate_candidate(source: TenantSource) -> None:
+    """The candidate alone, plus the few rules between businesses, under the lock of
+    `config_revision` that every write holds."""
     document = validated_document(source.document)
     source = replace(source, document=document)
     if any(not isinstance(name, str) or not 1 <= len(name) <= 64 for name in source.datasets):
@@ -99,10 +167,5 @@ def validate_candidate(source: TenantSource, sources: list[TenantSource]) -> Non
             "validation_error", "Nombre de dataset no válido", ["datasets: nombre no válido"]
         )
     _check_pack_config(document)
-    others = [
-        s
-        for s in sources
-        if not isinstance(s.document, dict) or s.document.get("id") != document["id"]
-    ]
-    _reject_shared_calendar(document, others)
-    _check_registry(document["slug"], [*others, source])
+    _reject_shared_calendar(document)
+    _check_registry(document["slug"], source)

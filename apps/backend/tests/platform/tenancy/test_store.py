@@ -18,10 +18,10 @@ from autobot.tenancy.models import (
     TenantDocumentVersion,
     TenantSecret,
 )
-from autobot.tenancy.registry import source_from_dir
+from autobot.tenancy.registry import load_registry, source_from_dir
 from autobot.tenancy.store import validate
 from packs.registry import PACKS as REGISTERED
-from tests.helpers.integration import tg_tenant
+from tests.helpers.integration import tg_tenant, wa_tenant
 from tests.platform.tenancy.helpers import PACKS, TG_SECRETS
 
 pytestmark = pytest.mark.django_db(transaction=True, databases=["default", "owner"])
@@ -432,3 +432,130 @@ def test_offboarded_business_releases_its_calendar() -> None:
     create(_salon_doc("sala", "shared@group.calendar.google.com"))
     store.change_status("sala", action="offboard", confirm_slug="sala", actor="user")
     create(_salon_doc("salb", "shared@group.calendar.google.com"))
+
+
+# ── rules between businesses: only the one that changes is validated ───────────
+
+
+def _offboard(slug: str) -> None:
+    store.change_status(slug, action="offboard", confirm_slug=slug, actor="user")
+
+
+def test_a_repeated_phone_number_id_is_rejected_with_its_error() -> None:
+    first = wa_tenant("wa1")
+    first["channel"]["phone_number_id"] = "555000111"
+    create(first)
+    second = wa_tenant("wa2")
+    second["channel"]["phone_number_id"] = "555000111"
+    with pytest.raises(store.StoreError) as error:
+        create(second)
+    assert error.value.code == "validation_error"
+    assert error.value.details == ["phone_number_id: valor repetido"]
+    assert not Tenant.objects.using("owner").filter(slug="wa2").exists()
+
+
+def test_a_repeated_public_id_and_phone_number_id_report_both_in_order() -> None:
+    first = wa_tenant("wa1")
+    first["channel"]["phone_number_id"] = "555000111"
+    create(first)
+    second = wa_tenant("wa2")
+    second["channel"]["public_id"] = first["channel"]["public_id"]
+    second["channel"]["phone_number_id"] = "555000111"
+    with pytest.raises(store.StoreError) as error:
+        create(second)
+    assert error.value.details == ["public_id: valor repetido", "phone_number_id: valor repetido"]
+
+
+def test_an_offboarded_business_keeps_its_public_id_and_number_reserved() -> None:
+    first = wa_tenant("wa1")
+    first["channel"]["phone_number_id"] = "555000111"
+    create(first)
+    _offboard("wa1")
+    same_public = wa_tenant("wa2")
+    same_public["channel"]["public_id"] = first["channel"]["public_id"]
+    with pytest.raises(store.StoreError) as public_error:
+        create(same_public)
+    assert public_error.value.details == ["public_id: valor repetido"]
+    same_phone = wa_tenant("wa3")
+    same_phone["channel"]["phone_number_id"] = "555000111"
+    with pytest.raises(store.StoreError) as phone_error:
+        create(same_phone)
+    assert phone_error.value.details == ["phone_number_id: valor repetido"]
+
+
+def test_the_same_public_id_on_another_channel_type_is_still_repeated() -> None:
+    first = create(wa_tenant("wa1"))
+    other = tg_tenant("tg2")
+    other["channel"]["public_id"] = first["channel"]["public_id"]
+    with pytest.raises(store.StoreError) as error:
+        create(other)
+    assert error.value.details == ["public_id: valor repetido"]
+
+
+def test_a_calendar_taken_by_another_business_is_rejected_when_publishing_too() -> None:
+    create(_salon_doc("sala", "shared@group.calendar.google.com"))
+    create(_salon_doc("salb", "free@group.calendar.google.com"))
+    doc = copy.deepcopy(current("salb").document)
+    doc["config"]["calendar_id"] = "Shared@Group.Calendar.Google.com"
+    with pytest.raises(store.StoreError) as error:
+        store.publish("salb", document=doc, base_version=1, actor="user", comment="steal")
+    assert error.value.details == ["config.calendar_id: ya lo usa otro negocio"]
+    assert current("salb").version == 1
+
+
+def test_an_offboarded_business_cannot_be_blocked_by_the_calendar_of_another() -> None:
+    """The calendar rule ignores an offboarded business on either side."""
+    create(_salon_doc("sala", "shared@group.calendar.google.com"))
+    _offboard("sala")
+    create(_salon_doc("salb", "shared@group.calendar.google.com"))
+    # Bringing the offboarded one back is not a publish: it stays offboarded and valid.
+    doc = copy.deepcopy(current("sala").document)
+    doc["name"] = "Renombrada"
+    store.publish("sala", document=doc, base_version=2, actor="user", comment="rename")
+
+
+def test_an_already_broken_business_does_not_stop_saving_another() -> None:
+    create()
+    create(tg_tenant("other"))
+    # Another business whose document no longer validates, and one whose config is bad.
+    broken = TenantDocumentVersion.objects.using("owner").get(tenant__slug="other")
+    document = copy.deepcopy(broken.document)
+    document["config"] = {"unknown_key": 1}
+    TenantDocumentVersion.objects.using("owner").filter(pk=broken.pk).update(document=document)
+    doc = copy.deepcopy(current().document)
+    doc["config"] = {"greeting": "Hola"}
+    assert store.publish("tg", document=doc, base_version=1, actor="user", comment="ok") == 2
+    # And a business whose document is not even a valid tenant leaves its keys free.
+    TenantDocumentVersion.objects.using("owner").filter(pk=broken.pk).update(
+        document={
+            "slug": "other",
+            "id": str(broken.tenant_id),
+            "channel": {"public_id": "pubfreed00000000"},
+        }
+    )
+    free = tg_tenant("third")
+    free["channel"]["public_id"] = "pubfreed00000000"
+    create(free)
+
+
+def test_validating_a_save_does_not_read_the_other_businesses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The other tenants' datasets and secrets are never read nor decrypted, and no pack
+    loads their data, however many there are."""
+    for slug in ("a", "b", "c"):
+        create(tg_tenant(slug), secrets=TG_SECRETS)
+    loaded: list[str] = []
+
+    def spy(sources: Any, packs: Any) -> Any:
+        loaded.extend(source.name for source in sources)
+        return load_registry(sources, packs)
+
+    monkeypatch.setattr(validate, "load_registry", spy)
+    monkeypatch.setattr(
+        validate, "current_sources", lambda *a, **k: pytest.fail("every tenant was read")
+    )
+    doc = copy.deepcopy(current("b").document)
+    doc["name"] = "Otro nombre"
+    store.publish("b", document=doc, base_version=1, actor="user", comment="rename")
+    assert loaded == ["b"]

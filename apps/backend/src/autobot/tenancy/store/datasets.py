@@ -83,14 +83,13 @@ def import_dataset(
     library_origin: LibraryOrigin | None = None,
 ) -> int | None:
     revision = validate.lock()
-    sources = validate.current_sources()
-    current = validate.find_source(slug, sources)
+    current = validate.require_source(slug)
     new_digest = files_digest(files)
     previous = latest_version(current.document["id"], name)
     if previous is not None and previous.sha256 == new_digest:
         return None
     candidate = replace(current, datasets={**current.datasets, name: files})
-    validate.validate_candidate(candidate, sources)
+    validate.validate_candidate(candidate)
     version = write_dataset(
         candidate, name, files, actor=actor, comment=comment, library_origin=library_origin
     )

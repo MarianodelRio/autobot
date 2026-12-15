@@ -93,7 +93,7 @@ Al pararse, un proceso borra su fila; si muere sin avisar, deja de contar como v
 | `datasets.py` | `import_dataset`, `write_dataset` (copias, nunca referencias). |
 | `channel_secrets.py` | `set_secrets`: valida, cifra y sustituye los secretos. |
 | `imports.py` | `import_source`: importa documento, datasets y secretos juntos. |
-| `validate.py` | `lock`, `current_sources`, `validate_candidate`. |
+| `validate.py` | `lock`, `source_of`, `current_sources`, `validate_candidate`. |
 | `revision.py` | `write_document` y `bump` del contador de revisión. |
 | `errors.py` | `StoreError` y la lista `IDENTITY`. |
 
@@ -101,17 +101,17 @@ Cada escritura sigue el mismo patrón, en una transacción con la conexión `own
 
 ```mermaid
 flowchart LR
-    L["lock()<br/>SELECT FOR UPDATE<br/>config_revision"] --> V{"validate_candidate<br/>¿el registro quedaría sano?"}
+    L["lock()<br/>SELECT FOR UPDATE<br/>config_revision"] --> V{"validate_candidate<br/>¿el negocio quedaría sano?"}
     V -->|no| X["error con el motivo real<br/>(nada se escribe)"]
     V -->|sí| W["versión nueva + espejo tenant<br/>+ revisión += 1 + auditoría"]
     W --> C["COMMIT"]
 ```
 
 1. `validate.lock()` toma la fila de `config_revision` con `SELECT FOR UPDATE`: las escrituras se serializan.
-2. Se construye un candidato y `validate_candidate` carga el registro **como quedaría** con él; si el candidato sale degradado, ambiguo o rechazado, la escritura falla con el motivo real.
+2. Se construye un candidato y `validate_candidate` carga **solo ese negocio** como quedaría (con su documento, sus datasets y sus secretos; los de los demás no se leen ni se descifran) y, con consultas bajo el mismo candado, comprueba lo que comparte con los demás; si el candidato sale degradado o repite algo, la escritura falla con el motivo real. El coste no crece con el número de negocios.
 3. Se crea una versión nueva (las anteriores no se tocan), se actualiza el espejo `tenant`, se incrementa la revisión y se registra una auditoría, todo en la misma transacción.
 
-Otras reglas de validación: un conflicto de versión (`base_version`) se rechaza, y dos negocios no pueden compartir `config.calendar_id` (los dados de baja no cuentan). Un pack que necesita datasets (`load_data`) exige elegir uno explícitamente al crear el negocio.
+Otras reglas de validación: un conflicto de versión (`base_version`) se rechaza, y dos negocios no pueden compartir `config.calendar_id` (los dados de baja no cuentan) ni `channel.public_id` ni `channel.phone_number_id` (aquí los dados de baja sí cuentan: conservan reservados sus identificadores; un negocio cuyo documento ya no valida queda fuera del registro y no reserva nada). Un pack que necesita datasets (`load_data`) exige elegir uno explícitamente al crear el negocio.
 
 ### Campos protegidos
 

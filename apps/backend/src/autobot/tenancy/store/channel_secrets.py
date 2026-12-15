@@ -62,8 +62,7 @@ def write_secret(source: TenantSource, raw: Mapping[str, str], actor: str) -> No
 @transaction.atomic(using="owner")
 def set_secrets(slug: str, *, secrets: Mapping[str, str], actor: str) -> None:
     revision = validate.lock()
-    sources = validate.current_sources()
-    current = validate.find_source(slug, sources)
+    current = validate.require_source(slug)
     channel = validated_document(current.document).get("channel")
     if channel is None or current.document.get("demo") is not None:
         raise StoreError("bad_request", NO_SECRETS_FOR_DEMO)
@@ -74,6 +73,6 @@ def set_secrets(slug: str, *, secrets: Mapping[str, str], actor: str) -> None:
     merged = {**(current.secrets or {}), **provided}
     raw = _validated(channel["type"], merged)
     candidate = replace(current, secrets=raw, secrets_error=None)
-    validate.validate_candidate(candidate, sources)
+    validate.validate_candidate(candidate)
     write_secret(candidate, raw, actor)
     bump(revision)

@@ -386,16 +386,16 @@ def test_a_failing_tenant_does_not_abort_the_check_nor_the_heartbeat(
 
     monkeypatch.setattr(httpx, "get", ping)
     broken = get_registry().by_slug["wa"]
-    checked: list[str] = []
-    real_read = state.read
+    checked: list[Any] = []
+    real_daily = health.daily
 
-    def read(tenant_id: Any, channel: str) -> dict[str, Any]:
-        if tenant_id == broken.id:
+    def daily(name: Any, *args: Any, **kwargs: Any) -> Any:
+        if name == broken.id:
             raise RuntimeError("boom with +34600000000")
-        checked.append(channel)
-        return real_read(tenant_id, channel)
+        checked.append(name)
+        return real_daily(name, *args, **kwargs)
 
-    monkeypatch.setattr(state, "read", read)
+    monkeypatch.setattr(health, "daily", daily)
     check.run()
     failed = [a for a in alerts if a[0] == "check_failed"]
     assert [a[1] for a in failed] == [broken.id]
@@ -865,3 +865,29 @@ def test_audit_record_strips_nul_characters() -> None:
     event = AuditEvent.objects.using("owner").get(action="x.y")
     assert (event.actor, event.summary) == ("ab", "unodos")
     assert event.details == {"k": ["v", {"n": "m"}]}
+
+
+# What `ops_check` may ask: a fixed part (the platform's own checks) plus a part per active
+# tenant (its transaction and its row reads). Set from a measurement with 1 and 5 tenants;
+# a query added per tenant must be a conscious decision, not a drift.
+FIXED_QUERIES = 24
+PER_TENANT_QUERIES = 23
+
+
+@pytest.mark.parametrize("count", [1, 5])
+def test_ops_check_does_not_ask_per_tenant_what_it_can_ask_once(
+    tenants: Any, alerts: Any, count: int
+) -> None:
+    from django.test.utils import CaptureQueriesContext
+
+    tenants(*[wa_tenant(f"t{i}") for i in range(count)])
+    check.collect()  # the first run writes each tenant's health snapshot and baselines
+    with CaptureQueriesContext(connection) as captured:
+        check.collect()
+    sql = [q["sql"] for q in captured.captured_queries]
+    assert len(sql) <= FIXED_QUERIES + PER_TENANT_QUERIES * count
+    for table in ("procrastinate_jobs", "owner_link"):
+        # The live jobs and the chats are read once for every tenant, not one per tenant.
+        assert len([q for q in sql if table in q and q.startswith("SELECT")]) <= 3, table
+    # One transaction per tenant: its control statements come in a single pair.
+    assert len([q for q in sql if "set_config('app.tenant_id', %s" in q]) <= count

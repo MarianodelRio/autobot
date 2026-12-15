@@ -4,7 +4,8 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from django.db import connections
+from django.db import connection, connections
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from autobot.runtime import sweeps
@@ -110,3 +111,74 @@ def test_a_paused_tenant_still_applies_delivery_statuses(tenants: Any) -> None:
     status_item = StatusItem.__new__(StatusItem)
     assert not isinstance(status_item, InboundItem)
     assert initial_status(tenant, status_item) == InboundEvent.Status.PENDING
+
+
+def test_one_query_gives_the_live_jobs_of_every_tenant(tenants: Any) -> None:
+    tenant, msg = make(tenants, "pending", 11)
+    sweeps.sweep_tenant(tenant)  # queues the send
+    live = sweeps.all_live_jobs()
+    assert live == {("send_message", str(tenant.id)): {str(msg.id)}}
+
+
+def test_a_job_queued_after_the_snapshot_is_not_queued_twice(tenants: Any) -> None:
+    """The live jobs are read before the rows: one queued in between must be seen."""
+    tenant, msg = make(tenants, "pending", 11)
+    snapshot = sweeps.all_live_jobs()  # taken before the job exists
+    assert snapshot == {}
+    sweeps.sweep_tenant(tenant)  # the job appears (as a worker retry would create it)
+    assert len([j for j in jobs() if j[0] == "send_message"]) == 1
+    assert sweeps.sweep_tenant(tenant, live=snapshot).outbound_requeued == 0
+    assert len([j for j in jobs() if j[0] == "send_message"]) == 1
+
+
+def test_a_dead_job_is_found_with_a_snapshot_too(tenants: Any) -> None:
+    tenant, _ = make(tenants, "pending", 11)
+    assert sweeps.sweep_tenant(tenant, live=sweeps.all_live_jobs()).outbound_requeued == 1
+
+
+def test_sweeping_with_a_snapshot_asks_nothing_when_all_is_alive(tenants: Any) -> None:
+    tenant, _ = make(tenants, "pending", 11)
+    sweeps.sweep_tenant(tenant)
+    live = sweeps.all_live_jobs()
+    from autobot.tenancy.tx import tenant_tx
+
+    with tenant_tx(tenant.id), CaptureQueriesContext(connection) as captured:
+        sweeps.sweep_in_tx(tenant, live=live)
+    assert not [q for q in captured.captured_queries if "procrastinate_jobs" in q["sql"]]
+
+
+def test_a_failing_sweep_does_not_stop_the_others(
+    tenants: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tenant, msg = make(tenants, "sending", 11)
+
+    def boom(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("inbound sweep broke")
+
+    monkeypatch.setattr(sweeps, "_sweep_inbound", boom)
+    from autobot.tenancy.tx import tenant_tx
+
+    with tenant_tx(tenant.id):
+        result = sweeps.sweep_in_tx(tenant)
+    assert result.outbound_unknown == 1  # the part before it is kept
+    msg.refresh_from_db(using="owner")
+    assert msg.status == "unknown"
+
+
+def test_a_failure_of_the_check_keeps_what_the_sweep_rescued(
+    tenants: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The sweeps and the row checks share a transaction: a database error in the checks
+    (it aborts whatever is not in a savepoint) must not undo the message queued again."""
+    from autobot.ops import cases, check
+
+    tenant, _ = make(tenants, "pending", 11)
+
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1/0")
+
+    monkeypatch.setattr(cases, "ambiguous", broken)
+    findings = check.collect()
+    assert [f.tenant_id for f in findings if f.kind == check.CHECK_FAILED] == [tenant.id]
+    assert len([j for j in jobs() if j[0] == "send_message"]) == 1
