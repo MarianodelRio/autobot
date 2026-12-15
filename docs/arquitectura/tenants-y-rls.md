@@ -20,7 +20,7 @@ Las tablas con RLS son `tenant`, `contact`, `conversation`, `inbound_event`, `ou
 
 ## `tenant_tx`
 
-`tenant_tx(tenant_id)` (`apps/backend/src/autobot/tenancy/tx.py`) es la **única** forma de fijar el tenant. Abre una transacción corta en la conexión `default` y ejecuta `set_config('app.tenant_id', ..., true)`, que solo vale dentro de la transacción. Dentro del bloque solo existen las filas de ese tenant; al salir sin error se limpia.
+`tenant_tx(tenant_id)` (`apps/backend/src/autobot/tenancy/tx.py`) es la **única** forma de fijar el tenant. Abre una transacción corta en la conexión `default` y ejecuta `set_config('app.tenant_id', ..., true)`, que solo vale dentro de la transacción. Dentro del bloque solo existen las filas de ese tenant; al salir, el COMMIT (o el ROLLBACK) la deshace y no queda ningún negocio fijado en la conexión, que los workers reutilizan entre trabajos. Solo dentro de otra transacción (la de un test, donde el bloque es un savepoint) se vacía además de forma explícita.
 
 Reglas de uso:
 
