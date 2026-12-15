@@ -22,7 +22,6 @@ from autobot.channels.telegram.polling import DEMO_WEBHOOK_PATH, NOTIFY_WEBHOOK_
 from autobot.channels.telegram.registration import expected_webhook_url
 from autobot.ops import cases, containers, health, incidents, queues, state, system
 from autobot.ops.models import OpsAlert, SystemSample
-from autobot.owner import links
 from autobot.runtime.cache import auth_flag_key
 from autobot.runtime.models import (
     DEMO_CHANNELS,
@@ -30,6 +29,7 @@ from autobot.runtime.models import (
     InboundEvent,
     Notification,
     OutboundMessage,
+    OwnerLink,
 )
 from autobot.runtime.notifications import (
     UNDELIVERED,
@@ -39,7 +39,7 @@ from autobot.runtime.notifications import (
     send_ops_alert,
 )
 from autobot.runtime.periodic import channels_for
-from autobot.runtime.sweeps import SweepResult, sweep_tenant
+from autobot.runtime.sweeps import LiveJobs, all_live_jobs, sweep_in_tx
 from autobot.tenancy import followers
 from autobot.tenancy.registry import LoadedTenant, get_registry
 from autobot.tenancy.tx import tenant_tx
@@ -117,13 +117,14 @@ MADRID = ZoneInfo("Europe/Madrid")
 log = logging.getLogger(__name__)
 
 
-def _sweep(tenant: LoadedTenant, now: datetime) -> SweepResult:
-    """The stuck-work sweeps of one tenant; a failing one never stops the check."""
-    try:
-        return sweep_tenant(tenant, now)
-    except Exception:
-        log.exception("sweep of tenant %s failed", tenant.slug)
-        return SweepResult()
+@dataclass(frozen=True)
+class Shared:
+    """What every tenant's check needs and is read once per run, not once per tenant."""
+
+    live: LiveJobs  # the live jobs of the sweeps (`all_live_jobs`)
+    linked: set[UUID]  # tenants whose owner has connected a notice chat
+    signals: dict[str, Any]  # runtime signals of every channel (`state.read_many`)
+    snapshots: dict[UUID | str, health.HealthSnapshot | None]  # cached health results
 
 
 def silent_threshold(received: list[datetime]) -> timedelta:
@@ -199,17 +200,159 @@ def _billing_reviewed(kind: str, tenant_id: UUID | None, month: str) -> bool:
     ).exists()
 
 
+def _check_rows(
+    tenant: LoadedTenant,
+    now: datetime,
+    out: list[Finding],
+    pending: list[tuple[str, str]],
+    marks: dict[incidents.Key, datetime],
+    shared: Shared,
+) -> tuple[list[str], int]:
+    """The tenant-transaction part of `_check_tenant` (its rows): findings appended to `out`
+    and `pending`; returns the channels with a recent auth rejection and the demo WhatsApp
+    billables."""
+    demo_wa_billable = 0
+    if (
+        tenant.document.status == "active"
+        and not tenant.is_demo
+        and tenant.main_enabled
+        and _is_silent(now)
+    ):
+        pending.append(
+            (
+                "tenant_silent",
+                "🟠 Sin mensajes de clientes desde hace más de lo habitual: revisa que"
+                " el canal sigue conectado.",
+            )
+        )
+    messages = OutboundMessage.objects.all()
+    # Messages already unknown before this version have no transition time.
+    # First observation establishes a conservative lower bound, never creation.
+    messages.filter(status="unknown", unknown_at__isnull=True).update(unknown_at=now)
+    day_ago = now - timedelta(hours=24)
+    slug = tenant.slug
+    ambiguous = cases.tally(cases.ambiguous(messages, now))
+    if ambiguous.count:
+        out.append(
+            Finding(
+                "outbound_ambiguous",
+                tenant.id,
+                f"{slug}: 🟠 {ambiguous.count} envíos sin confirmar que la conciliación"
+                " automática no resolvió.",
+                case_count=ambiguous.count,
+                last_case_at=ambiguous.last,
+            )
+        )
+    # Rejected sends, one event per error class, counted after its watermark.
+    floor = min(
+        [now - incidents.BOOTSTRAP]
+        + [
+            at
+            for (kind, tid), at in marks.items()
+            if tid == tenant.id and kind.startswith("outbound_rejected:")
+        ]
+    )
+    for cls, pairs in cases.rejected_pairs(messages, tenant, floor).items():
+        after = incidents.bound(marks, f"outbound_rejected:{cls}", tenant.id, now)
+        rejected = cases.tally(cases.rejected(messages, pairs, after))
+        if rejected.count:
+            emoji = "🟡" if cls in incidents.REJECTED_NOTICE else "🟠"
+            title = incidents.kind_info(f"outbound_rejected:{cls}").title.lower()
+            out.append(
+                Finding(
+                    f"outbound_rejected:{cls}",
+                    tenant.id,
+                    f"{slug}: {emoji} {title} ({rejected.count}).",
+                    case_count=rejected.count,
+                    last_case_at=rejected.last,
+                    details={"error_class": cls},
+                )
+            )
+    notices = Notification.objects.all()
+    # A notice is claimed `failed` before the provider is called and an ambiguous
+    # result stays so (never resent blindly). With the owner chat and the bot
+    # configured, a failed one was a rejected or ambiguous delivery. An `expired` one
+    # (still undelivered after NOTICE_TTL, i.e. the bot was unreachable for hours; a
+    # rate-limit backlog drains in seconds) is a lost notice too.
+    if bot_secrets() is not None and tenant.id in shared.linked:
+        after = incidents.bound(marks, "notification_failed", tenant.id, now)
+        lost = cases.tally(cases.lost_notices(notices, after))
+        if lost.count:
+            out.append(
+                Finding(
+                    "notification_failed",
+                    tenant.id,
+                    f"{slug}: 🟠 {lost.count} avisos al dueño fallidos, ambiguos o caducados.",
+                    case_count=lost.count,
+                    last_case_at=lost.last,
+                )
+            )
+    # Notices held because the owner never linked a chat are not failures (they go out
+    # when they link), but a real business whose owner hears nothing needs a nudge.
+    # A demo's owner is the person trying it: not checked.
+    if not tenant.is_demo and tenant.document.status == "active" and tenant.id not in shared.linked:
+        held = cases.tally(cases.held_notices(notices, now))
+        if held.count:
+            out.append(
+                Finding(
+                    "owner_unlinked",
+                    tenant.id,
+                    f"{slug}: 🟡 {held.count} avisos retenidos: el dueño no ha conectado"
+                    " su chat de avisos.",
+                    case_count=held.count,
+                    last_case_at=held.last,
+                )
+            )
+    # A demo-door rejection belongs to the platform's own credentials, not the
+    # tenant's configured main-channel credentials.
+    # Only a recent rejection counts, and only while no send of that channel has gone
+    # through since: a later success proves the credential works again.
+    auth_channels = [
+        row["channel"]
+        for row in messages.filter(last_error__startswith="auth:", created_at__gte=day_ago)
+        .values("channel")
+        .order_by()
+        .annotate(last=Max("created_at"))
+        if not messages.filter(
+            channel=row["channel"], status="sent", sent_at__gt=row["last"]
+        ).exists()
+    ]
+    channel = tenant.document.channel
+    start, month = _month(now, tenant)
+    if channel is not None and channel.type == "whatsapp":
+        count = messages.filter(channel=Channel.MAIN, billable=True, sent_at__gte=start).count()
+        if count > channel.monthly_alert_threshold and not _billing_reviewed(
+            "billing", tenant.id, month
+        ):
+            out.append(
+                Finding(
+                    "billing",
+                    tenant.id,
+                    f"{slug}: 🟡 {count} mensajes facturables de WhatsApp este mes, por"
+                    f" encima del umbral ({channel.monthly_alert_threshold}).",
+                    case_count=1,
+                    details={"month": month},
+                )
+            )
+    if tenant.is_demo:
+        demo_wa_billable += messages.filter(
+            channel=Channel.DEMO_WA, billable=True, sent_at__gte=start
+        ).count()
+    return auth_channels, demo_wa_billable
+
+
 def _check_tenant(
     tenant: LoadedTenant,
     now: datetime,
     out: list[Finding],
+    marks: dict[incidents.Key, datetime],
+    shared: Shared,
     budget: health.HealthBudget | None = None,
-    marks: dict[incidents.Key, datetime] | None = None,
 ) -> int:
     """The findings of one tenant, appended to `out`; returns its demo WhatsApp billables.
-    `marks`: the review watermarks of the table events (`_event_marks`), read once per run."""
+    `marks`: the review watermarks of the table events (`_event_marks`) and `shared`, both
+    read once per run."""
     demo_wa_billable = 0
-    marks = _event_marks() if marks is None else marks
     if tenant.document.status == "offboarded":
         return 0
     pending: list[tuple[str, str]] = []
@@ -217,155 +360,37 @@ def _check_tenant(
         pending.append(
             ("tenant_unavailable", "🔴 Tenant degradado o canal sin secretos/configuración.")
         )
-    sweep = _sweep(tenant, now)
-    # A send cut while `sending` becomes `unknown` (`outbound_ambiguous` covers it); this
-    # is only the pending ones too old to queue again.
-    if sweep.outbound_stuck:
-        pending.append(
-            (
-                "outbound_stuck",
-                "🟠 Envíos pendientes sin trabajo y demasiado antiguos para reencolarlos.",
-            )
-        )
-    if sweep.inbound_stuck:
-        pending.append(
-            (
-                "inbound_stuck",
-                "🔴 Eventos entrantes pendientes sin trabajo desde hace más de 5 minutos"
-                f" ({sweep.inbound_requeued} reencolados).",
-            )
-        )
+    failure: Exception | None = None
+    auth_channels: list[str] = []
     with tenant_tx(tenant.id):
-        if (
-            tenant.document.status == "active"
-            and not tenant.is_demo
-            and tenant.main_enabled
-            and _is_silent(now)
-        ):
+        # One transaction for the whole tenant; each part in its own savepoint, so a failing
+        # one is undone alone and never takes the other with it.
+        sweep = sweep_in_tx(tenant, now, shared.live)
+        # A send cut while `sending` becomes `unknown` (`outbound_ambiguous` covers it); this
+        # is only the pending ones too old to queue again.
+        if sweep.outbound_stuck:
             pending.append(
                 (
-                    "tenant_silent",
-                    "🟠 Sin mensajes de clientes desde hace más de lo habitual: revisa que"
-                    " el canal sigue conectado.",
+                    "outbound_stuck",
+                    "🟠 Envíos pendientes sin trabajo y demasiado antiguos para reencolarlos.",
                 )
             )
-        messages = OutboundMessage.objects.all()
-        # Messages already unknown before this version have no transition time.
-        # First observation establishes a conservative lower bound, never creation.
-        messages.filter(status="unknown", unknown_at__isnull=True).update(unknown_at=now)
-        day_ago = now - timedelta(hours=24)
-        slug = tenant.slug
-        ambiguous = cases.tally(cases.ambiguous(messages, now))
-        if ambiguous.count:
-            out.append(
-                Finding(
-                    "outbound_ambiguous",
-                    tenant.id,
-                    f"{slug}: 🟠 {ambiguous.count} envíos sin confirmar que la conciliación"
-                    " automática no resolvió.",
-                    case_count=ambiguous.count,
-                    last_case_at=ambiguous.last,
+        if sweep.inbound_stuck:
+            pending.append(
+                (
+                    "inbound_stuck",
+                    "🔴 Eventos entrantes pendientes sin trabajo desde hace más de 5 minutos"
+                    f" ({sweep.inbound_requeued} reencolados).",
                 )
             )
-        # Rejected sends, one event per error class, counted after its watermark.
-        floor = min(
-            [now - incidents.BOOTSTRAP]
-            + [
-                at
-                for (kind, tid), at in marks.items()
-                if tid == tenant.id and kind.startswith("outbound_rejected:")
-            ]
-        )
-        for cls, pairs in cases.rejected_pairs(messages, tenant, floor).items():
-            after = incidents.bound(marks, f"outbound_rejected:{cls}", tenant.id, now)
-            rejected = cases.tally(cases.rejected(messages, pairs, after))
-            if rejected.count:
-                emoji = "🟡" if cls in incidents.REJECTED_NOTICE else "🟠"
-                title = incidents.kind_info(f"outbound_rejected:{cls}").title.lower()
-                out.append(
-                    Finding(
-                        f"outbound_rejected:{cls}",
-                        tenant.id,
-                        f"{slug}: {emoji} {title} ({rejected.count}).",
-                        case_count=rejected.count,
-                        last_case_at=rejected.last,
-                        details={"error_class": cls},
-                    )
-                )
-        notices = Notification.objects.all()
-        # A notice is claimed `failed` before the provider is called and an ambiguous
-        # result stays so (never resent blindly). With the owner chat and the bot
-        # configured, a failed one was a rejected or ambiguous delivery. An `expired` one
-        # (still undelivered after NOTICE_TTL, i.e. the bot was unreachable for hours; a
-        # rate-limit backlog drains in seconds) is a lost notice too.
-        if bot_secrets() is not None and links.owner_chat(tenant.id) is not None:
-            after = incidents.bound(marks, "notification_failed", tenant.id, now)
-            lost = cases.tally(cases.lost_notices(notices, after))
-            if lost.count:
-                out.append(
-                    Finding(
-                        "notification_failed",
-                        tenant.id,
-                        f"{slug}: 🟠 {lost.count} avisos al dueño fallidos, ambiguos o caducados.",
-                        case_count=lost.count,
-                        last_case_at=lost.last,
-                    )
-                )
-        # Notices held because the owner never linked a chat are not failures (they go out
-        # when they link), but a real business whose owner hears nothing needs a nudge.
-        # A demo's owner is the person trying it: not checked.
-        if (
-            not tenant.is_demo
-            and tenant.document.status == "active"
-            and links.owner_chat(tenant.id) is None
-        ):
-            held = cases.tally(cases.held_notices(notices, now))
-            if held.count:
-                out.append(
-                    Finding(
-                        "owner_unlinked",
-                        tenant.id,
-                        f"{slug}: 🟡 {held.count} avisos retenidos: el dueño no ha conectado"
-                        " su chat de avisos.",
-                        case_count=held.count,
-                        last_case_at=held.last,
-                    )
-                )
-        # A demo-door rejection belongs to the platform's own credentials, not the
-        # tenant's configured main-channel credentials.
-        # Only a recent rejection counts, and only while no send of that channel has gone
-        # through since: a later success proves the credential works again.
-        auth_channels = [
-            row["channel"]
-            for row in messages.filter(last_error__startswith="auth:", created_at__gte=day_ago)
-            .values("channel")
-            .order_by()
-            .annotate(last=Max("created_at"))
-            if not messages.filter(
-                channel=row["channel"], status="sent", sent_at__gt=row["last"]
-            ).exists()
-        ]
-        channel = tenant.document.channel
-        start, month = _month(now, tenant)
-        if channel is not None and channel.type == "whatsapp":
-            count = messages.filter(channel=Channel.MAIN, billable=True, sent_at__gte=start).count()
-            if count > channel.monthly_alert_threshold and not _billing_reviewed(
-                "billing", tenant.id, month
-            ):
-                out.append(
-                    Finding(
-                        "billing",
-                        tenant.id,
-                        f"{slug}: 🟡 {count} mensajes facturables de WhatsApp este mes, por"
-                        f" encima del umbral ({channel.monthly_alert_threshold}).",
-                        case_count=1,
-                        details={"month": month},
-                    )
-                )
-        if tenant.is_demo:
-            demo_wa_billable += messages.filter(
-                channel=Channel.DEMO_WA, billable=True, sent_at__gte=start
-            ).count()
+        try:
+            with transaction.atomic():
+                auth_channels, billable = _check_rows(tenant, now, out, pending, marks, shared)
+            demo_wa_billable += billable
+        except Exception as e:
+            failure = e
+    if failure is not None:
+        raise failure
     for auth_channel in auth_channels:
         if auth_channel in DEMO_CHANNELS:
             # The platform's demo door: no tenant, so no slug.
@@ -380,7 +405,8 @@ def _check_tenant(
         else:
             pending.append(("auth", "🔴 Envío del canal principal rechazado por autenticación."))
     for bound_channel in channels_for(tenant):
-        signal = state.read(tenant.id, bound_channel)
+        signal = shared.signals.get(state.key(tenant.id, bound_channel))
+        signal = signal if isinstance(signal, dict) else {}
         if signal.get("calendar_unavailable") or signal.get("calendar_errors", 0) >= 3:
             pending.append(
                 (
@@ -393,7 +419,7 @@ def _check_tenant(
                 (f"errors:{bound_channel}", "🔴 El tenant acumula tres errores seguidos.")
             )
         if tenant.pack and any(p.name == "calendar_sweep" for p in tenant.pack.periodic):
-            baseline = state.sweep_baseline(tenant.id, bound_channel, now)
+            baseline = state.sweep_baseline(tenant.id, bound_channel, now, shared.signals)
             if now - baseline > timedelta(hours=1):
                 pending.append(
                     (
@@ -401,7 +427,12 @@ def _check_tenant(
                         "🟠 Barrido sin completarse desde hace más de una hora.",
                     )
                 )
-    issues = health.daily(tenant.id, lambda t=tenant: health.tenant_health(t), budget=budget)
+    issues = health.daily(
+        tenant.id,
+        lambda t=tenant: health.tenant_health(t),
+        budget=budget,
+        snapshots=shared.snapshots,
+    )
     for issue in issues:
         kind = HEALTH_KINDS.get(issue.code, f"health:{issue.code}")
         pending.append((kind, f"{issue.severity} {issue.message}"))
@@ -813,6 +844,16 @@ def collect(now: datetime | None = None) -> list[Finding]:
     # The most overdue health checks first, so what the budget leaves for the next run is
     # what is least late.
     snapshots = health.read_snapshots([t.id for t in registry.tenants])
+    shared = Shared(
+        live=all_live_jobs(),
+        linked=set(
+            OwnerLink.objects.filter(chat_id__isnull=False).values_list("tenant_id", flat=True)
+        ),
+        signals=state.read_many(
+            (t.id, channel) for t in registry.tenants for channel in channels_for(t)
+        ),
+        snapshots=snapshots,
+    )
     budget = health.HealthBudget(HEALTH_BUDGET_S)
     ordered = sorted(
         registry.tenants, key=lambda t: -health.overdue_s(t.id, snapshots.get(t.id), now)
@@ -821,7 +862,7 @@ def collect(now: datetime | None = None) -> list[Finding]:
         # One tenant's exception must not abort the check of the others nor the heartbeat.
         tenant_findings: list[Finding] = []
         try:
-            demo_wa_billable += _check_tenant(tenant, now, tenant_findings, budget, marks)
+            demo_wa_billable += _check_tenant(tenant, now, tenant_findings, marks, shared, budget)
         except Exception:
             log.exception("check of tenant %s failed", tenant.id)
             tenant_findings.append(

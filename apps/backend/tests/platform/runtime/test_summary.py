@@ -10,6 +10,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
+from django.core.cache import cache
 from django.db import connections
 from django.utils import timezone
 
@@ -382,3 +383,45 @@ def test_send_owner_summary_raises_transient_error_on_a_failed_pack_hook(tenants
         assert not Notification.objects.using("owner").exists()
     finally:
         object.__setattr__(wa.pack, "summary", original)
+
+
+def test_a_summary_already_created_is_not_looked_for_again_in_a_transaction(
+    tenants: Any, django_assert_num_queries: Any
+) -> None:
+    tenants(
+        wa_tenant("a", owner={"summary_monthly": True}, id=str(OLD_ID)),
+        wa_tenant("b", owner={"summary_monthly": True}, id=str(uuid.UUID(int=OLD_ID.int | 1))),
+    )
+    link("a")
+    link("b")
+    now = datetime(2026, 11, 15, 12, tzinfo=MADRID)
+    for slug in ("a", "b"):
+        tenant = get_registry().by_slug[slug]
+        with tenant_tx(tenant.id):
+            Notification.objects.create(
+                tenant_id=tenant.id,
+                idem_key=f"summary:{tenant.id}:2026-10",
+                kind=summary.OWNER_SUMMARY_KIND,
+                text="x",
+            )
+    assert summary.dispatch_owner_summaries(now) == 0  # Notification says so, and it is noted
+    # Next hour: one query for the chats, one for the notes, none per tenant.
+    with django_assert_num_queries(2):
+        assert summary.dispatch_owner_summaries(now) == 0
+
+
+def test_an_empty_cache_never_sends_a_second_summary(tenants: Any) -> None:
+    tenants(wa_tenant(owner={"summary_monthly": True}, id=str(OLD_ID)))
+    link("wa")
+    wa = get_registry().by_slug["wa"]
+    with tenant_tx(wa.id):
+        Notification.objects.create(
+            tenant_id=wa.id,
+            idem_key=f"summary:{wa.id}:2026-10",
+            kind=summary.OWNER_SUMMARY_KIND,
+            text="x",
+        )
+    now = datetime(2026, 11, 15, 12, tzinfo=MADRID)
+    assert summary.dispatch_owner_summaries(now) == 0
+    cache.clear()
+    assert summary.dispatch_owner_summaries(now) == 0

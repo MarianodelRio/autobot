@@ -1,6 +1,7 @@
 """Persistent, non-personal runtime signals shared by web and worker processes."""
 
 import hashlib
+from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -17,6 +18,11 @@ def key(tenant_id: UUID, channel: str) -> str:
 def read(tenant_id: UUID, channel: str) -> dict[str, Any]:
     value = cache.get(key(tenant_id, channel))
     return value if isinstance(value, dict) else {}
+
+
+def read_many(pairs: Iterable[tuple[UUID, str]]) -> dict[str, Any]:
+    """The raw cache values of many (tenant, channel) pairs in one query, by `key`."""
+    return cache.get_many([key(tenant_id, channel) for tenant_id, channel in pairs])
 
 
 def record(tenant_id: UUID, channel: str, *, failed: bool, sweep: bool = False) -> None:
@@ -39,11 +45,18 @@ def record(tenant_id: UUID, channel: str, *, failed: bool, sweep: bool = False) 
         cache.set(name, data, timeout=None)
 
 
-def sweep_baseline(tenant_id: UUID, channel: str, now: datetime) -> datetime:
+def sweep_baseline(
+    tenant_id: UUID, channel: str, now: datetime, known: Mapping[str, Any] | None = None
+) -> datetime:
+    """`known`: values already read with `read_many`; a pair found there needs no query."""
     name = key(tenant_id, channel)
-    # add establishes a baseline also for a periodic task that never ran.
-    cache.add(name, {"observed_at": now.isoformat(), "errors": 0}, timeout=None)
-    data = read(tenant_id, channel)
+    value = known.get(name) if known is not None else None
+    if isinstance(value, dict) and ("last_sweep" in value or "observed_at" in value):
+        data = value
+    else:
+        # add establishes a baseline also for a periodic task that never ran.
+        cache.add(name, {"observed_at": now.isoformat(), "errors": 0}, timeout=None)
+        data = read(tenant_id, channel)
     return datetime.fromisoformat(data.get("last_sweep") or data["observed_at"])
 
 

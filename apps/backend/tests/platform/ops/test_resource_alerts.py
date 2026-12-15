@@ -16,9 +16,8 @@ from django.utils import timezone
 
 from autobot.ops import check, health, queues, system
 from autobot.ops.models import OpsAlert, SystemSample
-from autobot.owner import links
 from autobot.runtime import notifications
-from autobot.runtime.models import Notification
+from autobot.runtime.models import Notification, OwnerLink
 from autobot.tenancy.registry import get_registry
 from autobot.tenancy.tx import tenant_tx
 from tests.helpers.disk import fake_disk
@@ -330,12 +329,10 @@ def test_old_expired_notices_do_not(tenants: Any, alerts: Any) -> None:
     assert "owner_unlinked" not in kinds(alerts)
 
 
-def test_a_linked_owner_is_not_unlinked(
-    tenants: Any, alerts: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_linked_owner_is_not_unlinked(tenants: Any, alerts: Any) -> None:
     tenants(wa_tenant())
     notice("held")
-    monkeypatch.setattr(links, "owner_chat", lambda tenant_id: 123)
+    OwnerLink.objects.create(tenant_id=get_registry().by_slug["wa"].id, chat_id=123)
     check.run()
     assert "owner_unlinked" not in kinds(alerts)
 

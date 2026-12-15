@@ -13,6 +13,7 @@ from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from django.core.cache import cache
 from django.db.models import Sum
 from procrastinate.exceptions import AlreadyEnqueued
 
@@ -25,7 +26,7 @@ from autobot.runtime.jobs import (
     SEND_NOTIFICATION,
     SEND_OWNER_SUMMARY,
 )
-from autobot.runtime.models import Channel, MetricEvent, Notification, OutboundMessage
+from autobot.runtime.models import Channel, MetricEvent, Notification, OutboundMessage, OwnerLink
 from autobot.runtime.queue import enqueue
 from autobot.tenancy.registry import LoadedTenant, get_registry, tenant_by_id
 from autobot.tenancy.tx import tenant_tx
@@ -40,6 +41,7 @@ log = logging.getLogger(__name__)
 OWNER_SUMMARY_KIND = "owner_summary"
 
 SUMMARY_LOCAL_HOUR = 12  # local time of the tenant (ADR-007)
+DONE_TTL_S = 45 * 24 * 3600  # a summary known to exist is not looked for again this month
 
 
 def previous_month(now: datetime, tz: ZoneInfo) -> tuple[datetime, datetime]:
@@ -76,8 +78,22 @@ def dispatch_owner_summaries(now: datetime) -> int:
     outage at noon be recovered later the same day, and `send_owner_summary`'s own
     idempotency key is what actually prevents a duplicate send."""
     queued = 0
-    for tenant in get_registry().tenants:
-        if not _due(tenant, now):
+    tenants = get_registry().tenants
+    # Read once for all of them, not one query per tenant and hour (the summary of a month
+    # is done from day 1 until the end of it): who has a chat, and which summaries `Notification`
+    # already proved done.
+    linked = set(
+        OwnerLink.objects.filter(chat_id__isnull=False).values_list("tenant_id", flat=True)
+    )
+    done = cache.get_many(
+        [
+            _done_key(t.id, previous_month(now, t.info.timezone)[0])
+            for t in tenants
+            if t.document.owner is not None and t.document.owner.summary_monthly
+        ]
+    )
+    for tenant in tenants:
+        if not _due(tenant, now, linked, done):
             continue
         start, _ = previous_month(now, tenant.info.timezone)
         try:
@@ -101,18 +117,33 @@ def _created_at(tenant_id: UUID) -> datetime | None:
     return datetime.fromtimestamp((tenant_id.int >> 80) / 1000, tz=UTC)
 
 
-def _due(tenant: LoadedTenant, now: datetime) -> bool:
+def _done_key(tenant_id: UUID, start: datetime) -> str:
+    return f"summary_done:{tenant_id}:{start.year}-{start.month:02d}"
+
+
+def _due(
+    tenant: LoadedTenant,
+    now: datetime,
+    linked: set[UUID] | None = None,
+    done: Mapping[str, object] | None = None,
+) -> bool:
     """Only an active, non-degraded tenant, with
     `owner.summary_monthly` and a connected chat, from its own day 1 past noon local
     time and any later day of the month, while the previous month's summary has not been
     created yet (a missed day 1, e.g. a worker outage, is recovered; the idempotency key
     stops a second one). Never for a month that ended before the tenant was created: a
     business that existed and had no activity does get its zeros, a new one gets nothing
-    until its first full month."""
+    until its first full month. `linked` and `done`: what `dispatch_owner_summaries` read for
+    all tenants at once; `done` only remembers what `Notification` (the truth) already said,
+    so an empty cache costs one query again, never a second summary."""
     owner = tenant.document.owner
     if tenant.document.status != "active" or tenant.is_degraded:
         return False
-    if owner is None or not owner.summary_monthly or links.owner_chat(tenant.id) is None:
+    if (
+        owner is None
+        or not owner.summary_monthly
+        or (tenant.id not in linked if linked is not None else links.owner_chat(tenant.id) is None)
+    ):
         return False
     local = now.astimezone(tenant.info.timezone)
     if local.day == 1 and local.hour < SUMMARY_LOCAL_HOUR:
@@ -121,8 +152,13 @@ def _due(tenant: LoadedTenant, now: datetime) -> bool:
     created = _created_at(tenant.id)
     if created is not None and created >= end:
         return False  # it did not exist in that month: nothing to sum up
+    if done is not None and _done_key(tenant.id, start) in done:
+        return False
     with tenant_tx(tenant.id):
-        return not Notification.objects.filter(idem_key=summary_key(tenant.id, start)).exists()
+        sent = Notification.objects.filter(idem_key=summary_key(tenant.id, start)).exists()
+    if sent:
+        cache.set(_done_key(tenant.id, start), True, timeout=DONE_TTL_S)
+    return not sent
 
 
 def send_owner_summary(tenant_id: UUID, year: int, month: int) -> None:

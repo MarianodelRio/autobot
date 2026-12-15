@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from django.db import connection
+from django.db import connection, transaction
 from django.utils import timezone
 
 from autobot.channels.adapters import endpoint
@@ -64,123 +64,176 @@ class SweepResult:
     continuation_requeued: int = 0  # an operation to continue later whose job was lost
 
 
-def live_jobs(task_name: str, tenant_id: UUID) -> set[str]:
-    """Ids (`outbound_id`/`event_id`) of the tenant's `todo` or `doing` jobs of a task."""
-    key = "outbound_id" if task_name == SEND_MESSAGE else "event_id"
+LiveJobs = dict[tuple[str, str], set[str]]  # (task, tenant_id) -> live ids
+
+_TASKS = (SEND_MESSAGE, PROCESS_EVENT, APPLY_STATUS, CONTINUE_EVENT)
+
+
+def all_live_jobs() -> LiveJobs:
+    """The live jobs of every tenant and sweep task in one query (`procrastinate_jobs` has
+    no RLS). It is a snapshot taken before the rows are read: a job queued after it is not
+    in it, so the sweeps look again at the few candidates before acting (`_dead`)."""
+    live: LiveJobs = {}
     with connection.cursor() as cursor:
         cursor.execute(
-            f"""SELECT args->>'{key}' FROM procrastinate_jobs
-            WHERE task_name = %s AND status IN ('todo', 'doing')
-            AND args->>'tenant_id' = %s""",
-            [task_name, str(tenant_id)],
+            """SELECT task_name, args->>'tenant_id',
+            COALESCE(args->>'outbound_id', args->>'event_id')
+            FROM procrastinate_jobs
+            WHERE status IN ('todo', 'doing') AND task_name = ANY(%s)""",
+            [list(_TASKS)],
         )
-        return {row[0] for row in cursor.fetchall()}
+        for task_name, tenant_id, item_id in cursor.fetchall():
+            live.setdefault((task_name, tenant_id), set()).add(item_id)
+    return live
 
 
-def sweep_tenant(tenant: LoadedTenant, now: datetime | None = None) -> SweepResult:
-    now = now or timezone.now()
-    unknown, requeued, stuck = _sweep_outbound(tenant, now)
-    in_requeued, in_stuck = _sweep_inbound(tenant, now)
-    return SweepResult(
-        unknown, requeued, stuck, in_requeued, in_stuck, _sweep_continuations(tenant)
-    )
+def _dead(
+    tasks: tuple[str, ...], tenant_id: UUID, live: LiveJobs | None, ids: set[str]
+) -> set[str]:
+    """Of `ids` (candidates read from the tenant's rows), those with no live job of any of
+    `tasks`. The snapshot only discards the alive ones; what is left is checked again with
+    one query, so a job queued after the snapshot never gets its row queued twice."""
+    live = live or {}
+    candidates = ids.copy()
+    for task in tasks:
+        candidates -= live.get((task, str(tenant_id)), set())
+    if not candidates:
+        return set()
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """SELECT COALESCE(args->>'outbound_id', args->>'event_id') FROM procrastinate_jobs
+            WHERE task_name = ANY(%s) AND status IN ('todo', 'doing')
+            AND args->>'tenant_id' = %s
+            AND COALESCE(args->>'outbound_id', args->>'event_id') = ANY(%s)""",
+            [list(tasks), str(tenant_id), sorted(candidates)],
+        )
+        return candidates - {row[0] for row in cursor.fetchall()}
 
 
-def _sweep_outbound(tenant: LoadedTenant, now: datetime) -> tuple[int, int, int]:
-    unknown = requeued = stuck = 0
-    alive = live_jobs(SEND_MESSAGE, tenant.id)
+def sweep_tenant(
+    tenant: LoadedTenant, now: datetime | None = None, live: LiveJobs | None = None
+) -> SweepResult:
     with tenant_tx(tenant.id):
-        rows = list(
-            OutboundMessage.objects.select_for_update(skip_locked=True)
-            .select_related("contact")
-            .filter(
-                status__in=[OutboundMessage.Status.SENDING, OutboundMessage.Status.PENDING],
-                created_at__lt=now - OUTBOUND_STUCK_AFTER,
-            )
-            .order_by("created_at")[:MAX_PER_SWEEP]
+        return sweep_in_tx(tenant, now, live)
+
+
+def sweep_in_tx(
+    tenant: LoadedTenant, now: datetime | None = None, live: LiveJobs | None = None
+) -> SweepResult:
+    """The three sweeps inside the caller's `tenant_tx`. Each one runs in a savepoint: a
+    failing one is logged and undone without stopping the others nor the caller's work."""
+    now = now or timezone.now()
+    unknown = requeued = stuck = in_requeued = in_stuck = continued = 0
+    try:
+        with transaction.atomic():
+            unknown, requeued, stuck = _sweep_outbound(tenant, now, live)
+    except Exception:
+        log.exception("outbound sweep of tenant %s failed", tenant.slug)
+    try:
+        with transaction.atomic():
+            in_requeued, in_stuck = _sweep_inbound(tenant, now, live)
+    except Exception:
+        log.exception("inbound sweep of tenant %s failed", tenant.slug)
+    try:
+        with transaction.atomic():
+            continued = _sweep_continuations(tenant, live)
+    except Exception:
+        log.exception("continuation sweep of tenant %s failed", tenant.slug)
+    return SweepResult(unknown, requeued, stuck, in_requeued, in_stuck, continued)
+
+
+def _sweep_outbound(
+    tenant: LoadedTenant, now: datetime, live: LiveJobs | None
+) -> tuple[int, int, int]:
+    unknown = requeued = stuck = 0
+    rows = list(
+        OutboundMessage.objects.select_for_update(skip_locked=True)
+        .select_related("contact")
+        .filter(
+            status__in=[OutboundMessage.Status.SENDING, OutboundMessage.Status.PENDING],
+            created_at__lt=now - OUTBOUND_STUCK_AFTER,
         )
-        for message in rows:
-            if str(message.id) in alive:
-                continue
-            if message.status == OutboundMessage.Status.SENDING:
-                message.status = OutboundMessage.Status.UNKNOWN
-                message.unknown_at = now
-                message.last_error = "stuck while sending: no job left"
-                message.save(update_fields=["status", "unknown_at", "last_error"])
-                log.warning("outbound %s was stuck sending: left unknown", message.id)
-                unknown += 1
-            elif message.created_at >= now - OUTBOUND_REQUEUE_WINDOW:
-                enqueue(
-                    SEND_MESSAGE,
-                    {"tenant_id": str(tenant.id), "outbound_id": str(message.id)},
-                    queue=OUTBOUND,
-                    lock=message_lock(tenant.id, message),
-                    priority=send_priority(message.kind),
-                )
-                log.warning("outbound %s was pending with no job: queued again", message.id)
-                requeued += 1
-            else:
-                stuck += 1
+        .order_by("created_at")[:MAX_PER_SWEEP]
+    )
+    dead = _dead((SEND_MESSAGE,), tenant.id, live, {str(m.id) for m in rows})
+    for message in rows:
+        if str(message.id) not in dead:
+            continue
+        if message.status == OutboundMessage.Status.SENDING:
+            message.status = OutboundMessage.Status.UNKNOWN
+            message.unknown_at = now
+            message.last_error = "stuck while sending: no job left"
+            message.save(update_fields=["status", "unknown_at", "last_error"])
+            log.warning("outbound %s was stuck sending: left unknown", message.id)
+            unknown += 1
+        elif message.created_at >= now - OUTBOUND_REQUEUE_WINDOW:
+            enqueue(
+                SEND_MESSAGE,
+                {"tenant_id": str(tenant.id), "outbound_id": str(message.id)},
+                queue=OUTBOUND,
+                lock=message_lock(tenant.id, message),
+                priority=send_priority(message.kind),
+            )
+            log.warning("outbound %s was pending with no job: queued again", message.id)
+            requeued += 1
+        else:
+            stuck += 1
     return unknown, requeued, stuck
 
 
-def _sweep_inbound(tenant: LoadedTenant, now: datetime) -> tuple[int, int]:
+def _sweep_inbound(tenant: LoadedTenant, now: datetime, live: LiveJobs | None) -> tuple[int, int]:
     requeued = stuck = 0
-    alive = live_jobs(PROCESS_EVENT, tenant.id) | live_jobs(APPLY_STATUS, tenant.id)
-    with tenant_tx(tenant.id):
-        events = list(
-            InboundEvent.objects.filter(
-                status=InboundEvent.Status.PENDING,
-                received_at__lt=now - INBOUND_STUCK_AFTER,
-            ).order_by("received_at")[:MAX_PER_SWEEP]
-        )
-        for event in events:
-            if str(event.id) in alive:
-                continue
-            stuck += 1
-            if event.received_at < now - INBOUND_REQUEUE_WINDOW or not isinstance(
-                event.payload, dict
-            ):
-                log.error("inbound event %s pending with no job: not queued again", event.id)
-                continue
-            try:
-                ep = endpoint(tenant, event.channel)
-                item = parse_stored(ep.adapter, event.payload, ep.channel)
-            except Exception as e:  # a payload that no longer parses: a person looks at it
-                log.error("inbound event %s not queued again: %s", event.id, type(e).__name__)
-                continue
-            ids = {"tenant_id": str(tenant.id), "event_id": str(event.id)}
-            if isinstance(item, InboundItem):
-                lock = conversation_lock(tenant.id, event.channel, item.external_id)
-                enqueue(PROCESS_EVENT, ids, queue=process_event_queue(tenant.pack), lock=lock)
-            else:
-                enqueue(APPLY_STATUS, ids, queue=INBOUND)
-            log.warning("inbound event %s was pending with no job: queued again", event.id)
-            requeued += 1
+    events = list(
+        InboundEvent.objects.filter(
+            status=InboundEvent.Status.PENDING,
+            received_at__lt=now - INBOUND_STUCK_AFTER,
+        ).order_by("received_at")[:MAX_PER_SWEEP]
+    )
+    dead = _dead((PROCESS_EVENT, APPLY_STATUS), tenant.id, live, {str(e.id) for e in events})
+    for event in events:
+        if str(event.id) not in dead:
+            continue
+        stuck += 1
+        if event.received_at < now - INBOUND_REQUEUE_WINDOW or not isinstance(event.payload, dict):
+            log.error("inbound event %s pending with no job: not queued again", event.id)
+            continue
+        try:
+            ep = endpoint(tenant, event.channel)
+            item = parse_stored(ep.adapter, event.payload, ep.channel)
+        except Exception as e:  # a payload that no longer parses: a person looks at it
+            log.error("inbound event %s not queued again: %s", event.id, type(e).__name__)
+            continue
+        ids = {"tenant_id": str(tenant.id), "event_id": str(event.id)}
+        if isinstance(item, InboundItem):
+            lock = conversation_lock(tenant.id, event.channel, item.external_id)
+            enqueue(PROCESS_EVENT, ids, queue=process_event_queue(tenant.pack), lock=lock)
+        else:
+            enqueue(APPLY_STATUS, ids, queue=INBOUND)
+        log.warning("inbound event %s was pending with no job: queued again", event.id)
+        requeued += 1
     return requeued, stuck
 
 
-def _sweep_continuations(tenant: LoadedTenant) -> int:
+def _sweep_continuations(tenant: LoadedTenant, live: LiveJobs | None) -> int:
     requeued = 0
-    alive = live_jobs(CONTINUE_EVENT, tenant.id)
-    with tenant_tx(tenant.id):
-        pending = list(
-            Conversation.objects.filter(pending_until__isnull=False).order_by("pending_until")[
-                :MAX_PER_SWEEP
-            ]
+    pending = list(
+        Conversation.objects.filter(pending_until__isnull=False).order_by("pending_until")[
+            :MAX_PER_SWEEP
+        ]
+    )
+    dead = _dead((CONTINUE_EVENT,), tenant.id, live, {str(c.pending_event_id) for c in pending})
+    for conversation in pending:
+        if str(conversation.pending_event_id) not in dead:
+            continue
+        contact = Contact.objects.get(id=conversation.contact_id)
+        enqueue(
+            CONTINUE_EVENT,
+            {"tenant_id": str(tenant.id), "event_id": str(conversation.pending_event_id)},
+            queue=process_event_queue(tenant.pack),
+            lock=conversation_lock(tenant.id, contact.channel, contact.external_id),
         )
-        for conversation in pending:
-            if str(conversation.pending_event_id) in alive:
-                continue
-            contact = Contact.objects.get(id=conversation.contact_id)
-            enqueue(
-                CONTINUE_EVENT,
-                {"tenant_id": str(tenant.id), "event_id": str(conversation.pending_event_id)},
-                queue=process_event_queue(tenant.pack),
-                lock=conversation_lock(tenant.id, contact.channel, contact.external_id),
-            )
-            log.warning(
-                "continuation of event %s had no job: queued again", conversation.pending_event_id
-            )
-            requeued += 1
+        log.warning(
+            "continuation of event %s had no job: queued again", conversation.pending_event_id
+        )
+        requeued += 1
     return requeued
