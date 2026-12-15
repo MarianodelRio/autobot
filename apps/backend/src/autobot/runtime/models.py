@@ -76,9 +76,21 @@ class Conversation(TenantScoped):
     state_version = models.IntegerField(null=True, blank=True)
     last_inbound_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
+    # An operation the pack asked to continue later (ADR-033): the event it started with and
+    # the moment its window ends. Platform-owned, outside `state`, so the menu, the 30 min
+    # expiry and a version change cannot erase it.
+    pending_event_id = models.UUIDField(null=True, blank=True)
+    pending_until = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "conversation"
+        indexes = [
+            models.Index(
+                fields=["pending_until"],
+                name="conversation_pending_idx",
+                condition=models.Q(pending_until__isnull=False),
+            ),
+        ]
         constraints = [
             models.UniqueConstraint(fields=["tenant", "contact"], name="conversation_contact_uniq"),
         ]

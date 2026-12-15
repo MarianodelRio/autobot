@@ -31,7 +31,7 @@ from core.clock import SystemClock
 from core.errors import TransientError
 from core.idem import IdemKeys
 from core.pack import ContactInfo, PackContext
-from integrations.google_calendar import CalendarClient
+from integrations.google_calendar import CalendarClient, credit_budget
 
 log = logging.getLogger(__name__)
 
@@ -67,6 +67,8 @@ def build_context(
     state: Mapping[str, Any],
     event_id: UUID | None,
     calendars: CalendarFactory = google_calendar,
+    last_attempt: bool = False,
+    followup: int = 0,
 ) -> PackContext:
     """A context for one pack call: a message (`event_id` set) or a periodic handler
     (`contact=None`, `state={}`, `event_id=None`)."""
@@ -104,6 +106,8 @@ def build_context(
             and tenant.document.channel.type == "whatsapp"
         ),
         log=logging.LoggerAdapter(logging.getLogger(f"packs.{tenant.pack.name}"), extra),
+        last_attempt=last_attempt,
+        followup=followup,
     )
 
 
@@ -129,17 +133,22 @@ def advisory_lock(key: str) -> Iterator[None]:
     """`pg_try_advisory_lock` in a loop for up to LOCK_TIMEOUT_S, on the default
     connection with no transaction open (a session lock outlives commits, and holding a
     transaction during the pack's external calls is forbidden). Not acquired in time →
-    `TransientError`, so the job is retried. Always released."""
+    `TransientError`, so the job is retried or, on its last attempt, the pack continues it
+    later. The time waited is credited back to the Calendar budget. Always released."""
     connection = connections["default"]
     if connection.in_atomic_block:
         raise RuntimeError("ctx.lock must not be taken inside a transaction")
     lock_id = _lock_id(key)
-    deadline = time.monotonic() + LOCK_TIMEOUT_S
+    started = time.monotonic()
+    deadline = started + LOCK_TIMEOUT_S
     with connection.cursor() as cursor:
         while True:
             cursor.execute("SELECT pg_try_advisory_lock(%s)", [lock_id])
             (acquired,) = cursor.fetchone() or (False,)
             if acquired:
+                # The wait was for other contacts, not for Google: it does not count against
+                # the message's Calendar budget (ADR-033). At most `LOCK_TIMEOUT_S` per lock.
+                credit_budget(time.monotonic() - started)
                 break
             if time.monotonic() >= deadline:
                 raise TransientError("lock not acquired in time")

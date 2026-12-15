@@ -69,6 +69,14 @@ def time_budget(seconds: float) -> Iterator[None]:
         _deadline.reset(token)
 
 
+def credit_budget(seconds: float) -> None:
+    """Give back `seconds` of the current budget (no-op without one): time the caller spent
+    waiting for something of its own (a lock) is not time Google took."""
+    deadline = _deadline.get()
+    if deadline is not None:
+        _deadline.set(deadline + seconds)
+
+
 def _remaining() -> float | None:
     deadline = _deadline.get()
     return None if deadline is None else deadline - _monotonic()

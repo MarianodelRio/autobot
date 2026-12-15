@@ -143,6 +143,7 @@ Ejemplo de `tests/packs/bus/test_escenarios.py`. Puntos a tener en cuenta:
 - `chat.now(...)` mueve el reloj. `chat.replay()` reprocesa el último mensaje con el mismo id de evento, como un reintento tras una caída.
 - Las acciones del pack se leen en `chat.notifications`, `chat.metrics`, `chat.proactive` y `chat.actions`. `chat.run_periodic(nombre)` ejecuta un `Periodic`.
 - Si el pack necesita calendario, se pasa `calendar=` con un doble en memoria (`salon` usa `FakeCalendar`, en `packs/salon/testing.py`).
+- `chat.pending` dice si el pack respondió `ContinueLater` ([ADR-033](../arquitectura/adr/ADR-033-seguir-mas-tarde-lo-que-no-se-sabe-si-ocurrio.md)); `chat.resume()` ejecuta una vuelta del seguimiento (mismo mensaje, mismo id de evento) y, agotadas las esperas o pasada la ventana con `chat.now(...)`, contesta el `expired` del pack. Un mensaje durante la espera recibe el `busy`.
 - `attempts=N` simula los reintentos de un `TransientError` antes del texto de recuperación.
 
 `salon` define la fixture en `tests/packs/salon/conftest.py` y sus escenarios la usan sin más:

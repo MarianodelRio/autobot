@@ -89,6 +89,7 @@ STALLED_RUNNING_S = {
 
 # Job names: a job is deferred by name, so modules that defer it do not import its task.
 PROCESS_EVENT = "process_event"  # (tenant_id, event_id), lock conv:<h>
+CONTINUE_EVENT = "continue_event"  # (tenant_id, event_id), lock conv:<h>, queue of process_event
 APPLY_STATUS = "apply_status"  # (tenant_id, event_id), no lock
 SEND_MESSAGE = "send_message"  # (tenant_id, outbound_id), lock out:<h> (replies) / outp:<h>
 SEND_NOTIFICATION = "send_notification"  # (tenant_id, notification_id), lock owner:<tenant>
@@ -183,6 +184,20 @@ def process_event(context: JobContext, tenant_id: str, event_id: str) -> None:
             last_attempt=is_last_attempt(context),
             first_attempt=context.job.attempts == 0,
         )
+    finally:
+        close_old_connections()
+
+
+@app.task(queue=INBOUND, name=CONTINUE_EVENT, retry=INBOUND_RETRY)
+def continue_event(tenant_id: str, event_id: str) -> None:
+    """One more run of an operation a pack asked to continue later (ADR-033). It never
+    raises a `TransientError`: when the outside service still does not answer it schedules
+    its own next run. A lost or failed job is queued again by the sweep."""
+    from autobot.runtime import continuation
+
+    close_old_connections()
+    try:
+        continuation.run(UUID(tenant_id), UUID(event_id))
     finally:
         close_old_connections()
 

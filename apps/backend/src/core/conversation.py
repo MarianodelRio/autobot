@@ -29,6 +29,12 @@ DEGRADED_TEXT = "Ahora mismo no puedo completar tu consulta. Prueba de nuevo en 
 APOLOGY_TEXT = (
     "Perdona el retraso, hemos tenido un problema técnico. ¿Seguimos? Escribe *menú* para empezar."
 )
+# `ContinueLater` (ADR-033): seconds between the end of a run and the next one. The first is
+# short (the Google circuit breaker closes after 8 s), then they stretch out; their sum is
+# the 10 minutes the contact is told to wait for at most. The marker of the pending
+# operation outlives the last run by a minute, for the run itself and the queue.
+CONTINUE_WAITS_S = (10, 30, 60, 120, 180, 200)
+CONTINUE_WINDOW = timedelta(seconds=sum(CONTINUE_WAITS_S) + 60)
 _MENU_WORDS = frozenset({"menu", "inicio"})  # normalized: "menú" → "menu"
 
 

@@ -54,4 +54,14 @@ class RecordMetric:
     value: Decimal = Decimal(1)
 
 
-type Action = SendProactive | NotifyOwner | UpdateContact | RecordMetric
+@dataclass(frozen=True)
+class ContinueLater:
+    """The pack started something outside the platform and does not know how it ended
+    (a booking whose answer was lost). The platform answers with the replies of the result,
+    keeps the conversation busy and, a little later and as many times as its window allows,
+    runs the same message again with the same event id, so the idempotency keys of the first
+    run still hold (ADR-033). Only for work that is safe to repeat: the pack must recognise
+    on its own what a previous run already did."""
+
+
+type Action = SendProactive | NotifyOwner | UpdateContact | RecordMetric | ContinueLater

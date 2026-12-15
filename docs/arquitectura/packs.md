@@ -126,6 +126,7 @@ flowchart LR
 - `effective_state`: reinicio por caducidad (silencioso) o por cambio de `state_version` (con aviso «he tenido que empezar de nuevo»).
 - `is_menu_command`: `menu`, `menú`, `inicio` y `/start` abren el menú. Es la única orden que la plataforma atiende antes que el pack; cualquier otra palabra (también `persona` o `baja`) llega al pack como texto ([ADR-028](adr/ADR-028-aviso-en-una-linea-sin-persona-ni-baja.md)).
 - `recovery_result` y `degraded_result`: disculpa tras un error inesperado o tras agotar los reintentos de un error temporal.
+- `ContinueLater` y `Pack.continuation`: lo que el pack no sabe si ocurrió y puede repetir se sigue más tarde con el mismo id de evento; la conversación queda ocupada y el contacto solo recibe la respuesta `busy` hasta el final o la caducidad ([ADR-033](adr/ADR-033-seguir-mas-tarde-lo-que-no-se-sabe-si-ocurrio.md)).
 - `first_contact_notice` y `with_notice`: la línea de privacidad (ver abajo).
 
 ### Aviso inicial
