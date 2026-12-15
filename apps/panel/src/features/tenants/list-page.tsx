@@ -4,19 +4,9 @@ import { useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { QueryState } from "@/components/query-state";
-import { type Status, StatusBadge } from "@/components/status-badge";
-import { TimeAgo } from "@/components/time-ago";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { formatEur, formatNumber } from "@/lib/format";
 import { tenantsQueryOptions } from "@/lib/queries";
+import { TenantsTable } from "./tenants-table";
 
 const STATUS_LABEL: Record<string, string> = {
   active: "Activo",
@@ -95,61 +85,7 @@ export function TenantListPage() {
         isEmpty={() => filtered.length === 0}
         empty={<EmptyState message="No hay clientes que mostrar." />}
       >
-        {() => (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {[
-                  "Negocio",
-                  "Pack",
-                  "Canal",
-                  "Estado",
-                  "Salud",
-                  "Mensajes mes",
-                  "Coste",
-                  "Última actividad",
-                ].map((label) => (
-                  <TableHead key={label}>{label}</TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.map((row) => (
-                <TableRow key={row.slug}>
-                  <TableCell>
-                    <Link
-                      className="underline"
-                      to="/clientes/$slug"
-                      params={{ slug: row.slug }}
-                    >
-                      {row.name}
-                    </Link>
-                  </TableCell>
-                  <TableCell>{row.pack}</TableCell>
-                  <TableCell>{row.channel}</TableCell>
-                  <TableCell>
-                    <StatusBadge status={row.status as Status} />
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={row.health as Status} />
-                  </TableCell>
-                  <TableCell>
-                    {formatNumber(row.inbound_month)} /{" "}
-                    {formatNumber(row.outbound_month)}
-                  </TableCell>
-                  <TableCell>{formatEur(Number(row.cost_eur_month))}</TableCell>
-                  <TableCell>
-                    {row.last_activity_at ? (
-                      <TimeAgo date={row.last_activity_at} />
-                    ) : (
-                      "—"
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+        {() => <TenantsTable rows={filtered} />}
       </QueryState>
     </div>
   );

@@ -16,18 +16,11 @@ import { KpiCard } from "@/components/kpi-card";
 import { Meter } from "@/components/meter";
 import { PageHeader } from "@/components/page-header";
 import { QueryState } from "@/components/query-state";
-import { type Status, StatusBadge } from "@/components/status-badge";
+import { StatusBadge } from "@/components/status-badge";
 import { StatusDot } from "@/components/status-dot";
 import { TimeAgo } from "@/components/time-ago";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { TenantsTable } from "@/features/tenants/tenants-table";
 import { formatEur, formatNumber } from "@/lib/format";
 import { backupLevel, tlsLevel } from "@/lib/status-levels";
 import { useOverview } from "./use-overview";
@@ -45,25 +38,6 @@ const titles = {
   warning: "Atención",
   critical: "Estado crítico",
 };
-
-const knownStatuses = new Set<string>([
-  "ok",
-  "notice",
-  "warning",
-  "critical",
-  "unknown",
-  "active",
-  "paused",
-  "onboarding",
-  "offboarded",
-]);
-function statusLabel(value: string) {
-  return knownStatuses.has(value) ? (
-    <StatusBadge status={value as Status} />
-  ) : (
-    value
-  );
-}
 
 export function OverviewContent({ data }: { data: Overview }) {
   const { status, tenants, month, system } = data;
@@ -179,59 +153,7 @@ export function OverviewContent({ data }: { data: Overview }) {
           {data.tenant_rows.length === 0 ? (
             <EmptyState message="No hay clientes." />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {[
-                    "Negocio",
-                    "Pack",
-                    "Canal",
-                    "Estado",
-                    "Salud",
-                    "Mensajes mes",
-                    "Coste",
-                    "Última actividad",
-                  ].map((label) => (
-                    <TableHead key={label}>{label}</TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.tenant_rows.map((row) => (
-                  <TableRow key={row.slug}>
-                    <TableCell>
-                      <Link
-                        className="underline"
-                        to="/clientes/$slug"
-                        params={{ slug: row.slug }}
-                      >
-                        {row.name}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{row.pack}</TableCell>
-                    <TableCell>{row.channel}</TableCell>
-                    <TableCell>{statusLabel(row.status)}</TableCell>
-                    <TableCell title={row.health_reasons.join(" · ")}>
-                      {statusLabel(row.health)}
-                    </TableCell>
-                    <TableCell>
-                      {formatNumber(row.inbound_month)} /{" "}
-                      {formatNumber(row.outbound_month)}
-                    </TableCell>
-                    <TableCell>
-                      {formatEur(Number(row.cost_eur_month))}
-                    </TableCell>
-                    <TableCell>
-                      {row.last_activity_at ? (
-                        <TimeAgo date={row.last_activity_at} />
-                      ) : (
-                        "—"
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <TenantsTable rows={data.tenant_rows} />
           )}
         </CardContent>
       </Card>
