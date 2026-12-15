@@ -131,14 +131,23 @@ def reserve(
     key = ctx.idem.event(operation)
     gcal_id = event_id(ctx, operation)
     with ctx.lock(f"cal:{day.isoformat()}"):
-        existing = calendar(ctx).get_event(gcal_id)
+        # One list answers both questions: is this operation's own event already there
+        # (a retry whose answer was lost: it would otherwise look like a taken slot) and
+        # which slots are free. Its id is almost never there, so a `get_event` first was
+        # one more call to Google, with the day lock held, for nothing.
+        now = ctx.clock.now()
+        events = calendar(ctx).list_events(
+            datetime.combine(day, time(), now.tzinfo),
+            datetime.combine(day + timedelta(days=1), time(), now.tzinfo),
+        )
+        existing = next((e for e in events if e.gcal_id == gcal_id), None)
         if existing is not None:
             if existing.private.get("fp_key") != key or not belongs(
                 existing, str(ctx.contact.id), None, None
             ):
                 raise PermanentError("Calendar id collision")
             return existing
-        if slot not in day_slots(ctx, day, service_key, event=event, exclude=exclude):
+        if slot not in day_slots(ctx, day, service_key, event=event, busy=events, exclude=exclude):
             raise SlotTaken()
         start = datetime.combine(day, slot, ctx.clock.now().tzinfo)
         end = start + timedelta(minutes=svc.duration_min)

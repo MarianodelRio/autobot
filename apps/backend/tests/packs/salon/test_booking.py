@@ -2,8 +2,10 @@
 
 from datetime import datetime, timedelta
 
+import pytest
+
 from core.conversation import DEGRADED_TEXT
-from core.errors import TransientError
+from core.errors import PermanentError, TransientError
 from core.replies import List
 from core.testing.harness import Conversation
 from packs.salon.testing import CalendarEvent
@@ -55,6 +57,35 @@ def test_replayed_booking_is_not_duplicated(salon: Conversation) -> None:
     salon.replay().expect(text_contains="¡Tu cita está confirmada!")
     assert len(salon.calendar.created) == 1
     assert len(salon.notifications) == 1
+
+
+def test_booking_does_not_ask_for_its_own_event_by_id_first(salon: Conversation) -> None:
+    """A new booking has no event yet: the day's list answers both that and the free
+    slots, so one call replaces the previous `get_event` (almost always a 404) plus the
+    list. A replay finds the event it made in that same list, never taking it for a taken
+    slot."""
+    choose(salon)
+    salon.calendar.calls.clear()
+    salon.send("Lucía García").expect(text_contains="¡Tu cita está confirmada!")
+    assert "get_event" not in salon.calendar.calls
+    assert salon.calendar.calls.count("list_events") == 1
+    salon.calendar.calls.clear()
+    salon.replay().expect(text_contains="¡Tu cita está confirmada!")
+    assert "get_event" not in salon.calendar.calls
+    assert len(salon.calendar.created) == 1
+
+
+def test_a_replay_after_a_cancelled_own_event_is_resolved_as_before(salon: Conversation) -> None:
+    """An own event cancelled by a previous attempt is not in the list nor returned by
+    `get_event`: the slot is free and the insert decides (here the fake refuses to
+    recreate it, as Google does with a 409 it cannot resolve)."""
+    choose(salon)
+    salon.send("Lucía García").expect(text_contains="¡Tu cita está confirmada!")
+    (event,) = salon.calendar.created
+    salon.calendar.cancel_event(event.gcal_id)
+    with pytest.raises(PermanentError, match="cannot recreate"):
+        salon.replay()
+    assert len(salon.calendar.created) == 1
 
 
 def test_limit_failure_is_open_and_a_creation_failure_waits_for_confirmation(
