@@ -518,6 +518,7 @@ def test_the_demo_update_is_stored_with_short_local_limits(
 
     tenants(demo("wa"))
     seen: list[str] = []
+
     def spy(*args: Any, **kwargs: Any) -> Any:
         seen.append(show())
         return real_enqueue(*args, **kwargs)
