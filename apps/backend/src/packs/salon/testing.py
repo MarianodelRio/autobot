@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from core.errors import PermanentError
-from packs.salon.ownership import belongs
+from core.phone import event_belongs
 from packs.salon.parser import set_field
 from packs.salon.ports import CalendarPort
 
@@ -113,7 +113,7 @@ class FakeCalendar:
             for e in self.list_events(start, end)
             if not e.all_day
             and "[cfg]" not in e.summary.lower()
-            and belongs(e, contact_id, phone, external_id, alias_ids)
+            and event_belongs(e.private, e.description, contact_id, phone, external_id, alias_ids)
         ]
 
     def check_access(self) -> None:

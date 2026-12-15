@@ -391,7 +391,6 @@ def _validar_tabla(
         temporada=temporada_e,
         dias=dias_e,
         paradas=tuple(cabecera),
-        posicion=len(tablas_ya.tablas),
     )
     tablas_ya.tablas.append(tabla_actual)
 

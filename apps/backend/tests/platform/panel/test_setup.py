@@ -20,13 +20,8 @@ from tests.platform.tenancy.helpers import PACKS
 
 pytestmark = [
     pytest.mark.django_db(transaction=True, databases=["default", "owner"]),
-    pytest.mark.usefixtures("clean_jobs"),
+    pytest.mark.usefixtures("clean_jobs", "no_real_health_checks"),
 ]
-
-
-@pytest.fixture(autouse=True)
-def no_real_health_checks(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(health, "tenant_health", lambda tenant, **kw: [])
 
 
 def salon_document(slug: str, **changes: Any) -> dict[str, Any]:

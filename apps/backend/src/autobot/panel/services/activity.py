@@ -1,21 +1,19 @@
 """Readable descriptions of retained channel payloads."""
 
-import base64
 import contextlib
-import json
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Q
-from django.utils.dateparse import parse_datetime
 from ninja import Schema
 
 from autobot.ops.audit import record
 from autobot.ops.cases import message_class
 from autobot.ops.send_errors import describe
 from autobot.panel.errors import ApiError
+from autobot.panel.services.pagination import aware, decode_token, encode_token
 from autobot.runtime.models import InboundEvent, Notification, OutboundMessage
 from autobot.tenancy.models import Tenant
 from autobot.tenancy.registry import tenant_by_id
@@ -101,30 +99,19 @@ class ActivityDetail(Schema):
 
 
 def encode_cursor(at: datetime, rank: int, id: str) -> str:
-    raw = json.dumps({"at": at.isoformat(), "rank": rank, "id": id}).encode()
-    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+    return encode_token({"at": at.isoformat(), "rank": rank, "id": id})
+
+
+def _cursor_parts(data: Any) -> tuple[datetime, int, str]:
+    at, rank, id = aware(data["at"]), data["rank"], data["id"]
+    if type(rank) is not int or rank not in range(3) or not isinstance(id, str):
+        raise ValueError
+    UUID(id)
+    return at, rank, id
 
 
 def decode_cursor(cursor: str) -> tuple[datetime, int, str]:
-    try:
-        data = json.loads(
-            base64.b64decode(cursor + "=" * (-len(cursor) % 4), altchars=b"-_", validate=True)
-        )
-        at = parse_datetime(data["at"])
-        rank = data["rank"]
-        id = data["id"]
-        if (
-            at is None
-            or at.utcoffset() is None
-            or type(rank) is not int
-            or rank not in range(3)
-            or not isinstance(id, str)
-        ):
-            raise ValueError
-        UUID(id)
-        return at, rank, id
-    except ValueError, TypeError, KeyError, json.JSONDecodeError, OverflowError:
-        raise ApiError("bad_request", "Cursor no válido.", 400) from None
+    return decode_token(cursor, "Cursor no válido.", _cursor_parts)
 
 
 def activity_page(

@@ -26,15 +26,6 @@ def parse_name(text: str | None) -> str | None:
     return None
 
 
-def parse_external_id(text: str | None) -> str | None:
-    """Extract WhatsApp Business-Scoped User ID from 'WaId:' field."""
-    if not text:
-        return None
-    text = _strip_html(text)
-    match = re.search(r"waid\s*:\s*([^\s]+)", text, re.IGNORECASE)
-    return match.group(1) if match else None
-
-
 def parse_phone(text: str | None) -> str | None:
     """
     Extract phone number from 'Telefono:' field.
@@ -128,8 +119,8 @@ def parse_service_title(
     if " - " not in normalised_title:
         return (None, None)
 
-    left_orig, _, right_orig = normalised_title.partition(" - ")
-    # right_orig corresponds to the same position in the original title
+    left_orig, _, _ = normalised_title.partition(" - ")
+    # the right part sits at the same position in the original title
     prefix_len = len(left_orig) + 3  # len(' - ') == 3
     right_part = title[prefix_len:]
 

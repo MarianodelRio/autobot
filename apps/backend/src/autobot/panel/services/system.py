@@ -10,6 +10,8 @@ import httpx
 from django.conf import settings
 from django.core.cache import cache
 from django.db import DatabaseError, connections
+from django.db.models import Max
+from django.db.models.functions import TruncHour
 from django.utils import timezone
 from ninja import Schema
 from procrastinate.contrib.django.models import ProcrastinateWorker
@@ -278,15 +280,38 @@ def integrations() -> list[IntegrationOut]:
     ]
 
 
+DETAIL_WINDOW = timedelta(hours=48)
+SAMPLE_FIELDS = ("cpu_pct", "mem_used_pct", "load1", "disk_used_pct", "db_bytes")
+
+
+def _month_samples(start: datetime, now: datetime) -> list[dict[str, Any]]:
+    """The samples of the month for the chart: every sample of the last 48 hours and,
+    before that, one point per hour holding the maximum of each reading (so a peak is
+    never smoothed away). A whole month at 5 minutes is ~9,000 points on every refresh."""
+    samples = SystemSample.objects.using("owner")
+    cut = max(start, now - DETAIL_WINDOW)
+    hourly = (
+        samples.filter(taken_at__gte=start, taken_at__lt=cut)
+        .annotate(hour=TruncHour("taken_at"))
+        .values("hour")
+        .annotate(**{f"max_{field}": Max(field) for field in SAMPLE_FIELDS})
+        .order_by("hour")
+    )
+    recent = (
+        samples.filter(taken_at__gte=cut, taken_at__lte=now)
+        .order_by("taken_at", "id")
+        .values("taken_at", *SAMPLE_FIELDS)
+    )
+    return [
+        {"taken_at": row["hour"], **{field: row[f"max_{field}"] for field in SAMPLE_FIELDS}}
+        for row in hourly
+    ] + list(recent)
+
+
 def build_system() -> SystemOut:
     now = timezone.now()
     start, _ = month_to_date(now, MADRID)
-    samples = list(
-        SystemSample.objects.using("owner")
-        .filter(taken_at__gte=start, taken_at__lte=now)
-        .order_by("taken_at", "id")
-        .values("taken_at", "cpu_pct", "mem_used_pct", "load1", "disk_used_pct", "db_bytes")
-    )
+    samples = _month_samples(start, now)
     database = database_info()
     # The four workers. procrastinate registers one `procrastinate_workers` row per worker
     # process, with only an id and a heartbeat (no name, no queues), so the rows cannot be

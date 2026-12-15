@@ -405,32 +405,39 @@ def _relations() -> list[dict[str, Any]]:
         ]
 
 
-def _columns(table: str) -> list[dict[str, Any]]:
+def _columns_by_table(only: str | None = None) -> dict[str, list[dict[str, Any]]]:
+    """The columns of every table of `public` (or just `only`) in one query."""
     with connections["owner"].cursor() as cursor:
         cursor.execute(
             """
-            SELECT a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull,
+            SELECT c.relname, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull,
                    EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.oid
                            AND i.indisprimary AND a.attnum = ANY(i.indkey))
             FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
             JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'public' AND c.relname = %s AND a.attnum > 0 AND NOT a.attisdropped
-            ORDER BY a.attnum
+            WHERE n.nspname = 'public' AND (%s::text IS NULL OR c.relname = %s)
+              AND a.attnum > 0 AND NOT a.attisdropped
+            ORDER BY c.relname, a.attnum
         """,
-            [table],
+            [only, only],
         )
-        descriptions = CATALOG.get(table, UNKNOWN).columns
-        return [
-            dict(
-                name=name,
-                type=kind,
-                nullable=not required,
-                primary_key=primary,
-                description=descriptions.get(name, ""),
-                hidden=(table, name) in HIDDEN_COLUMNS,
+        tables: dict[str, list[dict[str, Any]]] = {}
+        for table, name, kind, required, primary in cursor.fetchall():
+            tables.setdefault(table, []).append(
+                dict(
+                    name=name,
+                    type=kind,
+                    nullable=not required,
+                    primary_key=primary,
+                    description=CATALOG.get(table, UNKNOWN).columns.get(name, ""),
+                    hidden=(table, name) in HIDDEN_COLUMNS,
+                )
             )
-            for name, kind, required, primary in cursor.fetchall()
-        ]
+        return tables
+
+
+def _columns(table: str) -> list[dict[str, Any]]:
+    return _columns_by_table(table).get(table, [])
 
 
 def _tenant_slugs() -> dict[str, str]:
@@ -442,54 +449,57 @@ DETAIL_TIMEOUT = "5s"
 
 
 def _stats(
-    name: str, metadata: dict[str, Any], columns: list[dict[str, Any]], slugs: dict[str, str]
+    name: str,
+    metadata: dict[str, Any],
+    columns: list[dict[str, Any]],
+    slugs: dict[str, str],
+    *,
+    breakdown: bool = True,
 ) -> dict[str, Any]:
     """Exact counts only where they are cheap: from `reltuples` up, the row count is the
     planner's estimate and the per-client breakdown is skipped (a full GROUP BY over a
-    big table is what made this screen slow). Each query has its own
-    `statement_timeout`; a timeout degrades to the estimate instead of failing."""
-    quote = _identifier
+    big table is what made this screen slow). The breakdown (one GROUP BY, whose total
+    is the row count) is for the detail of one table; the list only counts. A timeout
+    (`statement_timeout`) degrades to the estimate instead of failing."""
     estimated = metadata["estimate"]
     approx = estimated >= 100_000
     count = int(max(estimated, 0))
     counts: list[dict[str, Any]] = []
-    try:
-        with transaction.atomic(using="owner"), connections["owner"].cursor() as cursor:
-            cursor.execute(f"SET LOCAL statement_timeout = '{STATS_TIMEOUT}'")
-            if not approx:
-                cursor.execute(f"SELECT count(*) FROM public.{quote(name)}")
-                count = cursor.fetchone()[0]
-    except DatabaseError:
-        approx = True
-    if not approx and any(column["name"] == "tenant_id" for column in columns):
+    grouped = breakdown and any(column["name"] == "tenant_id" for column in columns)
+    if not approx:
         try:
             with transaction.atomic(using="owner"), connections["owner"].cursor() as cursor:
                 cursor.execute(f"SET LOCAL statement_timeout = '{STATS_TIMEOUT}'")
-                cursor.execute(
-                    f"SELECT tenant_id, count(*) FROM public.{quote(name)} "
-                    "GROUP BY tenant_id ORDER BY tenant_id"
-                )
-                counts = [
-                    dict(
-                        tenant_id=str(id) if id is not None else None,
-                        tenant=slugs.get(str(id)) if id is not None else None,
-                        count=value,
+                if grouped:
+                    cursor.execute(
+                        f"SELECT tenant_id, count(*) FROM public.{_identifier(name)} "
+                        "GROUP BY tenant_id ORDER BY tenant_id"
                     )
-                    for id, value in cursor.fetchall()
-                ]
+                    counts = [
+                        dict(
+                            tenant_id=str(id) if id is not None else None,
+                            tenant=slugs.get(str(id)) if id is not None else None,
+                            count=value,
+                        )
+                        for id, value in cursor.fetchall()
+                    ]
+                    count = sum(row["count"] for row in counts)
+                else:
+                    cursor.execute(f"SELECT count(*) FROM public.{_identifier(name)}")
+                    count = cursor.fetchone()[0]
         except DatabaseError:
-            counts = []
+            approx, counts = True, []
     return dict(row_count=count, approx=approx, bytes=metadata["bytes"], rows_by_tenant=counts)
 
 
 def table_list() -> list[dict[str, Any]]:
     metadata = _catalog_metadata()
     relations = _relations()
-    slugs = _tenant_slugs()
+    all_columns = _columns_by_table()
     result = []
     for name, info in sorted(metadata.items()):
         doc = CATALOG.get(name, UNKNOWN)
-        columns = _columns(name)
+        columns = all_columns.get(name, [])
         result.append(
             dict(
                 name=name,
@@ -499,7 +509,7 @@ def table_list() -> list[dict[str, Any]]:
                 retention=doc.retention,
                 rls=info["rls"],
                 columns=columns,
-                **_stats(name, info, columns, slugs),
+                **_stats(name, info, columns, {}, breakdown=False),
                 incoming=[r for r in relations if r["target"] == name],
                 outgoing=[r for r in relations if r["source"] == name],
             )

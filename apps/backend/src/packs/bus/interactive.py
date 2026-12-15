@@ -145,9 +145,9 @@ def build_candidatas(cfg: BusConfig, localidades: list[tuple[str, str]]) -> Butt
     )
 
 
-def build_confirmar(cfg: BusConfig, localidad_nombre: str) -> Buttons:
+def build_confirmar(cfg: BusConfig, texto: str) -> Buttons:
     return buttons_msg(
-        body=msg.msg_confirmar_errata(localidad_nombre),
+        body=texto,
         buttons=[button("si", "Sí"), button("no", "No")],
         footer=_pie(cfg),
     )
@@ -292,14 +292,6 @@ def build_fecha(cfg: BusConfig, texto: str) -> Buttons:
     return buttons_msg(
         body=texto,
         buttons=[button("ver_dias", "📅 Ver lista de días"), button("menu", "↩️ Menú")],
-        footer=_pie(cfg),
-    )
-
-
-def build_confirmar_fecha(cfg: BusConfig, texto: str) -> Buttons:
-    return buttons_msg(
-        body=texto,
-        buttons=[button("si", "Sí"), button("no", "No")],
         footer=_pie(cfg),
     )
 

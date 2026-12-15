@@ -182,7 +182,6 @@ def _validar_tabla_especial(
         temporada="",
         dias="",
         paradas=tuple(cabecera),
-        posicion=len(resultado.tablas),
         especial=eid,
     )
     resultado.tablas.append(tabla_actual)

@@ -66,14 +66,12 @@ def _tabla(
     temporada: str = "anual",
     dias: str = "lunes-viernes",
     codigos: Sequence[str] = ("AAA", "BBB", "CCC"),
-    posicion: int = 0,
 ) -> Tabla:
     return Tabla(
         linea=linea,
         temporada=temporada,
         dias=dias,
         paradas=tuple(codigos),
-        posicion=posicion,
     )
 
 
@@ -748,7 +746,6 @@ def test_texto_de_observacion_cambiado() -> None:
 def _tabla_especial(
     linea: str = "l1",
     codigos: Sequence[str] = ("AAA", "BBB", "CCC"),
-    posicion: int = 0,
     especial: str = "navidad",
 ) -> Tabla:
     return Tabla(
@@ -756,7 +753,6 @@ def _tabla_especial(
         temporada="",
         dias="",
         paradas=tuple(codigos),
-        posicion=posicion,
         especial=especial,
     )
 

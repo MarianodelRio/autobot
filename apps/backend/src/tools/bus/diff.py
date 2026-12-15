@@ -11,7 +11,7 @@ dos `Modelo`s reales.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date
 from typing import Any
 
@@ -238,34 +238,41 @@ def _comparar_viajes(
     modelo_anterior: Modelo,
     modelo_actual: Modelo,
 ) -> list[str]:
+    return _comparar_grupos(
+        _agrupar_por_firma(anterior.viajes),
+        _agrupar_por_firma(actual.viajes),
+        lambda f: (f[0], f[1], f[2] or "", f[3] or ""),
+        lambda f: f"{nombre_linea}, {f[0]}, {clase_en_palabras(f[1])}: ",
+        modelo_anterior,
+        modelo_actual,
+    )
+
+
+def _comparar_grupos(
+    grupos_ant: dict[tuple[Any, ...], list[Viaje]],
+    grupos_act: dict[tuple[Any, ...], list[Viaje]],
+    orden: Callable[[tuple[Any, ...]], Any],
+    prefijo_de: Callable[[tuple[Any, ...]], str],
+    modelo_anterior: Modelo,
+    modelo_actual: Modelo,
+) -> list[str]:
+    """Las tablas (grupos de viajes por firma) añadidas, quitadas o cambiadas."""
     mensajes: list[str] = []
-
-    grupos_ant = _agrupar_por_firma(anterior.viajes)
-    grupos_act = _agrupar_por_firma(actual.viajes)
-
-    for firma in sorted(
-        set(grupos_ant) | set(grupos_act),
-        key=lambda f: (f[0], f[1], f[2] or "", f[3] or ""),
-    ):
-        temporada, dias, _primera, _ultima = firma
-        prefijo = f"{nombre_linea}, {temporada}, {clase_en_palabras(dias)}: "
+    for firma in sorted(set(grupos_ant) | set(grupos_act), key=orden):
+        prefijo = prefijo_de(firma)
         viajes_ant = grupos_ant.get(firma)
         viajes_act = grupos_act.get(firma)
-
         if viajes_ant is None:
             assert viajes_act is not None  # la firma está en uno de los dos
             resumen = "; ".join(_extremos_viaje(modelo_actual, v) for v in viajes_act)
             mensajes.append(f"{prefijo}tabla añadida ({resumen}).")
-            continue
-        if viajes_act is None:
+        elif viajes_act is None:
             resumen = "; ".join(_extremos_viaje(modelo_anterior, v) for v in viajes_ant)
             mensajes.append(f"{prefijo}tabla quitada ({resumen}).")
-            continue
-
-        mensajes.extend(
-            _comparar_tabla(prefijo, viajes_ant, viajes_act, modelo_anterior, modelo_actual)
-        )
-
+        else:
+            mensajes.extend(
+                _comparar_tabla(prefijo, viajes_ant, viajes_act, modelo_anterior, modelo_actual)
+            )
     return mensajes
 
 
@@ -781,25 +788,15 @@ def _comparar_tablas_especial(
     pero sin temporada ni clase de día (un viaje especial no las tiene)."""
     mensajes: list[str] = []
     for lid in sorted(set(viajes_ant) | set(viajes_act)):
-        nombre_linea = nombres_lineas.get(lid, lid)
-        grupos_ant = _agrupar_por_firma(viajes_ant.get(lid, []))
-        grupos_act = _agrupar_por_firma(viajes_act.get(lid, []))
-        for firma in sorted(
-            set(grupos_ant) | set(grupos_act), key=lambda f: (f[2] or "", f[3] or "")
-        ):
-            prefijo = f"{nombre_linea}, especial «{nombre_especial}»: "
-            v_ant = grupos_ant.get(firma)
-            v_act = grupos_act.get(firma)
-            if v_ant is None:
-                assert v_act is not None  # la firma está en uno de los dos
-                resumen = "; ".join(_extremos_viaje(modelo_actual, v) for v in v_act)
-                mensajes.append(f"{prefijo}tabla añadida ({resumen}).")
-                continue
-            if v_act is None:
-                resumen = "; ".join(_extremos_viaje(modelo_anterior, v) for v in v_ant)
-                mensajes.append(f"{prefijo}tabla quitada ({resumen}).")
-                continue
-            mensajes.extend(_comparar_tabla(prefijo, v_ant, v_act, modelo_anterior, modelo_actual))
+        prefijo = f"{nombres_lineas.get(lid, lid)}, especial «{nombre_especial}»: "
+        mensajes += _comparar_grupos(
+            _agrupar_por_firma(viajes_ant.get(lid, [])),
+            _agrupar_por_firma(viajes_act.get(lid, [])),
+            lambda f: (f[2] or "", f[3] or ""),
+            lambda _firma: prefijo,  # noqa: B023 (se llama dentro de la vuelta)
+            modelo_anterior,
+            modelo_actual,
+        )
     return mensajes
 
 

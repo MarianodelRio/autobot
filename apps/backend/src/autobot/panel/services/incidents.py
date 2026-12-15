@@ -3,15 +3,12 @@ with a preview of their cases, the cases of one incident page by page, and the c
 ones. Panel service code: every query crosses tenants, so it runs `.using("owner")` and
 filters by the incident's tenant itself."""
 
-import base64
-import json
 from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from django.db.models import F, Max, OuterRef, QuerySet, Subquery
 from django.utils import timezone
-from django.utils.dateparse import parse_datetime
 from ninja import Schema
 from procrastinate.contrib.django.models import ProcrastinateEvent, ProcrastinateJob
 from pydantic import Field
@@ -21,8 +18,7 @@ from autobot.ops.incidents import Closed, Incident, Nature, Severity
 from autobot.ops.models import OpsAlert
 from autobot.ops.runbooks import runbook_url
 from autobot.ops.send_errors import describe
-from autobot.panel.errors import ApiError
-from autobot.panel.services.pagination import page
+from autobot.panel.services.pagination import aware, decode_token, encode_token, page
 from autobot.runtime.models import Notification, OutboundMessage
 from autobot.tenancy.models import Tenant
 from autobot.tenancy.registry import tenant_by_id
@@ -375,19 +371,9 @@ def seen_token(at: datetime | None) -> str | None:
     gives it back as it came, so the review watermark is exactly the case time shown."""
     if at is None:
         return None
-    raw = json.dumps({"at": at.isoformat()}).encode()
-    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+    return encode_token({"at": at.isoformat()})
 
 
 def seen_at(token: str) -> datetime:
     """The exact time inside a `seen_token`; a malformed one is a 400."""
-    try:
-        data = json.loads(
-            base64.b64decode(token + "=" * (-len(token) % 4), altchars=b"-_", validate=True)
-        )
-        at = parse_datetime(data["at"])
-        if at is None or at.utcoffset() is None:
-            raise ValueError
-        return at
-    except ValueError, TypeError, KeyError, OverflowError:
-        raise ApiError("bad_request", "Referencia de revisión no válida.", 400) from None
+    return decode_token(token, "Referencia de revisión no válida.", lambda data: aware(data["at"]))

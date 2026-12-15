@@ -31,7 +31,6 @@ from packs.bus.datos import Datos
 from packs.bus.interactive import (
     build_candidatas,
     build_confirmar,
-    build_confirmar_fecha,
     build_destinos,
     build_dias,
     build_escribir,
@@ -228,7 +227,9 @@ def _buscar(t: _Turno, campo: str, texto: str) -> None:
         t.set("pendiente", pendiente)
         t.set("campo", campo)
         t.step = CONFIRMAR_PUEBLO
-        t.responder(build_confirmar(t.cfg, _nombre_localidad(datos, pendiente)))
+        t.responder(
+            build_confirmar(t.cfg, msg.msg_confirmar_errata(_nombre_localidad(datos, pendiente)))
+        )
         return
 
     if coincidencia.tipo == "elegir":
@@ -482,7 +483,7 @@ def _leer_fecha_libre(t: _Turno, texto: str, en_lista: bool) -> None:
         # Año distinto del actual y no evidente: se pregunta, no se adivina.
         t.set("fecha_pendiente", lectura.fecha.isoformat())
         t.step = CONFIRMAR_FECHA
-        t.responder(build_confirmar_fecha(t.cfg, msg.msg_confirmar_fecha(lectura.fecha)))
+        t.responder(build_confirmar(t.cfg, msg.msg_confirmar_fecha(lectura.fecha)))
         return
     if lectura.estado == "pasada":
         if en_lista:
@@ -633,7 +634,9 @@ def _handle_confirmar_pueblo(t: _Turno, value: str) -> None:
         if pendiente is None or pendiente not in t.datos.horarios.modelo.localidades:
             to_menu(t)
             return
-        t.responder(build_confirmar(t.cfg, _nombre_localidad(t.datos, pendiente)))
+        t.responder(
+            build_confirmar(t.cfg, msg.msg_confirmar_errata(_nombre_localidad(t.datos, pendiente)))
+        )
 
 
 def _fecha_de(value: str) -> date | None:
@@ -698,7 +701,7 @@ def _handle_confirmar_fecha(t: _Turno, value: str) -> None:
     elif value.startswith("dia:"):
         _ir_a_dia(t, value)
     elif fecha is not None:
-        t.responder(build_confirmar_fecha(t.cfg, msg.msg_confirmar_fecha(fecha)))
+        t.responder(build_confirmar(t.cfg, msg.msg_confirmar_fecha(fecha)))
     else:
         _pedir_fecha(t)
 

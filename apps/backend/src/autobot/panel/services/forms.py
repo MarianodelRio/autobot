@@ -213,14 +213,13 @@ def _pack(name: str) -> Any:
     return pack
 
 
-def _template_dataset_names(pack: Any) -> tuple[str, ...]:
-    """The dataset names a pack's own template declares: the alta's picker
-    needs these to know which library datasets to ask for, since a pack's own
-    directory layout is the only canonical source of them."""
-    if pack.template is None:
+def template_dataset_names(pack: Any) -> tuple[str, ...]:
+    """The dataset names a pack's own template declares (none for no pack): the
+    alta's picker and the setup steps need these to know which library datasets to
+    ask for, since a pack's own directory layout is the only canonical source."""
+    if pack is None or pack.template is None:
         return ()
-    source = source_from_dir(pack.template)
-    return tuple(sorted(source.datasets))
+    return tuple(sorted(source_from_dir(pack.template).datasets))
 
 
 def list_packs() -> list[PackSummary]:
@@ -229,7 +228,7 @@ def list_packs() -> list[PackSummary]:
             name=p.name,
             has_datasets=p.load_data is not None,
             has_template=p.template is not None,
-            dataset_names=_template_dataset_names(p),
+            dataset_names=template_dataset_names(p),
         )
         for p in pack_registry.PACKS.values()
     ]

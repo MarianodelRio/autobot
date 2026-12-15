@@ -146,19 +146,29 @@ def _channel_label(tenant: LoadedTenant) -> Literal["whatsapp", "telegram", "dem
     return "demo"
 
 
-def tenant_rows(now: datetime, open_now: list[Incident] | None = None) -> list[TenantRow]:
-    """One `TenantRow` per non-offboarded tenant. Reused by `GET tenants`. `open_now`: the
-    open incidents, when the caller already read them."""
-    tenants = _active_tenants()
-    open_now = _open_incidents() if open_now is None else open_now
+def _tenant_months(now: datetime, tenants: list[LoadedTenant]) -> dict[UUID, MonthAggregates]:
+    """The month so far of each tenant, from the start of that month in its own zone."""
     by_tz: dict[ZoneInfo, list[LoadedTenant]] = defaultdict(list)
     for tenant in tenants:
         by_tz[tenant.info.timezone].append(tenant)
-
     month: dict[UUID, MonthAggregates] = {}
     for tz, group in by_tz.items():
         start, _ = month_to_date(now, tz)
         month.update(month_aggregates([t.id for t in group], start))
+    return month
+
+
+def tenant_rows(
+    now: datetime,
+    open_now: list[Incident] | None = None,
+    months: dict[UUID, MonthAggregates] | None = None,
+) -> list[TenantRow]:
+    """One `TenantRow` per non-offboarded tenant. Reused by `GET tenants`. `open_now` and
+    `months` (`_tenant_months`): the open incidents and the month, when the caller
+    already read them."""
+    tenants = _active_tenants()
+    open_now = _open_incidents() if open_now is None else open_now
+    month = _tenant_months(now, tenants) if months is None else months
 
     all_ids = [t.id for t in tenants]
     # One correlated sub-select per tenant, each served by the (tenant, received_at) /
@@ -240,12 +250,20 @@ class _GlobalMonth:
     metrics: list[MetricTotal]
 
 
-def _global_month(now: datetime, tenants: list[LoadedTenant]) -> tuple[datetime, _GlobalMonth]:
+def _global_month(
+    now: datetime, tenants: list[LoadedTenant], months: dict[UUID, MonthAggregates]
+) -> tuple[datetime, _GlobalMonth]:
+    """The platform's month, counted from the start of the month in Madrid. The tenants of
+    another zone have another start, so they are read again; the rest come from `months`."""
     start, _ = month_to_date(now, MADRID)
     ids = [t.id for t in tenants]
     pack_by_id = {t.id: t.document.pack for t in tenants}
 
-    per_tenant = month_aggregates(ids, start).values()
+    others = [t.id for t in tenants if t.info.timezone != MADRID]
+    per_tenant = [
+        *(months[t.id] for t in tenants if t.info.timezone == MADRID),
+        *(month_aggregates(others, start).values() if others else ()),
+    ]
     inbound = sum(m.inbound for m in per_tenant)
     outbound = sum(m.outbound for m in per_tenant)
     users = sum(m.users for m in per_tenant)
@@ -325,8 +343,9 @@ def build_overview(now: datetime | None = None) -> Overview:
     tenants = _active_tenants()
     # One read of the open incidents feeds the tenant levels, the count and the problems.
     open_now = _open_incidents()
-    rows = tenant_rows(now, open_now)
-    start, month = _global_month(now, tenants)
+    months = _tenant_months(now, tenants)
+    rows = tenant_rows(now, open_now, months)
+    start, month = _global_month(now, tenants, months)
 
     backup = system.read_backup_status(settings.OPS_STATE_DIR)
     deploys = system.read_deploys(settings.OPS_STATE_DIR, limit=1)

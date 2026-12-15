@@ -994,7 +994,7 @@ def test_demasiadas_coincidencias_pide_algo_mas_concreto(
     monkeypatch.setattr(
         datos_demo().matcher,
         "buscar",
-        lambda texto: Coincidencia(tipo="demasiadas", localidades=(), texto_normalizado="a"),
+        lambda texto: Coincidencia(tipo="demasiadas", localidades=()),
     )
     turn = chat.send("a")
     assert len(turn.replies) == 1

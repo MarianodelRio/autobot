@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 from django.core.cache import cache
 from django.db import connections
+from django.test.utils import CaptureQueriesContext
 
 from autobot.db.grants import SENSITIVE_TABLES
 from autobot.ops.models import AuditEvent
@@ -55,7 +56,11 @@ def test_catalog_and_seven_hidden_columns(authed_client: Any, tenants: Any) -> N
     assert tables["contact"]["rls"]
     assert tables["tenant"]["row_count"] >= 1
     assert any(r["source"] == "contact" for r in tables["tenant"]["incoming"])
-    assert tables["tenant_secret"]["rows_by_tenant"]
+    # The list only counts; the per-client breakdown is the detail of one table.
+    assert tables["tenant_secret"]["rows_by_tenant"] == []
+    detail = get(authed_client, "data/tables/tenant_secret").json()
+    assert detail["rows_by_tenant"]
+    assert detail["row_count"] == sum(row["count"] for row in detail["rows_by_tenant"])
     for table, field in catalog.HIDDEN_COLUMNS:
         result = get(authed_client, f"data/tables/{table}")
         assert result.status_code == 200, result.content
@@ -179,3 +184,13 @@ def test_sensitive_tables_show_no_rows_and_payload_columns_are_hidden(
         assert (table, column) in catalog.HIDDEN_COLUMNS
         columns = get(authed_client, f"data/tables/{table}").json()["columns"]
         assert next(c for c in columns if c["name"] == column)["hidden"]
+
+
+def test_table_list_reads_the_catalog_once_and_does_not_group_by_client(
+    authed_client: Any,
+) -> None:
+    with CaptureQueriesContext(connections["owner"]) as captured:
+        assert get(authed_client, "data/tables").status_code == 200
+    sql = [query["sql"] for query in captured.captured_queries]
+    assert sum("format_type" in query for query in sql) == 1
+    assert not any("GROUP BY tenant_id" in query for query in sql)

@@ -324,10 +324,6 @@ def is_event(kind: str) -> bool:
     return kind_info(kind).nature == "event"
 
 
-def rejected_kind(cls: str) -> str:
-    return f"outbound_rejected:{cls}"
-
-
 def failed_job_kind(task: str) -> str:
     return f"failed_job:{task}"
 

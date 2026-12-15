@@ -1,6 +1,7 @@
-"""Phone-number normalisation shared by the platform and the packs."""
+"""Phone-number and event-owner rules shared by the platform and the packs."""
 
 import re
+from collections.abc import Mapping, Sequence
 
 from core.text import strip_html
 
@@ -35,3 +36,32 @@ def description_phone(text: str | None) -> str | None:
                 stripped = "34" + stripped
             return stripped
     return None
+
+
+def description_waid(text: str | None) -> str | None:
+    """The id of the 'WaId:' line of an event description (the other legacy tie to a
+    contact), or None. It must open its line, as the bot wrote it: one mentioned inside a
+    note is not the owner."""
+    match = re.search(r"^\s*waid\s*:\s*(\S+)", strip_html(text or ""), re.I | re.M)
+    return match[1] if match else None
+
+
+def event_belongs(
+    private: Mapping[str, str],
+    description: str | None,
+    contact_id: str,
+    phone: str | None,
+    external_id: str | None,
+    alias_ids: Sequence[str] = (),
+) -> bool:
+    """Whether a calendar event is the contact's: its `fp_contact` mark, or (only when it
+    has none) the legacy WaId / Telefono lines. The single rule of the Calendar client
+    and the salon pack."""
+    owner = private.get("fp_contact")
+    if owner:
+        return owner in (contact_id, *alias_ids)
+    waid, number = description_waid(description), description_phone(description)
+    return bool(
+        (waid and external_id and waid == external_id)
+        or (number and phone and phone_key(number) == phone_key(phone))
+    )
