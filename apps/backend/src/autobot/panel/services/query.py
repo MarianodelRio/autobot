@@ -34,6 +34,7 @@ MAX_ROWS = 1_000
 MAX_CELL_CHARS = 10_000
 MAX_RESULT_BYTES = 5_000_000
 MAX_CONCURRENT = 2
+STATEMENT_TIMEOUT_MS = 10_000
 WATCHDOG_S = 10.5  # a little over statement_timeout, so the server's own error wins normally
 FORBIDDEN_FUNCTIONS = re.compile(
     r"\b(set_config|\w*_to_xml\w*|\w*xmlschema\w*|pg_\w*advisory\w*|dblink\w*|lo_\w+"
@@ -337,7 +338,7 @@ def _run(sql: str, *, tenant_id: UUID | None, actor: str) -> QueryResult:
         with transaction.atomic(using="readonly"):
             with connection.cursor() as cursor:
                 cursor.execute("SET TRANSACTION READ ONLY")
-                cursor.execute("SET LOCAL statement_timeout = '10s'")
+                cursor.execute(f"SET LOCAL statement_timeout = {STATEMENT_TIMEOUT_MS}")
                 cursor.execute("SET LOCAL idle_in_transaction_session_timeout = '15s'")
                 if tenant_id is not None:
                     cursor.execute("SELECT set_config('app.tenant_id', %s, true)", [str(tenant_id)])

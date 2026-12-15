@@ -13,7 +13,9 @@
 # Runs as the PostgreSQL superuser. The postgres image runs it on the first start of an
 # empty volume (/docker-entrypoint-initdb.d); it is idempotent, so it can also be run by
 # hand or in CI with PGHOST/PGPASSWORD set. POSTGRES_TEST_DB (local and CI only) creates
-# the test database with the same setup. Needs psql 15+ (\getenv); the postgres:18 image
+# the test database with the same setup; POSTGRES_TEST_DB_WORKERS=N (CI, pytest-xdist)
+# also creates <test db>_gw0 .. _gw<N-1>, one per worker (fp_app cannot create databases).
+# Unset or 0 creates nothing extra, which is the case of the production server. Needs psql 15+ (\getenv); the postgres:18 image
 # and the ubuntu-24.04 CI runner have it.
 set -euo pipefail
 
@@ -61,7 +63,15 @@ ALTER ROLE fp_readonly CONNECTION LIMIT 10;
 REVOKE CONNECT, TEMPORARY ON DATABASE postgres, template1 FROM PUBLIC;
 SQL
 
-for name in "$db" ${POSTGRES_TEST_DB:+"$POSTGRES_TEST_DB"}; do
+names=("$db")
+if [ -n "${POSTGRES_TEST_DB:-}" ]; then
+  names+=("$POSTGRES_TEST_DB")
+  for ((i = 0; i < ${POSTGRES_TEST_DB_WORKERS:-0}; i++)); do
+    names+=("${POSTGRES_TEST_DB}_gw${i}")
+  done
+fi
+
+for name in "${names[@]}"; do
   psql_su --dbname postgres -v name="$name" <<'SQL'
 SELECT format('CREATE DATABASE %I OWNER fp_owner', :'name')
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'name')\gexec

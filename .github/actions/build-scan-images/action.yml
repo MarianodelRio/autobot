@@ -1,0 +1,58 @@
+name: Build and scan images
+description: >-
+  Builds the backend and panel images locally (tag <image>:<sha>, not pushed) with the
+  shared layer cache and scans them with Trivy: a HIGH or CRITICAL vulnerability with a fix
+  available fails. The images stay in the runner's Docker daemon, so whoever publishes them
+  in the same job pushes exactly the ones scanned. Needs the repository checked out.
+runs:
+  using: composite
+  steps:
+    - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+    - name: Compute image names
+      shell: bash
+      env:
+        OWNER: ${{ github.repository_owner }}
+      run: |
+        owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
+        # SECURITY_UPDATES_DATE keys the Dockerfile's apt-get upgrade layer: rebuilt once a day.
+        {
+          echo "IMAGE=ghcr.io/$owner/autobot"
+          echo "PANEL_IMAGE=ghcr.io/$owner/autobot-panel"
+          echo "SECURITY_UPDATES_DATE=$(date -u +%F)"
+        } >>"$GITHUB_ENV"
+    - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+      with:
+        context: apps/backend
+        file: apps/backend/Dockerfile
+        load: true
+        tags: ${{ env.IMAGE }}:${{ github.sha }}
+        build-args: SECURITY_UPDATES_DATE=${{ env.SECURITY_UPDATES_DATE }}
+        cache-from: type=gha,scope=app
+        cache-to: type=gha,mode=max,scope=app
+    - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+      with:
+        context: .
+        file: apps/panel/Dockerfile
+        load: true
+        tags: ${{ env.PANEL_IMAGE }}:${{ github.sha }}
+        build-args: |
+          VITE_GITHUB_REPO=${{ github.server_url }}/${{ github.repository }}
+          SECURITY_UPDATES_DATE=${{ env.SECURITY_UPDATES_DATE }}
+        cache-from: type=gha,scope=panel
+        cache-to: type=gha,mode=max,scope=panel
+    - name: Install Trivy (checksum verified)
+      shell: bash
+      run: |
+        version=0.76.2
+        sha256=bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+        curl -fsSL -o "$RUNNER_TEMP/trivy.tgz" \
+          "https://github.com/aquasecurity/trivy/releases/download/v${version}/trivy_${version}_Linux-64bit.tar.gz"
+        echo "$sha256  $RUNNER_TEMP/trivy.tgz" | sha256sum -c -
+        mkdir "$RUNNER_TEMP/trivy" && tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$RUNNER_TEMP/trivy" trivy
+    - name: Trivy scan (HIGH/CRITICAL with a fix available fail the build)
+      shell: bash
+      run: |
+        for image in "$IMAGE:$GITHUB_SHA" "$PANEL_IMAGE:$GITHUB_SHA"; do
+          "$RUNNER_TEMP/trivy/trivy" image --scanners vuln --severity HIGH,CRITICAL \
+            --ignore-unfixed --exit-code 1 --no-progress "$image"
+        done
