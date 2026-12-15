@@ -94,7 +94,7 @@ Parada ordenada: ante `SIGTERM` el worker deja de tomar trabajos y deja terminar
 Los trabajos síncronos corren en el pool de hilos por defecto de asyncio, que con `min(32, CPU + 4)` hilos limitaría a 6 los huecos de un worker de concurrencia 8 en una VPS de 2 vCPU. Por eso `compose.prod.yaml` fija `PYTHON_CPU_COUNT` en cada worker.
 
 !!! note "Cada trabajo cierra sus conexiones"
-    Los trabajos síncronos corren en hilos del worker. Cada uno llama a `close_old_connections()` al empezar y al acabar, para mantenerse dentro del presupuesto de conexiones.
+    Los trabajos síncronos corren en hilos del worker. Cada uno llama a `close_old_connections()` al empezar y al acabar: Django cierra solo la conexión caducada o rota, y con `DB_CONN_MAX_AGE=60` (producción: `worker-inbound`, `worker-calendar` y `worker-outbound`) la que sigue buena se reutiliza en el trabajo siguiente del mismo hilo, sin reconectar cada vez. Si PostgreSQL se reinicia, la comprobación de salud (`conn_health_checks`) descarta la conexión muerta antes de la primera consulta del trabajo siguiente. `worker-periodic` se queda en 0.
 
 ## Candados: orden por contacto
 
@@ -191,7 +191,7 @@ stateDiagram-v2
 
 ## Conexiones del worker
 
-El `procrastinate worker` crea un pool psycopg propio, fuera del control de `CONN_MAX_AGE` de Django. `apps/backend/src/autobot/runtime/worker_pool.py` (`configure`, enganchado con `PROCRASTINATE_ON_APP_READY`) lo acota con `WORKER_DB_POOL_MIN` y `WORKER_DB_POOL_MAX` (1 y 6 por defecto: la conexión de `LISTEN`, la de recoger trabajos, el latido y el cierre de los trabajos), de modo que se sabe cuántas conexiones consume cada worker. `compose.prod.yaml` lo fija por servicio (8, 10, 6 y 10 para `worker-inbound`, `worker-calendar`, `worker-periodic` y `worker-outbound`), y cada hilo de trabajo abre además una conexión de Django: con eso el peor caso ronda las 90 conexiones y `max_connections` de PostgreSQL es 200 (el desglose está comentado en `compose.prod.yaml`). Ver [variables de entorno](../referencia/variables-entorno.md).
+El `procrastinate worker` crea un pool psycopg propio, fuera del control de `CONN_MAX_AGE` de Django. `apps/backend/src/autobot/runtime/worker_pool.py` (`configure`, enganchado con `PROCRASTINATE_ON_APP_READY`) lo acota con `WORKER_DB_POOL_MIN` y `WORKER_DB_POOL_MAX` (1 y 6 por defecto: la conexión de `LISTEN`, la de recoger trabajos, el latido y el cierre de los trabajos), de modo que se sabe cuántas conexiones consume cada worker. `compose.prod.yaml` lo fija por servicio (8, 10, 6 y 10 para `worker-inbound`, `worker-calendar`, `worker-periodic` y `worker-outbound`), y cada hilo del pool de asyncio (`min(32, PYTHON_CPU_COUNT + 4)`: 8, 10 y 10 en los tres workers con conexión persistente, 2 en `worker-periodic`) puede conservar una conexión de Django: con eso el peor caso ronda las 110 conexiones, contados los refrescadores del registro, y `max_connections` de PostgreSQL es 200 (el desglose está comentado en `compose.prod.yaml`). Ver [variables de entorno](../referencia/variables-entorno.md).
 
 ## Cortacircuitos del proveedor
 
@@ -215,6 +215,8 @@ Aunque encolar en la transacción hace que no deba existir una fila sin trabajo,
 | Envío `pending` | más de 10 min, menos de 24 h | Se reencola `send_message` (con su candado `out:` u `outp:`). Si ya caducó, ese run lo deja `expired`. |
 | Envío `pending` | más de 24 h | Se cuenta como atascado; decide una persona. |
 | Evento entrante `pending` | más de 5 min | Alerta `inbound_stuck` (🔴); se reencola si tiene menos de 1 hora (el límite evita un bucle con un evento que fallara siempre). |
+
+Estas consultas, y las de los casos de `ops/cases.py` (envíos `failed`, avisos `failed`/`expired` y `held`), recorrerían todo el historial del negocio con los índices de retención, así que tienen los suyos, parciales por estado: `outbound_live_idx` (`pending` y `sending`), `inbound_pending_idx`, `outbound_failed_idx` y `notification_lost_idx` (estos dos sobre `COALESCE(failed_at, created_at)`, el instante del caso) y `notification_held_idx`. `outbound_pending_idx` sigue existiendo aunque `outbound_live_idx` lo cubre: la versión anterior aún lo usa, y se retirará en una migración posterior. Un test (`tests/platform/runtime/test_indices_barridos.py`) comprueba con `EXPLAIN` que cada consulta puede usar el suyo.
 
 Si `send_message` o `send_notification` no encuentran su fila, lo registran con `log.error` (solo ids). Además, `ops_check` cuenta los avisos al dueño en `failed` o `expired` posteriores a la marca de revisión (`notification_failed`, un evento: un aviso ambiguo no se reenvía), avisa del disco al 80 % (🟠) y al 95 % (🔴, `disk_critical`) y, si está configurado, envía el latido a `HEALTHCHECKS_PING_URL`. Si una comprobación global falla, **no** se envía latido: una ausencia de latido es la señal de que algo va mal.
 
