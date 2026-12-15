@@ -12,6 +12,12 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 ARG INSTALL_DEV=false
 RUN if [ "$INSTALL_DEV" = true ]; then uv sync --locked; else uv sync --locked --no-dev; fi
+# googleapiclient ships a discovery document per Google API (110 MB, 612 files) and only
+# Calendar v3 is used. The check builds that client offline, so the image does not build if
+# an upgrade renames the document or a new API is added without keeping its document.
+RUN find /opt/venv/lib/python3.14/site-packages/googleapiclient/discovery_cache/documents \
+        -type f ! -name calendar.v3.json -delete \
+    && /opt/venv/bin/python -c 'from googleapiclient.discovery import build; build("calendar", "v3", developerKey="x", cache_discovery=False)'
 
 FROM python:3.14-slim@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f AS runtime
 # The base is pinned by digest, so Debian's security fixes published since then come in
