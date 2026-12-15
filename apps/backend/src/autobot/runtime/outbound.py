@@ -102,17 +102,25 @@ def dup_policy(kind: str) -> str:
 
 
 def create_replies(
-    tenant_id: UUID, contact: Contact, event: InboundEvent, replies: list[Reply]
+    tenant_id: UUID,
+    contact: Contact,
+    event: InboundEvent,
+    replies: list[Reply],
+    *,
+    stage: str = "",
 ) -> list[OutboundMessage]:
     """One row per planned reply, in order: `idem_key = reply:<event_id>:<seq>`. Each may
-    be sent until `REPLY_TTL` from now."""
+    be sent until `REPLY_TTL` from now. `stage` (`resume`) is for the replies of a
+    continuation (ADR-033): they belong to the same event and must not collide with those
+    of its first run, so their key is `reply:<event_id>:<stage>:<seq>`."""
+    prefix = f"{stage}:" if stage else ""
     expires_at = timezone.now() + REPLY_TTL
     rows = [
         OutboundMessage(
             tenant_id=tenant_id,
             contact=contact,
             channel=contact.channel,
-            idem_key=f"reply:{event.id}:{seq}",
+            idem_key=f"reply:{event.id}:{prefix}{seq}",
             seq=seq,
             kind=OutboundMessage.Kind.REPLY,
             payload=dump_outbound(reply),

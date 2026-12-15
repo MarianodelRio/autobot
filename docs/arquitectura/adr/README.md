@@ -61,3 +61,4 @@ flowchart LR
 | [030](ADR-030-registro-siempre-al-dia.md) | Registro de negocios siempre al día | vigente | 2026-11-25 | Modifica el ADR-009 (caché) |
 | [031](ADR-031-incidencias-como-bandeja.md) | Incidencias como bandeja: condición y evento, «Lo he revisado» y «Descartar» | vigente | 2026-11-25 | Modifica el ADR-026 y el ADR-008 |
 | [032](ADR-032-horarios-especiales-por-periodo-en-bus.md) | Horarios especiales por periodo en `bus` | vigente | 2026-12-09 | |
+| [033](ADR-033-seguir-mas-tarde-lo-que-no-se-sabe-si-ocurrio.md) | Seguir más tarde lo que no se sabe si ocurrió | vigente | 2026-12-15 | Complementa el ADR-023 y el ADR-026 |

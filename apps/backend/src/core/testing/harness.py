@@ -9,15 +9,24 @@ import logging
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
-from core.actions import Action, NotifyOwner, RecordMetric, SendProactive, UpdateContact
+from core.actions import (
+    Action,
+    ContinueLater,
+    NotifyOwner,
+    RecordMetric,
+    SendProactive,
+    UpdateContact,
+)
 from core.conversation import (
+    CONTINUE_WAITS_S,
+    CONTINUE_WINDOW,
     degraded_result,
     effective_state,
     first_contact_notice,
@@ -64,6 +73,17 @@ def sample_contact(channel: ChannelType) -> ContactInfo:
         phone="+34600000001" if whatsapp else None,
         display_name="Lucía",
     )
+
+
+@dataclass
+class _Pending:
+    """An operation the pack asked to continue later: what `resume` runs again."""
+
+    event_id: UUID
+    message: IncomingMessage
+    state: dict[str, Any]
+    until: datetime
+    step: int = 0
 
 
 @dataclass
@@ -184,6 +204,7 @@ class Conversation:
         self._effects: dict[str, dict[str, Any]] = {}
         self._pressable: set[str] = set()
         self._last: _Snapshot | None = None
+        self._pending: _Pending | None = None
 
     # ── Driving the conversation ──────────────────────────────────────────
 
@@ -221,6 +242,7 @@ class Conversation:
         del self.actions[last.actions :]
         del self.turns[last.turns :]
         self._pressable = set(last.pressable)
+        self._pending = _copy_pending(last.pending)
         return self._turn(last.message, last.event_id)
 
     def run_periodic(self, name: str) -> list[Action]:
@@ -229,6 +251,78 @@ class Conversation:
         actions = periodic.handler(self._context(None, {}, IdemKeys(None)))
         self._apply(actions)
         return actions
+
+    @property
+    def pending(self) -> bool:
+        """An operation is waiting for `resume` (the pack answered `ContinueLater`)."""
+        return self._pending is not None
+
+    def resume(self) -> Turn:
+        """One run of the pending operation, as the `continue_event` job does: the same
+        message, state and event id; a final result ends it, `ContinueLater` again waits
+        for the next `resume`, and once the waits or the window (`now`) are spent the pack's
+        `continuation.expired` answers."""
+        pending = self._pending
+        if pending is None or self.pack.continuation is None:
+            raise AssertionError("no pending operation to resume")
+        ctx = self._context(
+            self.contact,
+            _json_copy(pending.state),
+            IdemKeys(pending.event_id),
+            last_attempt=True,
+            followup=pending.step + 1,
+        )
+        try:
+            result = self.pack.handle_message(ctx, pending.message)
+        except TransientError:
+            result = PackResult(actions=[ContinueLater()])
+        now = self.clock.now()
+        if any(isinstance(a, ContinueLater) for a in result.actions):
+            nxt = pending.step + 1
+            if (
+                nxt < len(CONTINUE_WAITS_S)
+                and now + timedelta(seconds=CONTINUE_WAITS_S[nxt]) <= pending.until
+            ):
+                pending.step = nxt
+                turn = Turn([])
+                self.turns.append(turn)
+                return turn
+            return self._expire()
+        return self._finish(result)
+
+    def _expire(self) -> Turn:
+        pending = self._pending
+        assert pending is not None and self.pack.continuation is not None
+        ctx = self._context(
+            self.contact, _json_copy(pending.state), IdemKeys(pending.event_id), last_attempt=True
+        )
+        result = self.pack.continuation.expired(ctx, pending.message)
+        return self._finish(replace(result, state={}))
+
+    def _finish(self, result: PackResult) -> Turn:
+        """The final result of a pending operation: replies, state and actions, as
+        `continuation._finish` applies them."""
+        planned = plan_sends(list(result.replies), strict=True)
+        replies = [_through_json(r) for r in planned]
+        for r in replies:
+            _render(r)
+        if result.state is not None:
+            self.state = _json_copy(result.state)
+            self.state_version = self.pack.state_version
+            self.last_inbound_at = self.clock.now()
+        self._pending = None
+        self._apply(result.actions)
+        self._offer(replies)
+        turn = Turn(replies, list(result.actions))
+        self.turns.append(turn)
+        return turn
+
+    def _offer(self, replies: list[Reply]) -> None:
+        for r in replies:
+            if isinstance(r, Buttons):
+                self._pressable.update(b.id for b in r.buttons)
+            elif isinstance(r, List):
+                self._pressable.update(row.id for s in r.sections for row in s.rows)
 
     @property
     def proactive(self) -> list[SendProactive]:
@@ -257,8 +351,13 @@ class Conversation:
             actions=len(self.actions),
             turns=len(self.turns),
             pressable=frozenset(self._pressable),
+            pending=_copy_pending(self._pending),
         )
         now = self.clock.now()
+        lead: list[Reply] = []
+        if self._pending is not None and now > self._pending.until:
+            lead = self._expire().replies  # its job was lost: ends now, then this message
+        busy = self._pending is not None
         effective = effective_state(
             self.state,
             self.state_version,
@@ -270,12 +369,19 @@ class Conversation:
         state = effective.state
         idem = IdemKeys(event_id)
         self._failed = False  # set by `_handle` when it answers with the degraded text
-        if is_menu_command(message):
+        handled = message
+        if busy:
+            # Whatever it writes gets the pack's "still on it"; nothing else changes.
+            assert self._pending is not None and self.pack.continuation is not None
+            ctx = self._context(self.contact, _json_copy(state), idem)
+            result = PackResult(replies=self.pack.continuation.busy(ctx, message).replies)
+        elif is_menu_command(message):
             state = {}
-            result = self._handle(state, menu_message(now), idem)
+            handled = menu_message(now)
+            result = self._handle(state, handled, idem)
         else:
             result = self._handle(state, message, idem)
-        outgoing = [*effective.notices, *result.replies]
+        outgoing = [*lead, *([] if busy else effective.notices), *result.replies]
         # The privacy line: below the pack's menu, and below the very first reply; never
         # below an error text (as `process_event`).
         if (result.menu or not self.informed) and not self._failed:
@@ -286,16 +392,20 @@ class Conversation:
         replies = [_through_json(r) for r in planned]
         for r in replies:
             _render(r)
-        new_state = state if result.state is None else result.state
-        self.state = _json_copy(new_state)  # as stored in conversation.state
-        self.state_version = self.pack.state_version
-        self.last_inbound_at = now
-        self._apply(result.actions)
-        for r in replies:
-            if isinstance(r, Buttons):
-                self._pressable.update(b.id for b in r.buttons)
-            elif isinstance(r, List):
-                self._pressable.update(row.id for s in r.sections for row in s.rows)
+        later = not busy and any(isinstance(a, ContinueLater) for a in result.actions)
+        if not busy:
+            new_state = {} if later else state if result.state is None else result.state
+            self.state = _json_copy(new_state)  # as stored in conversation.state
+            self.state_version = self.pack.state_version
+            self.last_inbound_at = now
+        self._apply([a for a in result.actions if not isinstance(a, ContinueLater)])
+        if later:
+            if self.pack.continuation is None:
+                raise AssertionError("the pack answers ContinueLater but declares no continuation")
+            self._pending = _Pending(
+                event_id, handled, _json_copy(state), now + CONTINUE_WINDOW, step=0
+            )
+        self._offer(replies)
         turn = Turn(replies, list(result.actions))
         self.turns.append(turn)
         return turn
@@ -305,7 +415,9 @@ class Conversation:
     ) -> PackResult:
         for attempt in range(1, self.attempts + 1):
             # A fresh copy per attempt: mutating ctx.state must not leak, as in production.
-            ctx = self._context(self.contact, _json_copy(state), idem)
+            ctx = self._context(
+                self.contact, _json_copy(state), idem, last_attempt=attempt == self.attempts
+            )
             try:
                 return self.pack.handle_message(ctx, message)
             except TransientError:
@@ -318,7 +430,13 @@ class Conversation:
         return degraded_result()
 
     def _context(
-        self, contact: ContactInfo | None, state: dict[str, Any], idem: IdemKeys
+        self,
+        contact: ContactInfo | None,
+        state: dict[str, Any],
+        idem: IdemKeys,
+        *,
+        last_attempt: bool = False,
+        followup: int = 0,
     ) -> PackContext:
         return PackContext(
             tenant=self.tenant,
@@ -341,6 +459,8 @@ class Conversation:
             else None,
             log=logging.getLogger(f"packs.{self.pack.name}"),
             can_contact_by_phone=self.channel == "whatsapp",
+            last_attempt=last_attempt,
+            followup=followup,
         )
 
     def _apply(self, actions: list[Action]) -> None:
@@ -356,7 +476,7 @@ class Conversation:
                     )
                     if action.to.contact_id == self.contact.id:
                         self._pressable.update(action.button_payloads)
-                case NotifyOwner() | RecordMetric():
+                case NotifyOwner() | RecordMetric() | ContinueLater():
                     pass
             self.actions.append(action)
 
@@ -395,6 +515,7 @@ class _Snapshot:
     actions: int
     turns: int
     pressable: frozenset[str]
+    pending: _Pending | None = None
 
 
 @contextmanager
@@ -405,6 +526,10 @@ def _no_lock() -> Iterator[None]:
 def _render(out: Outbound) -> None:
     for check in RENDER_CHECKS:
         check(out)
+
+
+def _copy_pending(pending: _Pending | None) -> _Pending | None:
+    return None if pending is None else replace(pending, state=_json_copy(pending.state))
 
 
 def _aware(at: str | datetime) -> datetime:

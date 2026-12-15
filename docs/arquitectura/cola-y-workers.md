@@ -30,7 +30,7 @@ Los trabajos se declaran todos en `apps/backend/src/autobot/runtime/jobs.py` (Pr
 | Cola | Trabajos | Candado |
 |---|---|---|
 | `inbound` | `process_event` (packs sin llamadas externas), `apply_status`, `route_demo_event`, `handle_owner_event` | `conv:<h>`, ninguno, `demo:<h>`, `ownerchat:<h>` |
-| `inbound_ext` | `process_event` de los packs que llaman a Google Calendar (`needs_calendar`, como `salon`) | `conv:<h>` |
+| `inbound_ext` | `process_event` y `continue_event` de los packs que llaman a Google Calendar (`needs_calendar`, como `salon`) | `conv:<h>` |
 | `outbound` | `send_message`, `send_notification` | `out:<h>` (respuestas), `outp:<h>` (proactivos), `owner:<id del negocio>` |
 | `periodic` | `dispatch_periodic`, `run_periodic`, `retry_stalled_jobs`, `retention_cleanup`, `jobs_cleanup`, `reconcile_unknown`, `dispatch_owner_summaries`, `send_owner_summary`, `ops_daily_summary` | `queueing_lock` en la mayoría (ver abajo) |
 | `ops` | `ops_check` | `ops_check` |
@@ -162,6 +162,7 @@ Las medidas del [ADR-023](adr/ADR-023-colas-aisladas-y-degradacion.md) acotan lo
 - **Cliente**: timeout de 2,5 s y 2 intentos con pausa corta y jitter. Los errores de cuota (`quotaExceeded`, `rateLimitExceeded`, 429) no se reintentan dentro del cliente.
 - **Presupuesto por mensaje**: `runtime/process.py` abre `time_budget(8 s)` alrededor del pack; el cliente no empieza un intento sin tiempo y recorta su timeout a lo que queda.
 - **Cortacircuitos por proceso** (`breaker.py`): se abre tras 5 fallos seguidos, o con al menos la mitad de las llamadas de 30 s fallidas o más lentas de 1,5 s (mínimo 10 llamadas). Abierto, falla al instante con el mismo `TransientError`; cada 8 s deja pasar una llamada de prueba.
+- **Seguimiento (`continue_event`)**: si el pack no sabe si lo que hizo fuera ocurrió, devuelve `ContinueLater` en lugar de dejar escapar el error ([ADR-033](adr/ADR-033-seguir-mas-tarde-lo-que-no-se-sabe-si-ocurrio.md)). Un trabajo programado (10, 30, 60, 120, 180 y 200 s tras la ejecución anterior; mientras espera no ocupa hueco) repite el mensaje con el mismo id de evento, bajo el candado `conv:<h>`. Lleva solo ids, reintenta los errores de base de datos como `inbound`, y si se pierde lo reencola la barrida de `ops_check` (`continuation_requeued`).
 - **Respuesta degradada**: en el último intento, un `TransientError` del pack responde con `DEGRADED_TEXT` (`core/conversation.py`) y **conserva el estado de la conversación**, en lugar de reiniciarla con el texto de recuperación. El evento queda `failed` y las señales de error de Calendar (`ops/state.py`) cuentan igual.
 
 ### Vida de un trabajo

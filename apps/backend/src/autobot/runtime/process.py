@@ -11,6 +11,10 @@ while the pack calls Calendar or the adapter calls the provider:
 
 Reprocessing an event is safe: replies are created only in tx2, and tx2 does nothing if
 another run already finished the event.
+
+A pack may end a message with `ContinueLater` (ADR-033): tx2 then also marks the conversation
+busy and queues `continue_event` (`continuation.py`); until it finishes, the messages of that
+contact get the pack's `busy` answer and nothing else.
 """
 
 import copy
@@ -30,6 +34,7 @@ from autobot.channels.demo.notice import demo_first_contact_notice
 from autobot.channels.ratelimit import WindowLimiter
 from autobot.ops.logging import bind, contextual
 from autobot.ops.state import record
+from autobot.runtime import continuation
 from autobot.runtime.context import CalendarFactory, build_context, google_calendar
 from autobot.runtime.identity import aliases_for, phone_group
 from autobot.runtime.jobs import OUTBOUND, RETRYABLE, SEND_NOTIFICATION
@@ -48,7 +53,14 @@ from autobot.runtime.queue import enqueue
 from autobot.tenancy.registry import LoadedTenant, tenant_by_id
 from autobot.tenancy.schema import PHONE
 from autobot.tenancy.tx import tenant_tx
-from core.actions import Action, NotifyOwner, RecordMetric, SendProactive, UpdateContact
+from core.actions import (
+    Action,
+    ContinueLater,
+    NotifyOwner,
+    RecordMetric,
+    SendProactive,
+    UpdateContact,
+)
 from core.conversation import (
     EffectiveState,
     degraded_result,
@@ -118,6 +130,13 @@ def process_event(
         effective = _effective_state(tenant, conversation, now)
         info = _contact_info(contact, aliases_for(contact))  # needs this tenant_tx
         informed = contact.notice_sent_at is not None
+        pending_id, pending_until = conversation.pending_event_id, conversation.pending_until
+
+    # An operation of this contact that the pack asked to continue later (ADR-033): past
+    # its window (its job was lost) it ends now, and the message is handled as usual.
+    if pending_id is not None and (pending_until is None or now > pending_until):
+        continuation.expire(tenant, pending_id, now, calendars=calendars)
+        pending_id = None
 
     # ── No transaction: acknowledge, then the pack ────────────────────────
     try:
@@ -137,6 +156,11 @@ def process_event(
     elif tenant.pack is None or tenant.is_degraded:
         # Its conversation is left untouched, to go on once the tenant is fixed.
         result, notices, keep_conversation = PackResult([Text(UNAVAILABLE_TEXT)]), [], True
+    elif pending_id is not None:
+        # Whatever it writes (`menú` and an old button too) gets the pack's answer for
+        # "still on it"; nothing else is opened and the pending operation is kept.
+        result = continuation.busy_result(tenant, event, info, state, message, calendars)
+        notices, keep_conversation = [], True
     else:
         if is_menu_command(message):
             state, message = {}, menu_message(message.received_at)
@@ -260,6 +284,13 @@ def _persist(
         if event.status != Status.PENDING:
             return  # another run finished it meanwhile: never answer twice
         contact.refresh_from_db()
+        later = (
+            not keep_conversation
+            and not error
+            and any(isinstance(a, ContinueLater) for a in result.actions)
+        )
+        if later and (tenant.pack is None or tenant.pack.continuation is None):
+            raise ValueError("the pack asked to continue later but declares no continuation")
         if not keep_conversation:
             assert tenant.pack is not None
             conversation.state = state if result.state is None else result.state
@@ -274,13 +305,17 @@ def _persist(
         replies = [*notices, *result.replies]
         replies = plan_sends(with_notice(replies, intro) if intro else replies)
         messages = create_replies(tenant.id, contact, event, replies)
+        actions: list[Action] = [a for a in result.actions if not isinstance(a, ContinueLater)]
         messages += apply_actions(
-            tenant, event.channel, result.actions, contact=contact, event=event, now=now
+            tenant, event.channel, actions, contact=contact, event=event, now=now
         )
+        if later:
+            # `state` is what the pack was given: the runs of the continuation start from it.
+            continuation.begin(tenant, event, conversation, contact, state, now)
         event.status = Status.FAILED if error else Status.DONE
         event.error = error
         event.processed_at = now
-        event.save(update_fields=["status", "error", "processed_at"])
+        event.save(update_fields=["status", "error", "processed_at", "effect_state"])
         defer_sends(tenant.id, messages)
 
 
@@ -309,6 +344,7 @@ def _run_pack(
             state=copy.deepcopy(state),
             event_id=event.id,
             calendars=calendars,
+            last_attempt=last_attempt,
         )
         with time_budget(CALENDAR_BUDGET_S):
             result = tenant.pack.handle_message(ctx, message)
@@ -325,8 +361,9 @@ def _run_pack(
         # Sentry, once configured takes it from this log record.
         log.exception("event %s: unexpected error in pack %s", event.id, tenant.pack.name)
         return recovery_result(), type(e).__name__
-    # Outside the try: a failure of the health signal is not a failure of the pack.
-    _record_signal(tenant, event, failed=False)
+    # Outside the try: a failure of the health signal is not a failure of the pack. An
+    # operation left to continue later means something outside did not answer.
+    _record_signal(tenant, event, failed=any(isinstance(a, ContinueLater) for a in result.actions))
     return result, ""
 
 
@@ -374,6 +411,9 @@ def apply_actions(
                 _notify_owner(tenant, channel, action, contact)
             case RecordMetric():
                 _record_metric(tenant, action)
+            case ContinueLater():
+                # Only `process_event` can continue a message (`_persist`).
+                log.warning("ContinueLater outside a message ignored")
     return messages
 
 

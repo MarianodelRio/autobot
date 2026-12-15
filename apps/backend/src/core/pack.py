@@ -84,6 +84,11 @@ class PackContext:
     # Communication capability, without exposing which channel the pack runs on.
     can_contact_by_phone: bool = False
     effects: EffectJournal | None = None
+    # True when a `TransientError` of this run will not be retried by the job: the pack may
+    # answer `ContinueLater` instead of letting it escape (ADR-033).
+    last_attempt: bool = False
+    # 0 in the run of the message itself; n >= 1 in the n-th run `ContinueLater` asked for.
+    followup: int = 0
 
 
 @dataclass
@@ -113,6 +118,20 @@ class Periodic:
     max_delay_min: int = 60
 
 
+@dataclass(frozen=True)
+class Continuation:
+    """What a pack that answers `ContinueLater` says in the two moments only it can word
+    (ADR-033). Both receive a context with no usable calendar calls expected and the
+    message the pending operation started with; neither may call outside services."""
+
+    # The contact writes (anything, `menú` and an old button too) while the operation is
+    # still pending: the replies (state and actions are ignored).
+    busy: Callable[[PackContext, IncomingMessage], PackResult]
+    # The window ended without an answer. `ctx.state` is the state the operation started
+    # from; the result's replies, state and actions are applied once.
+    expired: Callable[[PackContext, IncomingMessage], PackResult]
+
+
 @dataclass(frozen=True, kw_only=True)
 class Pack:
     name: str
@@ -139,6 +158,8 @@ class Pack:
     """Directory containing the initial demo document and optional datasets."""
     template_blank: tuple[str, ...] = ()
     """Config fields cleared when the template initializes a new business."""
+    continuation: Continuation | None = None
+    """Required when the pack answers `ContinueLater`."""
     test_calendar: Callable[[], object] | None = None
     """When `needs_calendar`: builds an in-memory double for `manage.py chat`.
     Never used outside that dev tool; the real calendar is wired by the worker."""

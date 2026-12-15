@@ -108,6 +108,7 @@ El renderizado con ambos adaptadores y los límites comunes se comprueban solos 
 | `health` | `Callable[[PackContext], list[HealthIssue]]`: qué falla en el negocio (`salon` comprueba el acceso al calendario). | El comprobador de salud de la plataforma; se ve en el panel y en las alertas. |
 | `summary` | `SummaryHook`: líneas (`SummaryLine`) que el pack aporta al resumen mensual del dueño. | `runtime/summary.py`, sin transacción abierta. |
 | `templates` | `TemplateSpec`: plantillas de WhatsApp para mensajes proactivos (`name`, `language`, `text` y botones). El `text` debe coincidir con la plantilla aprobada en Meta. | El panel y la comprobación de salud verifican que estén aprobadas. |
+| `continuation` | `Continuation(busy, expired)`: obligatorio si el pack devuelve `ContinueLater` (no sabe si algo ocurrió fuera y puede repetirlo con seguridad). `busy` contesta lo que escribe el contacto mientras tanto; `expired`, lo que se le dice si se acaba la espera. Ver [ADR-033](../arquitectura/adr/ADR-033-seguir-mas-tarde-lo-que-no-se-sabe-si-ocurrio.md). | `runtime/continuation.py` y `process_event`. |
 | `owner_notices` | `OwnerNotice(kind, label)`: tipos de `NotifyOwner` que el pack puede emitir; el panel los muestra como casillas en `owner.notify`. | El panel y el bot de dueños. |
 
 Prueba cada uno en el escenario: `chat.run_periodic(nombre)` ejecuta un periódico y `chat.notifications`, `chat.metrics` y `chat.proactive` devuelven las acciones.

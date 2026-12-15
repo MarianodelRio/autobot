@@ -67,6 +67,8 @@ def build_context(
     state: Mapping[str, Any],
     event_id: UUID | None,
     calendars: CalendarFactory = google_calendar,
+    last_attempt: bool = False,
+    followup: int = 0,
 ) -> PackContext:
     """A context for one pack call: a message (`event_id` set) or a periodic handler
     (`contact=None`, `state={}`, `event_id=None`)."""
@@ -104,6 +106,8 @@ def build_context(
             and tenant.document.channel.type == "whatsapp"
         ),
         log=logging.LoggerAdapter(logging.getLogger(f"packs.{tenant.pack.name}"), extra),
+        last_attempt=last_attempt,
+        followup=followup,
     )
 
 
