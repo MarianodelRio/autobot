@@ -19,6 +19,18 @@ describe("formatDateTime", () => {
   test("renders in Europe/Madrid, summer (CEST, UTC+2)", () => {
     expect(formatDateTime("2026-06-04T22:30:00Z")).toBe("05/06/2026 00:30");
   });
+
+  test("handles midnight as 00:00 in winter and summer", () => {
+    expect(formatDateTime("2026-01-15T23:00:00Z")).toBe("16/01/2026 00:00");
+    expect(formatDateTime("2026-07-15T22:00:00Z")).toBe("16/07/2026 00:00");
+  });
+
+  test("handles March and October DST transitions in Europe/Madrid", () => {
+    expect(formatDateTime("2026-03-29T00:59:00Z")).toBe("29/03/2026 01:59");
+    expect(formatDateTime("2026-03-29T01:00:00Z")).toBe("29/03/2026 03:00");
+    expect(formatDateTime("2026-10-25T00:59:00Z")).toBe("25/10/2026 02:59");
+    expect(formatDateTime("2026-10-25T01:00:00Z")).toBe("25/10/2026 02:00");
+  });
 });
 
 test("formatDate", () => {

@@ -1,9 +1,8 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, unwrap } from "@/api/client";
-import { ErrorState } from "@/components/error-state";
 import { JsonDiff } from "@/components/json-diff";
-import { RefreshWarning } from "@/components/refresh-warning";
+import { QueryState } from "@/components/query-state";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -107,18 +106,12 @@ export function HistorySection({
                 onChange={(event) => setComment(event.target.value)}
               />
             </div>
-            {versions.isPending ? (
-              <p>Cargando versiones…</p>
-            ) : versions.isError && !versions.data ? (
-              <ErrorState
-                message="No se pudo cargar el historial."
-                onRetry={() => void versions.refetch()}
-              />
-            ) : (
-              <>
-                {versions.isError && (
-                  <RefreshWarning onRetry={() => void versions.refetch()} />
-                )}
+            <QueryState
+              query={versions}
+              loading="Cargando versiones…"
+              error="No se pudo cargar el historial."
+            >
+              {() => (
                 <ul className="space-y-3">
                   {items.map((item) => (
                     <li
@@ -194,8 +187,8 @@ export function HistorySection({
                     </li>
                   ))}
                 </ul>
-              </>
-            )}
+              )}
+            </QueryState>
             {versions.hasNextPage && (
               <Button
                 variant="outline"

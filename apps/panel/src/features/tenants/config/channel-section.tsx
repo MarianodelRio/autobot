@@ -2,8 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, unwrap } from "@/api/client";
 import type { components } from "@/api/schema";
 import { CopyButton } from "@/components/copy-button";
-import { ErrorState } from "@/components/error-state";
-import { RefreshWarning } from "@/components/refresh-warning";
+import { QueryState } from "@/components/query-state";
 import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/errors";
@@ -117,38 +116,35 @@ export function ChannelSection({ detail }: { detail: Detail }) {
         <h3 className="text-sm font-medium text-muted-foreground">
           Credenciales
         </h3>
-        {secrets.isPending ? (
-          <p className="text-sm">Cargando estado de secretos…</p>
-        ) : secrets.isError && !secrets.data ? (
-          <ErrorState
-            message="No se pudo cargar el estado de secretos."
-            onRetry={() => void secrets.refetch()}
-          />
-        ) : (
-          <>
-            {secrets.isError && (
-              <RefreshWarning onRetry={() => void secrets.refetch()} />
-            )}
-            {!secrets.data.readable && (
-              <p className="text-sm text-status-warning">
-                No se pueden leer los secretos configurados.
-              </p>
-            )}
-            {secrets.data.fields.map((field) => (
-              <div
-                key={field.name}
-                className="flex items-center justify-between text-sm"
-              >
-                <span>{field.label}</span>
-                <StatusDot
-                  level={field.set ? "ok" : "unknown"}
-                  label={field.set ? "Configurado" : "Sin configurar"}
-                />
-              </div>
-            ))}
-            <SecretsForm slug={detail.slug} fields={secrets.data.fields} />
-          </>
-        )}
+        <QueryState
+          query={secrets}
+          loading="Cargando estado de secretos…"
+          loadingClassName="text-sm"
+          error="No se pudo cargar el estado de secretos."
+        >
+          {(data) => (
+            <>
+              {!data.readable && (
+                <p className="text-sm text-status-warning">
+                  No se pueden leer los secretos configurados.
+                </p>
+              )}
+              {data.fields.map((field) => (
+                <div
+                  key={field.name}
+                  className="flex items-center justify-between text-sm"
+                >
+                  <span>{field.label}</span>
+                  <StatusDot
+                    level={field.set ? "ok" : "unknown"}
+                    label={field.set ? "Configurado" : "Sin configurar"}
+                  />
+                </div>
+              ))}
+              <SecretsForm slug={detail.slug} fields={data.fields} />
+            </>
+          )}
+        </QueryState>
       </div>
     </div>
   );

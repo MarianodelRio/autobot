@@ -2,8 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, unwrap } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { ErrorState } from "@/components/error-state";
-import { RefreshWarning } from "@/components/refresh-warning";
+import { QueryState } from "@/components/query-state";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -131,65 +130,61 @@ export function StatusAction({
                 Completa las comprobaciones y escribe el slug para confirmar.
               </DialogDescription>
             </DialogHeader>
-            {checklist.isPending ? (
-              <p>Cargando comprobaciones…</p>
-            ) : checklist.isError && !checklist.data ? (
-              <ErrorState
-                message="No se pudieron cargar las comprobaciones."
-                onRetry={() => void checklist.refetch()}
-              />
-            ) : (
-              <>
-                {checklist.isError && (
-                  <RefreshWarning onRetry={() => void checklist.refetch()} />
-                )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={refresh.isPending}
-                  onClick={() => refresh.mutate()}
-                >
-                  Comprobar ahora
-                </Button>
-                {refresh.isError && (
-                  <p role="alert" className="text-sm text-destructive">
-                    {errorDetail(refresh.error, "No se pudo comprobar.")}
-                  </p>
-                )}
-                <ul>
-                  {checklist.data.map((item) => (
-                    <li key={item.key}>
-                      {item.ok ? "✓" : "✗"} {item.label}: {item.detail}
-                      {!item.ok && item.blocking && " (bloqueante)"}
-                    </li>
-                  ))}
-                </ul>
-                <Label htmlFor="activation-slug">Escribe {slug}</Label>
-                <Input
-                  id="activation-slug"
-                  value={typed}
-                  onChange={(event) => setTyped(event.target.value)}
-                />
-                <Button
-                  disabled={
-                    typed !== slug ||
-                    checklist.data.some((item) => item.blocking && !item.ok) ||
-                    mutation.isPending
-                  }
-                  onClick={() => mutation.mutate()}
-                >
-                  Activar
-                </Button>
-                {mutation.isError && (
-                  <p role="alert" className="text-sm text-destructive">
-                    {errorDetail(
-                      mutation.error,
-                      "No se pudo activar el cliente.",
-                    )}
-                  </p>
-                )}
-              </>
-            )}
+            <QueryState
+              query={checklist}
+              loading="Cargando comprobaciones…"
+              error="No se pudieron cargar las comprobaciones."
+            >
+              {(items) => (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={refresh.isPending}
+                    onClick={() => refresh.mutate()}
+                  >
+                    Comprobar ahora
+                  </Button>
+                  {refresh.isError && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {errorDetail(refresh.error, "No se pudo comprobar.")}
+                    </p>
+                  )}
+                  <ul>
+                    {items.map((item) => (
+                      <li key={item.key}>
+                        {item.ok ? "✓" : "✗"} {item.label}: {item.detail}
+                        {!item.ok && item.blocking && " (bloqueante)"}
+                      </li>
+                    ))}
+                  </ul>
+                  <Label htmlFor="activation-slug">Escribe {slug}</Label>
+                  <Input
+                    id="activation-slug"
+                    value={typed}
+                    onChange={(event) => setTyped(event.target.value)}
+                  />
+                  <Button
+                    disabled={
+                      typed !== slug ||
+                      items.some((item) => item.blocking && !item.ok) ||
+                      mutation.isPending
+                    }
+                    onClick={() => mutation.mutate()}
+                  >
+                    Activar
+                  </Button>
+                  {mutation.isError && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {errorDetail(
+                        mutation.error,
+                        "No se pudo activar el cliente.",
+                      )}
+                    </p>
+                  )}
+                </>
+              )}
+            </QueryState>
           </DialogContent>
         </Dialog>
       )}
