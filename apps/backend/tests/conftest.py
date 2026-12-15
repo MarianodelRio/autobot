@@ -16,6 +16,7 @@ from django.conf import settings
 from django.core.management import call_command
 from django.core.management.commands import flush
 from django.db import OperationalError, connections
+from django.test import TransactionTestCase
 from pytest_django import DjangoDbBlocker
 
 from tests.helpers.bd_worktree import nombre_bd_test
@@ -68,21 +69,39 @@ def django_db_setup(django_db_blocker: DjangoDbBlocker) -> Iterator[None]:
 
 @pytest.fixture(scope="session", autouse=True)
 def _flush_as_owner() -> Iterator[None]:
-    """Transactional tests empty every table with TRUNCATE after each test, once per alias.
-    fp_app may not TRUNCATE (it ignores RLS), so the flush always runs as
-    fp_owner. Test-only: the roles keep their privileges."""
+    """Transactional tests empty every table with TRUNCATE after each test. fp_app may not
+    TRUNCATE (it ignores RLS), so the flush always runs as fp_owner. Test-only: the roles
+    keep their privileges.
+
+    Django flushes once per alias the test declares, and `default` and `owner` are the same
+    database, so the flush runs once per teardown (the second would TRUNCATE the same
+    tables again). `post_migrate` is inhibited: nothing here listens to it, and it would
+    only re-create permissions and content types of the apps on every test."""
     original = flush.Command.handle
+    case: Any = TransactionTestCase  # _fixture_teardown is private, not in the stubs
+    original_teardown = case._fixture_teardown
+    state = {"flushed": False}
 
     def handle(self: flush.Command, *args: object, **options: object) -> None:
+        if state["flushed"]:
+            return
+        state["flushed"] = True
         options["database"] = "owner"
+        options["inhibit_post_migrate"] = True
         original(self, *args, **options)
         from autobot.tenancy.models import ConfigRevision
 
         ConfigRevision.objects.using("owner").get_or_create(pk=1)
 
+    def fixture_teardown(self: Any) -> None:
+        state["flushed"] = False
+        original_teardown(self)
+
     flush.Command.handle = handle  # type: ignore[method-assign]
+    case._fixture_teardown = fixture_teardown
     yield
     flush.Command.handle = original  # type: ignore[method-assign]
+    case._fixture_teardown = original_teardown
 
 
 @pytest.fixture(scope="session", autouse=True)
