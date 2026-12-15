@@ -39,9 +39,10 @@ def expired(ctx: PackContext, message: IncomingMessage) -> PackResult:
     except KeyError, ValueError:
         when = "fecha desconocida"
     action = "mover una cita" if moving else "una cita nueva"
+    # With the kind the owner already chose to receive: a new one has no notice of its own.
     result.actions.append(
         NotifyOwner(
-            "booking_unconfirmed",
+            "booking_moved" if moving else "booking_created",
             owner_notice(
                 "⚠️ Cita sin confirmar",
                 name,

@@ -14,7 +14,6 @@ OWNER_NOTICES = (
     OwnerNotice("booking_cancelled", "Cita cancelada"),
     OwnerNotice("booking_moved", "Cita movida"),
     OwnerNotice("move_cancel_failed", "No se pudo cancelar al mover una cita"),
-    OwnerNotice("booking_unconfirmed", "Cita que Google no ha confirmado a tiempo"),
 )
 
 

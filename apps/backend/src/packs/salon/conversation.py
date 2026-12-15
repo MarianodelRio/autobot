@@ -251,16 +251,18 @@ class Turn:
     def create(self, name: str) -> PackResult:
         day, slot = date.fromisoformat(self.state["day"]), time.fromisoformat(self.state["slot"])
         moving = self.state.get("move_source")
-        if moving:
-            source = booking.calendar(self.ctx).get_event(moving)
-            if source is not None and not self.owns(source):
-                return self.result(ui.back(self.cfg.texts.missing), reset=True)
-            if (
-                source is None
-                and booking.calendar(self.ctx).get_event(booking.event_id(self.ctx, "move")) is None
-            ):
-                return self.result(ui.back(self.cfg.texts.missing), reset=True)
+        source = None
         try:
+            if moving:
+                source = booking.calendar(self.ctx).get_event(moving)
+                if source is not None and not self.owns(source):
+                    return self.result(ui.back(self.cfg.texts.missing), reset=True)
+                if (
+                    source is None
+                    and booking.calendar(self.ctx).get_event(booking.event_id(self.ctx, "move"))
+                    is None
+                ):
+                    return self.result(ui.back(self.cfg.texts.missing), reset=True)
             event = booking.reserve(
                 self.ctx,
                 day,

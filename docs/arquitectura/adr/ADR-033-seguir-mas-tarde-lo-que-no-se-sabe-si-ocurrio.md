@@ -37,7 +37,7 @@ Con el ADR-023, si el último intento de un mensaje acababa en `TransientError`,
 ## Consecuencias
 
 - El cliente nunca lee que ha fallado algo que quizá funcionó, y no puede acabar con dos citas por insistir. El dueño recibe un aviso si pasan 10 minutos sin respuesta de Google, con la advertencia de que la cita puede estar o no en el calendario.
-- Un negocio que ya tenía `owner.notify` sin `booking_unconfirmed` no recibe ese aviso hasta que se marque en el panel (los negocios nuevos y las demos lo traen).
+- El aviso final al dueño usa el tipo que ya eligió recibir (en `salon`, `booking_created` o `booking_moved`, con su texto propio y clave idempotente propia): no hay un tipo nuevo que los negocios ya creados tengan que activar.
 - La conversación del cliente queda ocupada hasta 11 minutos como máximo en el peor caso; el resto de contactos del negocio no se ven afectados.
 - Solo hay un trabajo de seguimiento vivo por operación; lo que sobra de un rescate duplicado acaba en un `return`.
 

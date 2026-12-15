@@ -119,7 +119,8 @@ def test_after_all_the_waits_it_says_clearly_that_it_could_not_be_confirmed(
     assert "No se ha podido" not in body and "ha fallado" not in body
     assert "📞" in body
     (notice,) = salon.notifications
-    assert notice.kind == "booking_unconfirmed"
+    assert notice.kind == "booking_created"
+    assert notice.text.startswith("*⚠️ Cita sin confirmar*")
     assert "puede estar o no en el calendario" in notice.text
     assert "Lucía" in notice.text and "10:00" in notice.text
     salon.send("hola").expect(text_contains="Bienvenido")  # free again
@@ -134,7 +135,7 @@ def test_a_lost_job_ends_at_the_next_message(salon: Conversation) -> None:
     turn = salon.send("hola")
     turn.expect(text_contains=UNCONFIRMED).expect(text_contains="Bienvenido")
     assert not salon.pending
-    assert [n.kind for n in salon.notifications] == ["booking_unconfirmed"]
+    assert [n.kind for n in salon.notifications] == ["booking_created"]
 
 
 def test_moving_creates_the_new_one_and_cancels_the_old_only_when_it_exists(
@@ -178,4 +179,52 @@ def test_a_move_that_cannot_be_confirmed_leaves_the_old_appointment(salon: Conve
     turn = salon.resume()
     turn.expect(text_contains="la que tenías sigue como estaba")
     assert salon.calendar.cancelled == []
-    assert salon.notifications[-1].kind == "booking_unconfirmed"
+    assert salon.notifications[-1].kind == "booking_moved"
+
+
+class LostThenDown(FakeCalendar):
+    """The insert is applied but its answer is lost, and Google cannot be asked afterwards."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.lost = False
+        self.down = 0
+        self.armed = False
+
+    def insert_event(self, event: Mapping[str, Any], gcal_id: str) -> CalendarEvent:
+        result = super().insert_event(event, gcal_id)
+        if self.armed and not self.lost:
+            self.lost, self.down = True, 2
+            raise TransientError("lost answer")
+        return result
+
+    def get_event(self, gcal_id: str) -> CalendarEvent | None:
+        if self.lost and self.down:
+            self.down -= 1
+            raise TransientError("circuit open")
+        return super().get_event(gcal_id)
+
+
+def test_a_move_whose_lookups_fail_on_the_last_attempt_is_continued_not_failed(
+    salon: Conversation,
+) -> None:
+    cal = LostThenDown()
+    salon.calendar = cal
+    choose(salon)
+    salon.send("Lucía").expect(text_contains=CONFIRMED)
+    (old,) = cal.created
+    salon.send("menú")
+    salon.press("menu_move")
+    salon.press("move_appt:0")
+    salon.press("service_corte")
+    salon.press("day_2026-03-24")
+    if salon.state["step"] == "BOOK_PERIOD":
+        salon.press("period_morning")
+    cal.armed = True
+    salon.attempts = 2
+    salon.press("hour_11:00").expect(text_contains="Estoy confirmando el cambio")
+    assert salon.pending and len(cal.created) == 2 and cal.cancelled == []
+    salon.resume().expect(nothing=True)  # Google still does not answer
+    salon.resume().expect(text_contains="Tu cita ha sido movida")
+    assert len(cal.created) == 2 and cal.cancelled == [old.gcal_id]
+    assert not salon.pending

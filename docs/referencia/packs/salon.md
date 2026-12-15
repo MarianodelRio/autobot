@@ -217,8 +217,8 @@ stateDiagram-v2
   reconoce, si no la crea; nunca dos. Mientras tanto, todo lo que escriba recibe
   `texts.booking_pending`. Final bueno: el mensaje de confirmación y el aviso `booking_created`
   de siempre, una vez. Hueco ocupado entretanto: `texts.slot_taken` y otras horas. A los 10
-  minutos sin respuesta: `texts.booking_unconfirmed` con el teléfono y aviso `booking_unconfirmed`
-  al dueño (la cita puede estar o no en el calendario). Al mover, la anterior solo se cancela
+  minutos sin respuesta: `texts.booking_unconfirmed` con el teléfono y un aviso al dueño (con el tipo
+  `booking_created`, o `booking_moved` al mover, que ya recibe) (la cita puede estar o no en el calendario). Al mover, la anterior solo se cancela
   cuando consta la nueva.
 - **Hueco ocupado (`SlotTaken`).** Al crear, el hueco se revalida bajo el candado
   `cal:<fecha>`. Si otro cliente lo ocupó, se muestra `texts.slot_taken` y se vuelve a la
