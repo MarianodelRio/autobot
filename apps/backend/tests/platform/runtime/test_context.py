@@ -280,3 +280,25 @@ def test_phone_contact_capability_is_only_for_main_whatsapp() -> None:
         calendars=Calendars(),
     )
     assert not telegram.can_contact_by_phone
+
+
+@pytest.mark.django_db(transaction=True, databases=["default", "owner"])
+def test_waiting_for_a_lock_does_not_spend_the_calendar_budget() -> None:
+    from integrations.google_calendar import client as gc
+
+    holder_ready, release = threading.Event(), threading.Event()
+
+    def hold() -> None:
+        with advisory_lock("budget-test"):
+            holder_ready.set()
+            release.wait(5)
+        connections.close_all()
+
+    thread = threading.Thread(target=hold)
+    thread.start()
+    holder_ready.wait(5)
+    threading.Timer(0.6, release.set).start()
+    with gc.time_budget(0.5), advisory_lock("budget-test"):
+        remaining = gc._remaining()
+    thread.join()
+    assert remaining is not None and remaining > 0.4  # waited 0.6 s; the 0.5 s are intact

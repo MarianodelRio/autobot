@@ -6,6 +6,7 @@ from integrations.google_calendar.client import (
     CalendarClient,
     CalendarPermanentError,
     CalendarTransientError,
+    credit_budget,
     time_budget,
 )
 
@@ -15,5 +16,6 @@ __all__ = [
     "CalendarPermanentError",
     "CalendarTransientError",
     "CircuitBreaker",
+    "credit_budget",
     "time_budget",
 ]
