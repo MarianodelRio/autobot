@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { slugFromName, stepForErrors, validSlug } from "./draft";
+import { afterEach, expect, test, vi } from "vitest";
 import { OnboardingPage } from "./onboarding-page";
+import { slugFromName, validSlug } from "./slug";
 
 function provider(child: React.ReactNode) {
   const client = new QueryClient({
@@ -12,49 +12,80 @@ function provider(child: React.ReactNode) {
   render(<QueryClientProvider client={client}>{child}</QueryClientProvider>);
   return client;
 }
+
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: { "Content-Type": "application/json" },
   });
 }
-const packs = [
-  { name: "bus", has_template: true, has_datasets: true, dataset_names: [] },
+
+const salonPacks = [
+  {
+    name: "salon",
+    has_template: true,
+    has_datasets: false,
+    dataset_names: [],
+  },
 ];
-const schema = {
+
+const salonSchema = {
   document: {
     type: "object",
     properties: {
       config: {
         type: "object",
-        properties: { price: { type: "number", title: "Precio" } },
+        properties: {
+          business_name: {
+            type: "string",
+            title: "Nombre del negocio",
+            description: "El nombre que ven los clientes.",
+          },
+          contact_phone: {
+            type: "string",
+            title: "Teléfono de contacto",
+          },
+          slot_step_min: {
+            type: "integer",
+            title: "Paso de los huecos",
+          },
+        },
       },
     },
   },
   ui_schema: { widgets: {} },
 };
-const template = { config: { price: 1 } };
+
+const salonTemplate = {
+  config: {
+    business_name: null,
+    contact_phone: null,
+    slot_step_min: 30,
+  },
+};
 
 function router(
   taken: Set<string>,
   onPost?: (body: unknown) => Response,
+  packs = salonPacks,
+  schema = salonSchema,
+  template = salonTemplate,
 ): (request: Request) => Promise<Response> {
   return async (request: Request) => {
     const url = new URL(request.url);
     if (request.method === "POST" && url.pathname.endsWith("/tenants"))
       return onPost ? onPost(await request.json()) : json({ version: 1 });
     if (url.pathname.endsWith("/packs")) return json(packs);
+    if (url.pathname.endsWith("/schema")) return json(schema);
+    if (url.pathname.endsWith("/template")) return json(template);
     if (url.pathname.endsWith("/tenant-slug-availability"))
       return json({
         available: !taken.has(url.searchParams.get("slug") ?? ""),
       });
-    if (url.pathname.endsWith("/schema")) return json(schema);
-    if (url.pathname.endsWith("/template")) return json(template);
     return json({}, 404);
   };
 }
 
-beforeEach(() => sessionStorage.clear());
 afterEach(() => vi.unstubAllGlobals());
 
 test("slugFromName strips accents and spacing, validSlug enforces the pattern", () => {
@@ -65,37 +96,24 @@ test("slugFromName strips accents and spacing, validSlug enforces the pattern", 
   expect(validSlug("a".repeat(65))).toBe(false);
 });
 
-test("derives the slug from the name and reports an existing one", async () => {
+test("renders a single short form with defaults and derives slug from name", async () => {
   vi.stubGlobal("fetch", vi.fn(router(new Set(["peluqueria-ana"]))));
   provider(<OnboardingPage onCreated={vi.fn()} />);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: "bus" }));
-  await user.click(screen.getByRole("button", { name: "Siguiente" }));
+
+  expect(screen.queryByText(/Paso \d+ de \d+/)).not.toBeInTheDocument();
+  const packSelect = await screen.findByLabelText("Pack");
+  expect(packSelect).toHaveValue("salon");
+  expect(screen.getByLabelText("Zona horaria")).toHaveValue("Europe/Madrid");
+  expect(screen.getByLabelText("Canal")).toHaveValue("whatsapp");
+
   await user.type(screen.getByLabelText("Nombre"), "Peluquería Ana");
   expect(screen.getByLabelText("Slug")).toHaveValue("peluqueria-ana");
   await screen.findByText("Este slug ya existe.");
-  expect(screen.getByRole("button", { name: "Siguiente" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Crear cliente" })).toBeDisabled();
 });
 
-test("blocks moving on until the basic data is complete and the slug is free", async () => {
-  vi.stubGlobal("fetch", vi.fn(router(new Set())));
-  provider(<OnboardingPage onCreated={vi.fn()} />);
-  const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: "bus" }));
-  await user.click(screen.getByRole("button", { name: "Siguiente" }));
-  expect(screen.getByRole("button", { name: "Siguiente" })).toBeDisabled();
-  await user.type(screen.getByLabelText("Nombre"), "Taller Centro");
-  await screen.findByText("Slug disponible.");
-  expect(screen.getByRole("button", { name: "Siguiente" })).not.toBeDisabled();
-  // The zone is a selector over real IANA names, so it can no longer be left blank.
-  await user.selectOptions(
-    screen.getByLabelText("Zona horaria"),
-    "Europe/London",
-  );
-  expect(screen.getByRole("button", { name: "Siguiente" })).not.toBeDisabled();
-});
-
-test("submits the review step as the POST body and creates the tenant", async () => {
+test("renders only null template fields from schema with title and help, and submits merged config", async () => {
   let sent: unknown;
   vi.stubGlobal(
     "fetch",
@@ -109,28 +127,46 @@ test("submits the review step as the POST body and creates the tenant", async ()
   const onCreated = vi.fn();
   provider(<OnboardingPage onCreated={onCreated} />);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: "bus" }));
-  await user.click(screen.getByRole("button", { name: "Siguiente" }));
-  await user.type(screen.getByLabelText("Nombre"), "Taller Centro");
+
+  await screen.findByLabelText(/Nombre del negocio/);
+  expect(
+    screen.getByText("El nombre que ven los clientes."),
+  ).toBeInTheDocument();
+  expect(screen.queryByLabelText("Paso de los huecos")).not.toBeInTheDocument();
+
+  await user.type(screen.getByLabelText("Nombre"), "Peluquería Centro");
   await screen.findByText("Slug disponible.");
-  await user.click(screen.getByRole("button", { name: "Siguiente" }));
-  await screen.findByLabelText("Precio");
-  await user.click(screen.getByRole("button", { name: "Siguiente" }));
-  await screen.findByText(/Revisión/);
+  await user.selectOptions(
+    screen.getByLabelText("Zona horaria"),
+    "Europe/London",
+  );
+  await user.selectOptions(screen.getByLabelText("Canal"), "telegram");
+  await user.type(
+    screen.getByLabelText(/Nombre del negocio/),
+    "Peluquería Centro",
+  );
+  await user.type(screen.getByLabelText(/Teléfono de contacto/), "600 111 222");
   await user.click(screen.getByRole("button", { name: "Crear cliente" }));
-  await waitFor(() => expect(onCreated).toHaveBeenCalledWith("taller-centro"));
+
+  await waitFor(() =>
+    expect(onCreated).toHaveBeenCalledWith("peluqueria-centro"),
+  );
   expect(sent).toEqual({
-    pack: "bus",
-    slug: "taller-centro",
-    name: "Taller Centro",
-    timezone: "Europe/Madrid",
-    channel_type: "whatsapp",
-    config: { price: 1 },
+    pack: "salon",
+    slug: "peluqueria-centro",
+    name: "Peluquería Centro",
+    timezone: "Europe/London",
+    channel_type: "telegram",
+    config: {
+      business_name: "Peluquería Centro",
+      contact_phone: "600 111 222",
+      slot_step_min: 30,
+    },
     comment: "",
   });
 });
 
-test("a pack with datasets requires choosing one before the config step", async () => {
+test("shows dataset library choices when the selected pack requires datasets", async () => {
   const busPacks = [
     {
       name: "bus",
@@ -159,38 +195,42 @@ test("a pack with datasets requires choosing one before the config step", async 
         return json({ version: 1 });
       }
       if (url.pathname.endsWith("/packs")) return json(busPacks);
+      if (url.pathname.endsWith("/schema")) return json(salonSchema);
+      if (url.pathname.endsWith("/template")) return json(salonTemplate);
       if (url.pathname.endsWith("/library")) return json(libraryEntries);
       if (url.pathname.endsWith("/tenant-slug-availability"))
         return json({ available: true });
-      if (url.pathname.endsWith("/schema")) return json(schema);
-      if (url.pathname.endsWith("/template")) return json(template);
       return json({}, 404);
     }),
   );
   const onCreated = vi.fn();
   provider(<OnboardingPage onCreated={onCreated} />);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: "bus" }));
-  await user.click(screen.getByRole("button", { name: "Siguiente" }));
+
+  await screen.findByText(/linea-cordoba/);
   await user.type(screen.getByLabelText("Nombre"), "Autobuses Centro");
   await screen.findByText("Slug disponible.");
-  await user.click(screen.getByRole("button", { name: "Siguiente" }));
-  await screen.findByText("Horarios");
-  expect(screen.getByRole("button", { name: "Siguiente" })).toBeDisabled();
-  await user.click(await screen.findByText(/linea-cordoba/));
-  expect(screen.getByRole("button", { name: "Siguiente" })).not.toBeDisabled();
-  await user.click(screen.getByRole("button", { name: "Siguiente" }));
-  await screen.findByLabelText("Precio");
-  await user.click(screen.getByRole("button", { name: "Siguiente" }));
-  await screen.findByText(/Revisión/);
+  await user.type(
+    screen.getByLabelText(/Nombre del negocio/),
+    "Autobuses Centro",
+  );
+  await user.type(screen.getByLabelText(/Teléfono de contacto/), "600 333 444");
+  expect(screen.getByRole("button", { name: "Crear cliente" })).toBeDisabled();
+  await user.click(screen.getByText(/linea-cordoba/));
+  expect(
+    screen.getByRole("button", { name: "Crear cliente" }),
+  ).not.toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Crear cliente" }));
-  await waitFor(() => expect(onCreated).toHaveBeenCalled());
+  await waitFor(() =>
+    expect(onCreated).toHaveBeenCalledWith("autobuses-centro"),
+  );
   expect(sent).toMatchObject({
+    pack: "bus",
     dataset_choices: { timetable: "linea-cordoba" },
   });
 });
 
-test("a 422 on creation returns to the config step with the fields marked", async () => {
+test("shows 422 field errors next to their field and other errors in a list", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(
@@ -199,7 +239,11 @@ test("a 422 on creation returns to the config step with the fields marked", asyn
           {
             code: "validation_error",
             message: "No válido",
-            details: ["config.price: valor no válido"],
+            details: [
+              "body.payload.slug: formato no válido",
+              "config.contact_phone: teléfono no válido",
+              "config.slot_step_min: debe ser positivo",
+            ],
           },
           422,
         ),
@@ -208,26 +252,21 @@ test("a 422 on creation returns to the config step with the fields marked", asyn
   );
   provider(<OnboardingPage onCreated={vi.fn()} />);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: "bus" }));
-  await user.click(screen.getByRole("button", { name: "Siguiente" }));
+
+  await screen.findByLabelText(/Nombre del negocio/);
   await user.type(screen.getByLabelText("Nombre"), "Taller Centro");
   await screen.findByText("Slug disponible.");
-  await user.click(screen.getByRole("button", { name: "Siguiente" }));
-  await screen.findByLabelText("Precio");
-  await user.click(screen.getByRole("button", { name: "Siguiente" }));
-  await screen.findByText(/Revisión/);
+  await user.type(screen.getByLabelText(/Nombre del negocio/), "Taller Centro");
+  await user.type(screen.getByLabelText(/Teléfono de contacto/), "600 111 222");
   await user.click(screen.getByRole("button", { name: "Crear cliente" }));
-  await screen.findByText("valor no válido");
-  expect(screen.getByText(/Configuración/)).toBeInTheDocument();
-  expect(screen.getByLabelText("Precio")).toBeInTheDocument();
-});
 
-test("a 422 sends the wizard to the step that owns the field", () => {
-  expect(stepForErrors(["timezone: no válida"])).toBe(2);
-  expect(stepForErrors(["body.payload.slug: no válido"])).toBe(2);
-  expect(stepForErrors(["pack: desconocido"])).toBe(1);
-  expect(stepForErrors(["config.services.0.name: obligatorio"])).toBe(4);
+  const slugAlert = await screen.findByText("formato no válido");
+  expect(slugAlert).toHaveAttribute("role", "alert");
+  expect(screen.getByLabelText("Slug").closest("div")).toContainElement(
+    slugAlert,
+  );
+  expect(screen.getByText("teléfono no válido")).toBeInTheDocument();
   expect(
-    stepForErrors(["datasets.timetable: La entrada 'x' ya no existe."]),
-  ).toBe(3);
+    screen.getByText("config.slot_step_min: debe ser positivo"),
+  ).toBeInTheDocument();
 });
