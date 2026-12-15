@@ -162,14 +162,14 @@ def test_a_stalled_job_not_retried_is_failed_unless_superseded(
         error.constraint_name = jobs.QUEUEING_LOCK_CONSTRAINT  # type: ignore[attr-defined]
 
     class Manager:
-        async def get_stalled_jobs(self) -> list[Job]:
-            return [job()]
+        async def get_stalled_jobs(self, **filters: Any) -> list[Job]:
+            return [] if filters else [job()]  # only the dead-worker query has no filters
 
-        async def retry_job(self, _: Job) -> None:
+        async def retry_job_by_id_async(self, *_: Any) -> None:
             assert isinstance(error, Exception)
             raise error
 
-        async def finish_job(self, _: Job, *, status: Any, delete_job: bool) -> None:
+        async def finish_job_by_id_async(self, _: int, *, status: Any, delete_job: bool) -> None:
             finished.append(status.value)
 
     context: Any = SimpleNamespace(app=SimpleNamespace(job_manager=Manager()))
@@ -179,3 +179,13 @@ def test_a_stalled_job_not_retried_is_failed_unless_superseded(
 
     asyncio.run(run())
     assert finished == [status]
+
+
+def test_a_live_job_is_taken_back_only_after_the_stuck_alert() -> None:
+    """People are told (`ops_check`, `STUCK_S`) before the job is rescued."""
+    from autobot.ops.queues import DEFAULT_STUCK_S, STUCK_S
+    from autobot.runtime.jobs import QUEUES, STALLED_RUNNING_S
+
+    assert set(STALLED_RUNNING_S) == set(QUEUES)
+    for queue, limit in STALLED_RUNNING_S.items():
+        assert limit > STUCK_S.get(queue, DEFAULT_STUCK_S)

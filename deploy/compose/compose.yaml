@@ -27,15 +27,19 @@ services:
   # jobs and lets running ones finish for up to 50 s, within the 60 s before Docker
   # kills it; a cut job is retried (every job is idempotent). The local file prefixes
   # the command with its reloader.
+  # --fetch-job-polling-interval 0.5 (inbound, inbound_ext, outbound; not periodic): when a
+  # job with a `lock` ends, nothing notifies the worker that the next one of the same lock
+  # (queued while it was blocked) may go; it is found by the poll, 5 s by default, so
+  # consecutive messages of one contact would each wait that long. It is a cheap query.
   worker-inbound:
     <<: *app-base
-    command: python manage.py procrastinate worker --queues inbound --concurrency 4 --shutdown-graceful-timeout 50
+    command: python manage.py procrastinate worker --queues inbound --fetch-job-polling-interval 0.5 --concurrency 4 --shutdown-graceful-timeout 50
     stop_grace_period: 60s
     init: true
 
   worker-calendar:
     <<: *app-base
-    command: python manage.py procrastinate worker --queues inbound_ext --concurrency 8 --shutdown-graceful-timeout 50
+    command: python manage.py procrastinate worker --queues inbound_ext --fetch-job-polling-interval 0.5 --concurrency 8 --shutdown-graceful-timeout 50
     stop_grace_period: 60s
     init: true
 
@@ -47,7 +51,7 @@ services:
 
   worker-outbound:
     <<: *app-base
-    command: python manage.py procrastinate worker --queues outbound --concurrency 8 --shutdown-graceful-timeout 50
+    command: python manage.py procrastinate worker --queues outbound --fetch-job-polling-interval 0.5 --concurrency 8 --shutdown-graceful-timeout 50
     stop_grace_period: 60s
     init: true
 

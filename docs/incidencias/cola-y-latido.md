@@ -29,7 +29,7 @@ flowchart LR
     deploy/scripts/compose.sh logs --tail=100 worker-inbound worker-calendar worker-periodic worker-outbound
     ```
 
-3. Trabajos. En el panel, Incidencias (los casos de `failed_job:<tarea>`), o Sistema → Colas: por cola, los pendientes, cuánto espera el más antiguo y cuántos hay en curso (y desde cuándo). Un `queue_lag:<cola>` con pendientes que crecen y ningún trabajo en curso indica un worker parado; con un trabajo en curso muy antiguo, un trabajo atascado en una llamada externa (el rescate `retry_stalled_jobs` solo libera los de un worker que dejó de latir).
+3. Trabajos. En el panel, Incidencias (los casos de `failed_job:<tarea>`), o Sistema → Colas: por cola, los pendientes, cuánto espera el más antiguo y cuántos hay en curso (y desde cuándo). Un `queue_lag:<cola>` con pendientes que crecen y ningún trabajo en curso indica un worker parado; con un trabajo en curso muy antiguo, un trabajo atascado en una llamada externa. `retry_stalled_jobs` libera solo los de un worker que dejó de latir y, con el worker vivo, los que llevan en curso más de 20 minutos (30 en `ops`, 2 horas en `periodic`): pasado ese plazo se devuelven solos a `todo` y en los logs del worker de `periodic` queda un error «taking it back»; antes de él, el aviso es `queue_lag:<cola>` (15 minutos, 1 hora en `periodic`) y no hay que tocar nada.
 4. Distingue un worker parado de errores de BD ([el bot no responde](bot-no-responde.md)) o de un proveedor externo.
 
 ## Arreglo
