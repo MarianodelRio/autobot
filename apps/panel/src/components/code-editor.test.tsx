@@ -23,7 +23,7 @@ vi.mock("@uiw/react-codemirror", () => ({
 
 test("runs on Ctrl/Cmd+Enter but not on a plain Enter", async () => {
   const onRun = vi.fn();
-  render(<CodeEditor value="SELECT 1" language="sql" onRun={onRun} />);
+  render(<CodeEditor value="SELECT 1" onRun={onRun} />);
   const editor = await screen.findByLabelText("sql");
 
   editor.dispatchEvent(
