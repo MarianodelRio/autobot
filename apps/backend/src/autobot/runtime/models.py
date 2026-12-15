@@ -9,6 +9,7 @@ reference another tenant's row. Django has no composite foreign keys: the relati
 import uuid
 
 from django.db import models
+from django.db.models.functions import Coalesce
 
 from autobot.tenancy.models import Tenant
 
@@ -123,6 +124,12 @@ class InboundEvent(TenantScoped):
             models.Index(fields=["tenant", "received_at"], name="inbound_retention_idx"),
             # The cross-tenant activity feed and the "last message" probes (no tenant filter).
             models.Index(fields=["received_at", "id"], name="inbound_feed_idx"),
+            # The stuck-event sweep.
+            models.Index(
+                fields=["tenant", "received_at"],
+                condition=models.Q(status="pending"),
+                name="inbound_pending_idx",
+            ),
         ]
         constraints = [
             _tenant_and_id("inbound_event"),
@@ -215,6 +222,21 @@ class OutboundMessage(TenantScoped):
             ),
             # apply_status looks a message up by the provider id
             models.Index(fields=["tenant", "provider_message_id"], name="outbound_provider_id_idx"),
+            # The stuck-send sweep (`pending` and `sending` together). `outbound_pending_idx`
+            # stays: the previous version still relies on it.
+            models.Index(
+                fields=["tenant", "created_at"],
+                condition=models.Q(status__in=("pending", "sending")),
+                name="outbound_live_idx",
+            ),
+            # `ops.cases.rejected_pairs`: the case time is an expression, so the range of
+            # `outbound_retention_idx` cannot serve it.
+            models.Index(
+                models.F("tenant"),
+                Coalesce(models.F("failed_at"), models.F("created_at")),
+                condition=models.Q(status="failed"),
+                name="outbound_failed_idx",
+            ),
         ]
 
 
@@ -261,6 +283,19 @@ class Notification(TenantScoped):
         indexes = [
             models.Index(fields=["tenant", "created_at"], name="notification_retention_idx"),
             models.Index(fields=["created_at", "id"], name="notification_feed_idx"),
+            # `ops.cases.lost_notices`: the case time is an expression.
+            models.Index(
+                models.F("tenant"),
+                Coalesce(models.F("failed_at"), models.F("created_at")),
+                condition=models.Q(status__in=("failed", "expired")),
+                name="notification_lost_idx",
+            ),
+            # Held owner notices: the expiry in `reconcile` and the release when the owner links.
+            models.Index(
+                fields=["tenant", "created_at"],
+                condition=models.Q(status="held"),
+                name="notification_held_idx",
+            ),
         ]
         constraints = [
             models.UniqueConstraint(
