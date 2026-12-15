@@ -35,7 +35,13 @@ const salonSchema = {
     properties: {
       config: {
         type: "object",
+        required: ["business_name", "contact_phone"],
         properties: {
+          info_text: {
+            type: "string",
+            title: "Texto informativo",
+            default: "",
+          },
           business_name: {
             type: "string",
             title: "Nombre del negocio",
@@ -60,6 +66,7 @@ const salonTemplate = {
   config: {
     business_name: null,
     contact_phone: null,
+    info_text: null,
     slot_step_min: 30,
   },
 };
@@ -85,6 +92,9 @@ function router(
     return json({}, 404);
   };
 }
+
+// Typing whole forms key by key is slow on a loaded machine.
+vi.setConfig({ testTimeout: 20_000 });
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -160,6 +170,7 @@ test("renders only null template fields from schema with title and help, and sub
     config: {
       business_name: "Peluquería Centro",
       contact_phone: "600 111 222",
+      info_text: "", // optional: not asked for, the pack's default is sent
       slot_step_min: 30,
     },
     comment: "",

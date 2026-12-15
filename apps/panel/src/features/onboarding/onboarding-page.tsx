@@ -54,10 +54,13 @@ function blankFieldsSchema(
   }
   const keys = Object.keys(properties);
   if (keys.length === 0) return null;
+  const required = Array.isArray(configNode?.required)
+    ? configNode.required
+    : [];
   return {
     type: "object",
     $defs: document.$defs,
-    required: keys,
+    required: keys.filter((key) => required.includes(key)),
     properties,
   };
 }
@@ -325,7 +328,12 @@ export function OnboardingPage({
             name: name.trim(),
             timezone: timezone.trim(),
             channel_type: channel,
-            config: { ...templateConfig, ...blankValues },
+            // A blank field left empty is omitted, so the pack's default applies.
+            config: Object.fromEntries(
+              Object.entries({ ...templateConfig, ...blankValues }).filter(
+                ([, value]) => value !== null && value !== undefined,
+              ),
+            ),
             comment: "",
             dataset_choices: needsDatasets ? datasetChoices : undefined,
           },
