@@ -36,8 +36,8 @@ flowchart LR
     ON --> OFF["offboard"] --> PU["tenant_purge<br/>(≤ 30 días)"]
 ```
 
-1. **Crear el negocio.** Panel: `Clientes → Nuevo cliente`, asistente de cinco pasos
-   ([panel.md](panel.md#asistente-de-alta-de-un-cliente)); queda en `onboarding` y abre la
+1. **Crear el negocio.** Panel: `Clientes → Nuevo cliente`, formulario corto
+   ([panel.md](panel.md#alta-de-un-cliente)); queda en `onboarding` y abre la
    pestaña Configuración, con el banner de lo que falta para activarlo. Por terminal (portátil, BD local): prepara un directorio con
    `document.yaml` (UUIDv7 propio, `public_id` aleatorio, `status: onboarding`) y los
    datasets en `datasets/<nombre>/`, e impórtalo en tu BD local con `make tenant-import DIR=<dir>
@@ -52,7 +52,7 @@ flowchart LR
    todo antes de guardar nada). Si el pack necesita datasets (`bus`) y no se incluyen, la
    importación falla: elige una entrada de la biblioteca (ADR-013) con
    [horarios-bus.md](horarios-bus.md), o da de alta desde el panel, que la elige en el
-   asistente.
+   formulario de alta.
 4. **`salon`:** el negocio comparte su calendario con la cuenta de servicio
    (panel, Configuración, sección «Calendario de Google», muestra el email) y declara su
    `calendar_id`. Las plantillas de WhatsApp deben estar creadas y aprobadas.

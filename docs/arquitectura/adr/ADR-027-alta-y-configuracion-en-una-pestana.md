@@ -154,8 +154,8 @@ la comparación se hacía contra el documento sin esos valores.
   versión base de las demás, que tendrían que rehacer su diff).
 - **Un asistente paso a paso para el alta:** encaja con un alta lineal, pero el alta real
   no lo es (Meta tarda días en aprobar plantillas, el calendario depende del negocio) y
-  después del alta la misma información se edita de forma libre; ya hay un asistente para
-  crear el negocio (`Clientes → Nuevo cliente`).
+  después del alta la misma información se edita de forma libre; ya hay un formulario corto
+  para crear el negocio (`Clientes → Nuevo cliente`).
 
 ## Consecuencias
 
