@@ -508,6 +508,8 @@ def test_the_demo_update_is_stored_with_short_local_limits(
     transaction, and the connection keeps the role's limits afterwards."""
     from django.db import connections
 
+    from autobot.runtime.queue import enqueue as real_enqueue
+
     def show() -> str:
         with connections["default"].cursor() as cursor:
             cursor.execute("SHOW statement_timeout")
@@ -516,13 +518,11 @@ def test_the_demo_update_is_stored_with_short_local_limits(
 
     tenants(demo("wa"))
     seen: list[str] = []
-    real_enqueue = selector.enqueue
-
     def spy(*args: Any, **kwargs: Any) -> Any:
         seen.append(show())
         return real_enqueue(*args, **kwargs)
 
-    monkeypatch.setattr(selector, "enqueue", spy)
+    monkeypatch.setattr("autobot.channels.demo.selector.enqueue", spy)
     before = show()
     assert say(USER, "hola") == 200
     assert seen == ["5s"]
