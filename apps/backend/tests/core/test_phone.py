@@ -39,7 +39,8 @@ PHONE = "600112233"
         (f"xwaid: {EXTERNAL}\nWaId: {EXTERNAL}", True),
         (f"Cliente WaId: {EXTERNAL}", False),  # in mid-line: it is not a WaId line
         (f"xwaid: {EXTERNAL}", False),
-        (f"nota waid: ES.OTRO\nWaId: {EXTERNAL}", False),  # ambiguous: another one first
+        (f"nota waid: ES.OTRO\nWaId: {EXTERNAL}", True),  # a mention is not the owner
+        (f"nota waid: {EXTERNAL}\nWaId: ES.OTRO", False),
         ("WaId: ES.OTRO", False),
         (f"WaId: ES.OTRO\nTelefono: {PHONE}", True),  # the phone is still theirs
         ("Nombre: Ana", False),
@@ -54,11 +55,11 @@ PHONE = "600112233"
     ],
 )
 def test_legacy_description_ownership(description: str | None, expected: bool) -> None:
-    """Same verdict the Calendar client's listing and the salon pack gave in a chain."""
+    """One verdict for listing, changing and cancelling an appointment."""
     assert event_belongs({}, description, "c1", PHONE, EXTERNAL) is expected
 
 
-def test_description_waid_is_the_first_one_and_opens_its_line() -> None:
+def test_description_waid_opens_its_line() -> None:
     assert description_waid(f"Nombre: Ana\nWaId: {EXTERNAL}") == EXTERNAL
     assert description_waid(f"Cliente WaId: {EXTERNAL}") is None
 

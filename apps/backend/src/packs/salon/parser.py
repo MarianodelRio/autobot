@@ -8,7 +8,7 @@ import logging
 import re
 from collections.abc import Mapping
 
-from core.phone import description_phone, description_waid
+from core.phone import description_phone
 from core.text import fold as _norm
 from core.text import strip_html as _strip_html
 
@@ -24,11 +24,6 @@ def parse_name(text: str | None) -> str | None:
     if match:
         return match.group(1).strip()
     return None
-
-
-def parse_external_id(text: str | None) -> str | None:
-    """Extract WhatsApp Business-Scoped User ID from 'WaId:' field."""
-    return description_waid(text)
 
 
 def parse_phone(text: str | None) -> str | None:

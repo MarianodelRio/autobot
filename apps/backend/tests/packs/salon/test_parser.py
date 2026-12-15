@@ -9,7 +9,6 @@ from core.text import fold as _norm
 from core.text import strip_html as _strip_html
 from packs.salon.parser import (
     parse_cfg,
-    parse_external_id,
     parse_name,
     parse_phone,
     parse_status,
@@ -137,31 +136,6 @@ class TestParsePhone:
 
     def test_html_in_description(self) -> None:
         assert parse_phone("Telefono: 34600000001<br>Estado: confirmada") == "34600000001"
-
-
-class TestParseExternalId:
-    def test_basic_extraction(self) -> None:
-        assert parse_external_id("WaId: ES.1A2B3C4D5E6F") == "ES.1A2B3C4D5E6F"
-
-    def test_case_insensitive_key(self) -> None:
-        assert parse_external_id("waid: ES.1A2B3C4D5E6F") == "ES.1A2B3C4D5E6F"
-
-    def test_multiline_description(self) -> None:
-        desc = "Nombre: Juan\nWaId: ES.ABC123\nEstado: confirmada"
-        assert parse_external_id(desc) == "ES.ABC123"
-
-    def test_missing_field_returns_none(self) -> None:
-        assert parse_external_id("Nombre: Juan\nEstado: confirmada") is None
-
-    def test_empty_string_returns_none(self) -> None:
-        assert parse_external_id("") is None
-
-    def test_none_input_returns_none(self) -> None:
-        assert parse_external_id(None) is None
-
-    def test_html_tags_in_description(self) -> None:
-        desc = "WaId: ES.1A2B3C<br>Estado: confirmada"
-        assert parse_external_id(desc) == "ES.1A2B3C"
 
 
 class TestParseStatus:

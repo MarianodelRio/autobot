@@ -40,14 +40,10 @@ def description_phone(text: str | None) -> str | None:
 
 def description_waid(text: str | None) -> str | None:
     """The id of the 'WaId:' line of an event description (the other legacy tie to a
-    contact), or None. It must open its line and be the first 'WaId:' in the text: a note
-    that mentions another one before it makes the description ambiguous."""
-    if not text:
-        return None
-    text = strip_html(text)
-    first = re.search(r"waid\s*:\s*(\S+)", text, re.IGNORECASE)
-    opening = re.search(r"^\s*waid\s*:\s*(\S+)", text, re.IGNORECASE | re.MULTILINE)
-    return opening[1] if first and opening and first[1] == opening[1] else None
+    contact), or None. It must open its line, as the bot wrote it: one mentioned inside a
+    note is not the owner."""
+    match = re.search(r"^\s*waid\s*:\s*(\S+)", strip_html(text or ""), re.I | re.M)
+    return match[1] if match else None
 
 
 def event_belongs(

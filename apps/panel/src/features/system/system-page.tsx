@@ -115,7 +115,9 @@ function SystemContent({ data }: { data: components["schemas"]["SystemOut"] }) {
 
       <Card>
         <CardHeader>
-          <CardTitle>CPU, RAM, disco y carga (mes en curso)</CardTitle>
+          <CardTitle>
+            CPU, RAM, disco y carga (mes en curso, máximo por hora)
+          </CardTitle>
         </CardHeader>
         <CardContent>
           {data.samples.length === 0 ? (
