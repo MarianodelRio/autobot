@@ -79,7 +79,9 @@ Es una heurística con límites conocidos: no ve los imports dinámicos ni lo qu
 
 ### Worktrees de Orca
 
-Cada tarea de la Software Factory va en su propio worktree, y varias pueden pasar la suite a la vez contra el mismo PostgreSQL local. Para que no se pisen, en un worktree enlazado de git la base de test lleva un sufijo sacado de su ruta (`test_autobot_<hash>`; la regla está en `apps/backend/tests/helpers/bd_worktree.py`). El checkout principal y CI siguen usando `test_autobot`.
+Cada tarea de la Software Factory va en su propio worktree, y varias pueden pasar la suite a la vez contra el mismo PostgreSQL local. Para que no se pisen, en un worktree enlazado de git la base de test lleva un sufijo sacado de su ruta (`test_autobot_<hash>`; la regla está en `apps/backend/tests/helpers/bd_worktree.py`). El checkout principal sigue usando `test_autobot`.
+
+La CI ejecuta `pytest -n 4 --dist loadfile` (pytest-xdist; en local todo va en un solo proceso). Cada worker usa su propia base, `test_autobot_gw0` a `gw3`: `fp_app` no puede crear bases, así que `init-roles.sh` las crea con `POSTGRES_TEST_DB_WORKERS=4`. Sin esa variable (en local y en producción) no crea ninguna. Para probarlo en local, crea las bases con la variable y pasa `-n 2` a unos pocos ficheros. `--durations=30` deja en el log de la CI los tests más lentos.
 
 `orca.yaml`, en la raíz, es el script de setup que Orca ejecuta al crear cada worktree: enlaza el `.env` del checkout principal (lo necesita `docker compose`), instala las dependencias del panel y del backend y crea la base con `make test-db`, que necesita el contenedor `db` levantado (`make up`). Si no lo estaba, se repite `make test-db` en el worktree; sin la base, `make test` se detiene con un mensaje que lo dice. Al archivar el worktree, `make test-db-drop` borra su base; Orca solo ejecuta ese paso si se pide (`--run-hooks`), así que una base huérfana se borra a mano con el mismo comando desde su worktree antes de quitarlo.
 

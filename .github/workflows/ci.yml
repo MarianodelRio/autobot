@@ -48,18 +48,7 @@ jobs:
       ENVIRONMENT: local
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The same uv as the image: its version is read from the Dockerfile, so a
-      # bump of the image's uv updates CI too.
-      - id: uv
-        run: |
-          version=$(sed -n 's|^FROM ghcr.io/astral-sh/uv:\([0-9.]*\)@sha256:[0-9a-f]\{64\} AS uv$|\1|p' apps/backend/Dockerfile)
-          test -n "$version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
-        with:
-          version: ${{ steps.uv.outputs.version }}
-          enable-cache: true
-          cache-dependency-glob: apps/backend/uv.lock
+      - uses: ./.github/actions/setup-uv
       - run: uv sync --locked
         working-directory: apps/backend
       - name: No tenant data in git
@@ -131,26 +120,19 @@ jobs:
           POSTGRES_USER: postgres
           POSTGRES_DB: autobot
           POSTGRES_TEST_DB: test_autobot
+          POSTGRES_TEST_DB_WORKERS: 4
           FP_OWNER_PASSWORD: fp_owner
           FP_APP_PASSWORD: fp_app
           FP_READONLY_PASSWORD: fp_readonly
-      # The same uv as the image: its version is read from the Dockerfile, so a
-      # bump of the image's uv updates CI too.
-      - id: uv
-        run: |
-          version=$(sed -n 's|^FROM ghcr.io/astral-sh/uv:\([0-9.]*\)@sha256:[0-9a-f]\{64\} AS uv$|\1|p' apps/backend/Dockerfile)
-          test -n "$version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
-        with:
-          version: ${{ steps.uv.outputs.version }}
-          enable-cache: true
-          cache-dependency-glob: apps/backend/uv.lock
+      - uses: ./.github/actions/setup-uv
       - run: uv sync --locked
         working-directory: apps/backend
       - name: pytest
+        # Four workers (the runner's vCPUs), each with its own test database
+        # (test_autobot_gw0..3, created above); loadfile keeps a module's tests together.
+        # --durations shows what is slow. Local runs stay in a single process.
         working-directory: apps/backend
-        run: uv run pytest
+        run: uv run pytest -n 4 --dist loadfile --durations=30
       - name: Migrations
         working-directory: apps/backend
         run: |
@@ -166,18 +148,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The same uv as the image: its version is read from the Dockerfile, so a
-      # bump of the image's uv updates CI too.
-      - id: uv
-        run: |
-          version=$(sed -n 's|^FROM ghcr.io/astral-sh/uv:\([0-9.]*\)@sha256:[0-9a-f]\{64\} AS uv$|\1|p' apps/backend/Dockerfile)
-          test -n "$version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
-        with:
-          version: ${{ steps.uv.outputs.version }}
-          enable-cache: true
-          cache-dependency-glob: apps/backend/uv.lock
+      - uses: ./.github/actions/setup-uv
       - name: pip-audit
         working-directory: apps/backend
         run: |
@@ -286,16 +257,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - id: uv
-        run: |
-          version=$(sed -n 's|^FROM ghcr.io/astral-sh/uv:\([0-9.]*\)@sha256:[0-9a-f]\{64\} AS uv$|\1|p' apps/backend/Dockerfile)
-          test -n "$version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
-        with:
-          version: ${{ steps.uv.outputs.version }}
-          enable-cache: true
-          cache-dependency-glob: apps/backend/uv.lock
+      - uses: ./.github/actions/setup-uv
       - run: uv run --project apps/backend --only-group docs --frozen zensical build --strict -f mkdocs.yml
 
   deploy-smoke:
@@ -355,10 +317,23 @@ jobs:
       - name: Backup/restore round-trip (make restore-test)
         run: AUTOBOT_RESTORE_TEST_SKIP_BUILD=true bash deploy/scripts/restore-test.sh
 
+  # Las imágenes se construyen y escanean en el mismo job que las publica, así que lo que
+  # sale es exactamente lo escaneado (acción local build-scan-images). En un PR corre en
+  # paralelo con los tests y no publica nada; en `main` espera a todas las puertas.
+  image-scan:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/build-scan-images
+
   image:
     needs: [changes, lint, test, audit, panel, docs, forbidden-terms, deploy-smoke, secrets-scan, dockerfile-lint]
     # A job saltado por `changes` no bloquea la imagen; uno que falla o se cancela, sí.
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    if: ${{ github.event_name == 'push' && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -366,59 +341,16 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
-      - name: Compute image names
-        run: |
-          owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          # SECURITY_UPDATES_DATE keys the Dockerfile's apt-get upgrade layer: rebuilt once a day.
-          {
-            echo "IMAGE=ghcr.io/$owner/autobot"
-            echo "PANEL_IMAGE=ghcr.io/$owner/autobot-panel"
-            echo "SECURITY_UPDATES_DATE=$(date -u +%F)"
-          } >>"$GITHUB_ENV"
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      # Build both images locally first, scan them, and only then publish: a HIGH or
+      # CRITICAL vulnerability with a fix available stops the pipeline before any push.
+      - uses: ./.github/actions/build-scan-images
+      - if: github.ref == 'refs/heads/main'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Build both images locally first, scan them, and only then publish: a HIGH or
-      # CRITICAL vulnerability with a fix available stops the pipeline before any push.
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
-        with:
-          context: apps/backend
-          file: apps/backend/Dockerfile
-          load: true
-          tags: ${{ env.IMAGE }}:${{ github.sha }}
-          build-args: SECURITY_UPDATES_DATE=${{ env.SECURITY_UPDATES_DATE }}
-          cache-from: type=gha,scope=app
-          cache-to: type=gha,mode=max,scope=app
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
-        with:
-          context: .
-          file: apps/panel/Dockerfile
-          load: true
-          tags: ${{ env.PANEL_IMAGE }}:${{ github.sha }}
-          build-args: |
-            VITE_GITHUB_REPO=${{ github.server_url }}/${{ github.repository }}
-            SECURITY_UPDATES_DATE=${{ env.SECURITY_UPDATES_DATE }}
-          cache-from: type=gha,scope=panel
-          cache-to: type=gha,mode=max,scope=panel
-      - name: Install Trivy (checksum verified)
-        run: |
-          version=0.76.2
-          sha256=bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
-          curl -fsSL -o "$RUNNER_TEMP/trivy.tgz" \
-            "https://github.com/aquasecurity/trivy/releases/download/v${version}/trivy_${version}_Linux-64bit.tar.gz"
-          echo "$sha256  $RUNNER_TEMP/trivy.tgz" | sha256sum -c -
-          mkdir "$RUNNER_TEMP/trivy" && tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$RUNNER_TEMP/trivy" trivy
-      - name: Trivy scan (HIGH/CRITICAL with a fix available fail the build)
-        run: |
-          for image in "$IMAGE:$GITHUB_SHA" "$PANEL_IMAGE:$GITHUB_SHA"; do
-            "$RUNNER_TEMP/trivy/trivy" image --scanners vuln --severity HIGH,CRITICAL \
-              --ignore-unfixed --exit-code 1 --no-progress "$image"
-          done
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - if: github.ref == 'refs/heads/main'
         name: Publish images
         run: |
           docker push "$IMAGE:$GITHUB_SHA"

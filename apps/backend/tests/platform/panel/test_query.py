@@ -107,12 +107,15 @@ def test_sensitive_table_is_permission_denied() -> None:
     assert "permission denied" in excinfo.value.message
 
 
-def test_statement_timeout_cuts_a_slow_query() -> None:
-    with pytest.raises(ApiError):
-        query.run("SELECT pg_sleep(11)", tenant_id=None, actor="operator")
+def test_statement_timeout_cuts_a_slow_query(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Same mechanism with a short limit: the real 10 s would only make the suite wait.
+    monkeypatch.setattr(query, "STATEMENT_TIMEOUT_MS", 300)
+    with pytest.raises(ApiError) as excinfo:
+        query.run("SELECT pg_sleep(2)", tenant_id=None, actor="operator")
+    assert excinfo.value.status == 400
 
 
-def test_a_database_outage_is_503_but_a_timeout_stays_400(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_database_outage_is_503(monkeypatch: pytest.MonkeyPatch) -> None:
     def refuse(*args: Any, **kwargs: Any) -> Any:
         raise OperationalError("connection to server at 10.0.0.5 refused")
 
@@ -122,10 +125,6 @@ def test_a_database_outage_is_503_but_a_timeout_stays_400(monkeypatch: pytest.Mo
     assert excinfo.value.status == 503
     assert excinfo.value.code == "unavailable"
     assert "10.0.0.5" not in excinfo.value.message  # no driver text
-    monkeypatch.undo()
-    with pytest.raises(ApiError) as excinfo:
-        query.run("SELECT pg_sleep(11)", tenant_id=None, actor="operator")
-    assert excinfo.value.status == 400
 
 
 def test_a_query_with_parameters_is_400_with_a_clear_message() -> None:

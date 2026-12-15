@@ -152,12 +152,26 @@ def test_the_database_allows_the_worst_case_connections() -> None:
     limit = int(next(c for c in command if c.startswith("max_connections=")).split("=")[1])
     web = 2 * 4 + 4  # gunicorn threads + a recycling worker
     web_panel = 24
-    workers = sum(
-        int(PROD["services"][w]["environment"]["WORKER_DB_POOL_MAX"]) + queues_and_concurrency(w)[1]
-        for w in WORKERS
-    )
+    # Per worker: procrastinate's pool plus one Django connection per job thread. With a
+    # persistent connection (DB_CONN_MAX_AGE > 0) the idle threads keep theirs, so every
+    # thread of asyncio's pool counts; with 0 only the running jobs do.
+    workers = 0
+    for w in WORKERS:
+        env = PROD["services"][w]["environment"]
+        threads = int(env["PYTHON_CPU_COUNT"]) + 4
+        django = threads if int(env["DB_CONN_MAX_AGE"]) > 0 else queues_and_concurrency(w)[1]
+        workers += int(env["WORKER_DB_POOL_MAX"]) + django
+    refreshers = 3 + 3 + len(WORKERS)  # ADR-030: one persistent connection per process
     assert limit >= 200
-    assert web + web_panel + workers + 5 < limit
+    assert web + web_panel + workers + refreshers + 5 < limit
+
+
+def test_the_workers_that_answer_keep_their_connection_between_jobs() -> None:
+    """A reconnect (TCP, startup and SCRAM) per job cost more CPU in the database than the
+    jobs themselves; `close_old_connections` and the health checks still replace a dead one."""
+    for name in ("worker-inbound", "worker-calendar", "worker-outbound"):
+        assert PROD["services"][name]["environment"]["DB_CONN_MAX_AGE"] == "60", name
+    assert PROD["services"]["worker-periodic"]["environment"]["DB_CONN_MAX_AGE"] == "0"
 
 
 def test_local_compose_runs_the_same_four_workers() -> None:
