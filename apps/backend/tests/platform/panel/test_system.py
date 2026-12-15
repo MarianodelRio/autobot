@@ -502,3 +502,27 @@ def test_config_state_endpoint_lists_alive_processes_and_the_ones_behind(
 
 def test_config_state_endpoint_needs_a_session(client: Any) -> None:
     assert get(client, "system/config").status_code in (401, 403)
+
+
+def test_the_month_chart_keeps_detail_only_for_the_last_two_days() -> None:
+    """Older samples are one point per hour holding the maximum of each reading, so a
+    peak is never smoothed away; the last 48 hours keep every sample."""
+    start = datetime(2026, 11, 1, tzinfo=UTC)
+    hour = NOW - timedelta(days=2, hours=4)
+    for minute, cpu in ((0, 10.0), (5, 95.0), (10, 20.0)):
+        SystemSample.objects.using("owner").create(
+            taken_at=hour.replace(minute=minute), cpu_pct=cpu, load1=cpu / 10, db_bytes=minute
+        )
+    SystemSample.objects.using("owner").create(taken_at=hour + timedelta(hours=1), db_bytes=7)
+    for age in (1, 2):
+        SystemSample.objects.using("owner").create(
+            taken_at=NOW - timedelta(minutes=age), cpu_pct=age, db_bytes=1
+        )
+    samples = system._month_samples(start, NOW)
+    assert [s["taken_at"] for s in samples[:2]] == [
+        hour.replace(minute=0),
+        hour + timedelta(hours=1),
+    ]
+    assert samples[0]["cpu_pct"] == 95.0 and samples[0]["load1"] == 9.5
+    assert samples[0]["db_bytes"] == 10 and samples[1]["cpu_pct"] is None
+    assert [s["cpu_pct"] for s in samples[2:]] == [2, 1]

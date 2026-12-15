@@ -226,3 +226,11 @@ def test_query_count_does_not_grow_with_the_number_of_tenants(tenants: Any) -> N
     assert len(get_registry(force=True).tenants) == 4
     assert owner_queries() == one
     assert one <= QUERY_BUDGET
+
+
+def test_the_month_of_the_madrid_tenants_is_read_once(tenants: Any) -> None:
+    tenants(wa_tenant("a"))
+    with CaptureQueriesContext(connections["owner"]) as captured:
+        build_overview(NOW)
+    per_tenant = [q for q in captured.captured_queries if "COUNT(DISTINCT" in q["sql"]]
+    assert len(per_tenant) == 1
