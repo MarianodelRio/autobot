@@ -10,6 +10,8 @@ delivery status, and a status can also never come. So, periodically and per tena
   (`send_message`: the contact's lock, the breaker, `expires_at`), and only if its class
   declares that a duplicate is harmless (`dup_policy`);
 - one past its `expires_at` is not resent: it is marked `expired`;
+- one whose delivery status is already stored (a pending `status` inbound_event that names
+  it, waiting for `apply_status`) is left `unknown`: that job will settle it;
 - a reply is not resent when the same contact already got a later reply, for a later
   incoming message, that went out (`sent`): it is closed as `expired`, with no apology
   and no incident, because an old reply behind newer ones is worse than none;
@@ -26,9 +28,17 @@ from uuid import UUID
 
 from django.utils import timezone
 
+from autobot.channels.adapters import endpoint
+from autobot.channels.base import StatusItem, parse_stored
 from autobot.channels.demo.doors import door
 from autobot.runtime.jobs import OUTBOUND, SEND_MESSAGE
-from autobot.runtime.models import DEMO_CHANNELS, Channel, Notification, OutboundMessage
+from autobot.runtime.models import (
+    DEMO_CHANNELS,
+    Channel,
+    InboundEvent,
+    Notification,
+    OutboundMessage,
+)
 from autobot.runtime.outbound import (
     APOLOGY_PREFIX,
     MAX_AMBIGUOUS_RESENDS,
@@ -44,6 +54,7 @@ from autobot.tenancy.tx import tenant_tx
 log = logging.getLogger(__name__)
 
 BATCH = 100  # per tenant and tick: a bounded amount of work
+STATUS_BATCH = 500  # stored delivery statuses read per tenant and tick
 Status = OutboundMessage.Status
 
 
@@ -53,6 +64,7 @@ class ReconcileResult:
     expired: int = 0
     held_expired: int = 0
     superseded: int = 0  # not resent: a later reply to the same contact already went out
+    awaiting_status: int = 0  # left `unknown`: its delivery status is stored, not applied yet
 
 
 def can_deliver(tenant: LoadedTenant, channel: str) -> bool:
@@ -62,6 +74,34 @@ def can_deliver(tenant: LoadedTenant, channel: str) -> bool:
     if channel == Channel.MAIN:
         return tenant.main_enabled
     return channel in DEMO_CHANNELS and door(Channel(channel)) is not None
+
+
+def awaiting_status_refs(tenant: LoadedTenant, since: datetime) -> set[str]:
+    """The outbound ids that a stored, still unapplied delivery status names (`apply_status`
+    will settle them). The payload is read by the channel's adapter, never here. Served by
+    `inbound_retention_idx` (tenant, received_at): a status arrives after its message."""
+    refs: set[str] = set()
+    stored = (
+        InboundEvent.objects.filter(
+            kind=InboundEvent.Kind.STATUS,
+            status=InboundEvent.Status.PENDING,
+            received_at__gte=since,
+            payload__isnull=False,
+        )
+        .order_by("received_at")
+        .values_list("channel", "payload")[:STATUS_BATCH]
+    )
+    for channel, payload in stored:
+        if not isinstance(payload, dict):
+            continue
+        try:
+            ep = endpoint(tenant, channel)
+            item = parse_stored(ep.adapter, payload, ep.channel)
+        except Exception:  # noqa: BLE001 - an unreadable status must not stop the rest
+            continue
+        if isinstance(item, StatusItem) and item.outbound_ref:
+            refs.add(item.outbound_ref)
+    return refs
 
 
 def has_later_reply_sent(tenant: LoadedTenant, message: OutboundMessage) -> bool:
@@ -93,7 +133,7 @@ def has_later_reply_sent(tenant: LoadedTenant, message: OutboundMessage) -> bool
 
 def reconcile_tenant(tenant: LoadedTenant, now: datetime | None = None) -> ReconcileResult:
     now = now or timezone.now()
-    resent = expired = superseded = 0
+    resent = expired = superseded = awaiting = 0
     with tenant_tx(tenant.id):
         # Served by `outbound_unknown_idx` (tenant, unknown_at) WHERE status = 'unknown'.
         rows = list(
@@ -108,6 +148,7 @@ def reconcile_tenant(tenant: LoadedTenant, now: datetime | None = None) -> Recon
             )
             .order_by("unknown_at")[:BATCH]
         )
+        refs: set[str] | None = None
         for message in rows:
             if message.expires_at is not None and now >= message.expires_at:
                 message.status = Status.EXPIRED
@@ -116,6 +157,11 @@ def reconcile_tenant(tenant: LoadedTenant, now: datetime | None = None) -> Recon
                 message.save(update_fields=["status", "unknown_at", "last_error"])
                 expired += 1
                 continue
+            if refs is None:  # only when there is something to decide: one query per tick
+                refs = awaiting_status_refs(tenant, min(row.created_at for row in rows))
+            if str(message.id) in refs:
+                awaiting += 1
+                continue  # its delivery is stored: `apply_status` resolves it
             if has_later_reply_sent(tenant, message):
                 message.status = Status.EXPIRED
                 message.unknown_at = None
@@ -138,15 +184,17 @@ def reconcile_tenant(tenant: LoadedTenant, now: datetime | None = None) -> Recon
                 priority=send_priority(message.kind),
             )
             resent += 1
-    if resent or expired or superseded:
+    if resent or expired or superseded or awaiting:
         log.warning(
-            "tenant %s: %s ambiguous sends resent once, %s expired, %s superseded by a later reply",
+            "tenant %s: %s ambiguous sends resent once, %s expired, %s superseded by a later "
+            "reply, %s waiting for a stored delivery status",
             tenant.slug,
             resent,
             expired,
             superseded,
+            awaiting,
         )
-    return ReconcileResult(resent, expired, 0, superseded)
+    return ReconcileResult(resent, expired, 0, superseded, awaiting)
 
 
 def expire_held(tenant_id: UUID, now: datetime | None = None) -> int:
@@ -163,7 +211,7 @@ def expire_held(tenant_id: UUID, now: datetime | None = None) -> int:
 def reconcile_all(now: datetime | None = None) -> ReconcileResult:
     """Every tenant; one failing never stops the others."""
     now = now or timezone.now()
-    resent = expired = held = superseded = 0
+    resent = expired = held = superseded = awaiting = 0
     for tenant in get_registry().tenants:
         if tenant.ambiguous or tenant.document.status == "offboarded":
             continue
@@ -176,4 +224,5 @@ def reconcile_all(now: datetime | None = None) -> ReconcileResult:
         resent += result.resent
         expired += result.expired
         superseded += result.superseded
-    return ReconcileResult(resent, expired, held, superseded)
+        awaiting += result.awaiting_status
+    return ReconcileResult(resent, expired, held, superseded, awaiting)

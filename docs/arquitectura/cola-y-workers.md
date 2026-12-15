@@ -126,7 +126,7 @@ Procrastinate dispara sus tareas periódicas por cron (UTC) y cada instante prog
 | `ops_check` | cada 5 min | Barridas, alertas, muestra del sistema y latido (ver abajo). Cola `ops`. |
 | `retry_stalled_jobs` | cada minuto | Rescata trabajos cuyo worker murió. |
 | `retention_cleanup` | 03:00 | Retención de datos de clientes (gobernada por `RETENTION_CLEANUP_ENABLED`). |
-| `reconcile_unknown` | cada 5 min | Reenvía una vez los `unknown` de más de 10 minutos sin evidencia cuya clase admite duplicados, caduca los que pasaron `expires_at` o ya tienen detrás una respuesta posterior enviada al contacto, y los avisos `held` viejos ([ADR-026](adr/ADR-026-conciliacion-de-envios-ambiguos.md)). |
+| `reconcile_unknown` | cada 5 min | Reenvía una vez los `unknown` de más de 10 minutos sin evidencia cuya clase admite duplicados, deja para la siguiente pasada los que ya tienen su estado de entrega guardado y sin aplicar, caduca los que pasaron `expires_at` o ya tienen detrás una respuesta posterior enviada al contacto, y los avisos `held` viejos ([ADR-026](adr/ADR-026-conciliacion-de-envios-ambiguos.md)). |
 | `jobs_cleanup` | 03:30 | Purga los trabajos terminados de más de 30 días de `procrastinate_jobs`/`procrastinate_events`; no depende de `RETENTION_CLEANUP_ENABLED` porque solo guardan ids. |
 | `dispatch_owner_summaries` | cada hora | Resumen mensual a los dueños; solo actúa en el día 1 de cada negocio pasado el mediodía local (`>=`, para recuperar un envío si el worker estaba caído). |
 | `ops_daily_summary` | cada hora, minuto 5 | Resumen diario al chat de operación; solo envía una vez al día, en la primera pasada desde las 09:00 de Madrid ([ADR-029](adr/ADR-029-menu-de-operador.md)). |

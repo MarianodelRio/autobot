@@ -408,3 +408,100 @@ def test_the_later_reply_lookup_is_indexed(chat: Chat) -> None:
     # A tiny table: the planner picks any index led by the tenant; what matters is that it
     # never reads the table whole (`created_at` is the range that `outbound_retention_idx` serves).
     assert "Index" in plan and "Seq Scan" not in plan, plan
+
+
+# ── A stored, unapplied delivery status settles the doubt (apply_status) ───────────
+
+
+def store_status(ref: str | None, wamid: str, name: str = "delivered") -> InboundEvent:
+    body = json.loads(fixture("whatsapp/status_delivered.json"))
+    status = body["entry"][0]["changes"][0]["value"]["statuses"][0]
+    status.update(id=wamid, status=name)
+    status.pop("biz_opaque_callback_data", None)
+    if ref is not None:
+        status["biz_opaque_callback_data"] = ref
+    assert post_wa(json.dumps(body).encode()) == 200
+    stored = events()[-1]
+    assert (stored.kind, stored.status) == ("status", "pending")
+    return stored
+
+
+def test_a_stored_status_keeps_the_row_for_apply_status(
+    tenants: Any, clock: Clock, meta: Meta
+) -> None:
+    tenants(wa_tenant())
+    message = make_unknown(reply_to(), clock)
+    stored = store_status(str(message.id), "wamid.77")
+    clock.advance(minutes=11)
+    jobs_before = len(jobs())
+    result = run()
+    assert (result.resent, result.superseded, result.awaiting_status) == (0, 0, 1)
+    assert reload(message).status == "unknown" and reload(message).ambiguous_resends == 0
+    assert len(jobs()) == jobs_before and not meta.requests
+
+    clock.advance(minutes=5)  # still stuck: nothing changes pass after pass
+    assert run().awaiting_status == 1 and reload(message).status == "unknown"
+
+    process.apply_status(tenant().id, stored.id)  # the queue catches up
+    assert (reload(message).status, reload(message).provider_message_id) == ("sent", "wamid.77")
+    assert run() == reconcile.ReconcileResult() and not meta.requests
+
+
+def test_a_stored_status_of_another_message_does_not_hold_it_back(
+    tenants: Any, clock: Clock, meta: Meta
+) -> None:
+    tenants(wa_tenant())
+    message = make_unknown(reply_to(), clock)
+    store_status("00000000-0000-4000-8000-000000000000", "wamid.1")
+    store_status(None, "wamid.2")  # no echoed id at all
+    clock.advance(minutes=11)
+    result = run()
+    assert (result.resent, result.awaiting_status) == (1, 0)
+    assert reload(message).status == "pending"
+
+
+def test_an_applied_status_no_longer_holds_it_back(tenants: Any, clock: Clock, meta: Meta) -> None:
+    tenants(wa_tenant())
+    message = make_unknown(reply_to(), clock)
+    stored = store_status(str(message.id), "wamid.3", "failed")
+    process.apply_status(tenant().id, stored.id)  # a failure was applied: it is `failed` now
+    assert reload(message).status == "failed"
+    clock.advance(minutes=11)
+    assert run() == reconcile.ReconcileResult()
+
+
+def test_a_stuck_status_does_not_hold_it_past_its_expiry(
+    tenants: Any, clock: Clock, meta: Meta
+) -> None:
+    tenants(wa_tenant())
+    message = make_unknown(reply_to(), clock)
+    stored = store_status(str(message.id), "wamid.4")
+    clock.advance(minutes=11)
+    assert run().awaiting_status == 1
+    clock.advance(minutes=20)  # past the reply's 30 minutes: it lapses like any other
+    result = run()
+    assert (result.expired, result.awaiting_status) == (1, 0)
+    assert reload(message).status == "expired" and not meta.requests
+    process.apply_status(tenant().id, stored.id)  # and a late status still proves delivery
+    assert reload(message).status == "sent"
+
+
+def test_a_stored_status_beats_a_later_reply_check(tenants: Any, clock: Clock, meta: Meta) -> None:
+    chat = Chat(tenants, clock, "wa")
+    doubtful, _ = doubtful_then_later(chat)
+    stored = store_status(str(doubtful.id), "wamid.5")
+    assert (chat.run().superseded, chat.run().awaiting_status) == (0, 1)
+    process.apply_status(chat.tenant.id, stored.id)
+    assert reload(doubtful).status == "sent"
+
+
+def test_without_unknown_rows_no_status_is_read(tenants: Any, clock: Clock, meta: Meta) -> None:
+    from django.db import connections
+    from django.test.utils import CaptureQueriesContext
+
+    tenants(wa_tenant())
+    store_status("00000000-0000-4000-8000-000000000000", "wamid.6")
+    with CaptureQueriesContext(connections["default"]) as queries:
+        assert run() == reconcile.ReconcileResult()
+    assert not [q for q in queries if 'FROM "inbound_event"' in q["sql"]]
+    assert len([q for q in queries if 'FROM "outbound_message"' in q["sql"]]) == 1
