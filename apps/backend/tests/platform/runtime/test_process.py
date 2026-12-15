@@ -666,3 +666,22 @@ def test_is_last_attempt() -> None:
         return SimpleNamespace(job=SimpleNamespace(attempts=attempts, queue="inbound"))
 
     assert [is_last_attempt(ctx(n)) for n in range(4)] == [False, False, False, True]
+
+
+def test_an_existing_contact_is_read_once_with_its_conversation(tenants: Any) -> None:
+    """The contact and its conversation come in one query, and the second transaction
+    does not read the contact again (besides the aliases lookup): the notice mark is a
+    conditional UPDATE."""
+    from django.test.utils import CaptureQueriesContext
+
+    tenants(wa_tenant())
+    receive(wa_text("hola"))  # the first message creates both
+    before = {e.id for e in events()}
+    assert post_wa(wa_text("hola")) == 200
+    (event,) = [e for e in events() if e.id not in before]
+    with CaptureQueriesContext(connections["default"]) as captured:
+        process.process_event(tenant().id, event.id, last_attempt=False)
+    selects = [q["sql"] for q in captured.captured_queries if q["sql"].startswith("SELECT")]
+    # The only other read of `contact` is the lookup of its aliases (identity).
+    assert sum('FROM "contact"' in s for s in selects) == 1
+    assert sum('FROM "conversation"' in s for s in selects) == 1
