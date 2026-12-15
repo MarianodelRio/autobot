@@ -114,6 +114,17 @@ def test_worker_topology_isolates_calendar_and_periodic_work() -> None:
     assert queues_and_concurrency("worker-outbound") == ({"outbound"}, 8)
 
 
+def test_the_workers_that_answer_poll_for_jobs_twice_a_second() -> None:
+    """When a job with a `lock` ends, nobody wakes the worker for the next one of the same
+    lock (the NOTIFY came when it was queued, and then it was blocked): it waits for the
+    next poll, 5 s by default. Consecutive messages of one contact would each wait that
+    much; the periodic worker, with no conversation, keeps the default."""
+    for worker in ("worker-inbound", "worker-calendar", "worker-outbound"):
+        command = BASE["services"][worker]["command"].split()
+        assert command[command.index("--fetch-job-polling-interval") + 1] == "0.5", worker
+    assert "--fetch-job-polling-interval" not in BASE["services"]["worker-periodic"]["command"]
+
+
 def test_every_queue_has_a_worker_and_ops_runs_only_where_it_cannot_starve_others() -> None:
     from autobot.runtime.jobs import QUEUES
 

@@ -35,6 +35,8 @@ Un prototipo con las medidas de este ADR bajó el p95 con Google degradado a 4,1
 
 **`retry_stalled_jobs` cada minuto** (antes cada 5): un worker que muere libera antes los candados de sus contactos. Vive en `periodic`, que ahora sirve `worker-periodic`. También rescata los trabajos `doing` de un worker vivo que llevan más de lo que puede durar uno de su cola (`STALLED_RUNNING_S`; ver [cola y workers](../cola-y-workers.md)).
 
+**Sondeo de 0,5 s en los workers que responden.** `worker-inbound`, `worker-calendar` y `worker-outbound` arrancan con `--fetch-job-polling-interval 0.5`; `worker-periodic` conserva los 5 s por defecto. Al acabar un trabajo con `lock` nadie avisa al worker de que el siguiente del mismo candado (encolado mientras estaba bloqueado) ya puede salir: lo encuentra el sondeo, así que los mensajes seguidos de un contacto esperaban unos 5 s cada uno. Es una consulta barata y deja la espera en medio segundo.
+
 ## Alternativas consideradas
 
 - **Subir solo la concurrencia de los workers existentes**: más huecos, pero el mismo reparto; una caída de Google seguiría agotándolos para todos.
