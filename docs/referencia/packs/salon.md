@@ -114,6 +114,11 @@ defecto en `packs/salon/messages.py` (`SalonTexts`):
 | `confirmed` | Reserva creada o recordatorio confirmado. |
 | `moved` | Cita movida. |
 | `move_cancel_failed` | Al mover, la nueva se creó pero no se pudo cancelar la anterior. |
+| `booking_confirming` | Google no ha confirmado la cita a tiempo: se está confirmando (nunca dice que ha fallado). |
+| `move_confirming` | Lo mismo, al mover una cita. |
+| `booking_pending` | El cliente escribe (también «menú» o un botón viejo) mientras se confirma. |
+| `booking_unconfirmed` | A los 10 minutos sigue sin respuesta de Google; se añade el teléfono del negocio. |
+| `move_unconfirmed` | Igual, al mover: la cita anterior sigue como estaba. |
 
 ## El calendario
 
@@ -205,6 +210,16 @@ stateDiagram-v2
 - **Modo evento.** `menu_book_event` solo existe con `special_event.active`. En ese modo los
   días y franjas salen de `special_event.days`. Mover una cita que cae en un día del evento
   activo reserva también en modo evento.
+- **Cita sin confirmar** ([ADR-033](../../arquitectura/adr/ADR-033-seguir-mas-tarde-lo-que-no-se-sabe-si-ocurrio.md)).
+  Si en el último intento Google no responde (por ejemplo, guardó la cita pero se perdió la
+  respuesta), el cliente recibe `texts.booking_confirming` y la plataforma repite el mismo
+  mensaje con el mismo id de evento durante unos 10 minutos: si la cita ya existe la
+  reconoce, si no la crea; nunca dos. Mientras tanto, todo lo que escriba recibe
+  `texts.booking_pending`. Final bueno: el mensaje de confirmación y el aviso `booking_created`
+  de siempre, una vez. Hueco ocupado entretanto: `texts.slot_taken` y otras horas. A los 10
+  minutos sin respuesta: `texts.booking_unconfirmed` con el teléfono y aviso `booking_unconfirmed`
+  al dueño (la cita puede estar o no en el calendario). Al mover, la anterior solo se cancela
+  cuando consta la nueva.
 - **Hueco ocupado (`SlotTaken`).** Al crear, el hueco se revalida bajo el candado
   `cal:<fecha>`. Si otro cliente lo ocupó, se muestra `texts.slot_taken` y se vuelve a la
   lista de horas con los huecos actualizados. Si el día se llenó, se ofrecen otros días.

@@ -80,11 +80,25 @@ config:
     missing: No se encontró esa cita.
     confirmed: ¡Tu cita está confirmada! ✅
     moved: Tu cita ha sido movida ✅
+    booking_confirming: >-
+      ⏳ Estoy confirmando tu cita. Está tardando un poco más de lo normal: te escribo
+      en unos minutos. No hace falta que la pidas otra vez.
+    move_confirming: >-
+      ⏳ Estoy confirmando el cambio de tu cita. Está tardando un poco más de lo
+      normal: te escribo en unos minutos. No hace falta que lo pidas otra vez.
+    booking_pending: >-
+      Sigo confirmando tu cita, te aviso enseguida. No hace falta que hagas nada.
+    booking_unconfirmed: >-
+      No hemos podido confirmar tu cita. Por favor, llámanos y lo vemos enseguida.
+    move_unconfirmed: >-
+      No hemos podido confirmar el cambio de tu cita; la que tenías sigue como estaba.
+      Por favor, llámanos y lo vemos enseguida.
     move_cancel_failed: Tu nueva cita está reservada. No hemos podido cancelar la
       anterior; hemos avisado al negocio.
 status: active
 owner:
-  notify: [booking_created, booking_cancelled, booking_moved, move_cancel_failed]
+  notify:
+    [booking_created, booking_cancelled, booking_moved, move_cancel_failed, booking_unconfirmed]
   summary_monthly: true
 demo:
   description: Reserva, mueve o cancela una cita

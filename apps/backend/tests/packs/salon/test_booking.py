@@ -57,16 +57,15 @@ def test_replayed_booking_is_not_duplicated(salon: Conversation) -> None:
     assert len(salon.notifications) == 1
 
 
-def test_limit_failure_is_open_but_creation_failure_degrades_and_keeps_the_step(
+def test_limit_failure_is_open_and_a_creation_failure_waits_for_confirmation(
     salon: Conversation,
 ) -> None:
     salon.calendar.fail("list_contact_events", TransientError("offline"))
     choose(salon)
-    step = salon.state
     salon.calendar.fail("insert_event", TransientError("offline"))
-    salon.send("Lucía").expect(text=DEGRADED_TEXT)
-    assert salon.state == step and salon.calendar.created == []
-    salon.replay().expect(text_contains="¡Tu cita está confirmada!")
+    salon.send("Lucía").expect(text_contains="Estoy confirmando tu cita")
+    assert salon.state == {} and salon.pending and salon.calendar.created == []
+    salon.resume().expect(text_contains="¡Tu cita está confirmada!")
     assert len(salon.calendar.created) == 1
 
 

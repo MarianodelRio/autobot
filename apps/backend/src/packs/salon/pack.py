@@ -3,8 +3,8 @@
 from pathlib import Path
 from typing import Any
 
-from core.pack import OwnerNotice, Pack, Periodic
-from packs.salon import health, summary, sweep
+from core.pack import Continuation, OwnerNotice, Pack, Periodic
+from packs.salon import continuation, health, summary, sweep
 from packs.salon.config import SalonConfig
 from packs.salon.conversation import handle
 from packs.salon.messages import TEMPLATE_CONFIRMATION, TEMPLATE_REMINDER
@@ -14,6 +14,7 @@ OWNER_NOTICES = (
     OwnerNotice("booking_cancelled", "Cita cancelada"),
     OwnerNotice("booking_moved", "Cita movida"),
     OwnerNotice("move_cancel_failed", "No se pudo cancelar al mover una cita"),
+    OwnerNotice("booking_unconfirmed", "Cita que Google no ha confirmado a tiempo"),
 )
 
 
@@ -39,5 +40,6 @@ pack = Pack(
     templates=[TEMPLATE_CONFIRMATION, TEMPLATE_REMINDER],
     summary=summary.summarize,
     owner_notices=OWNER_NOTICES,
+    continuation=Continuation(busy=continuation.busy, expired=continuation.expired),
     test_calendar=_test_calendar,
 )

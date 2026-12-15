@@ -32,6 +32,24 @@ class SalonTexts(BaseModel):
     missing: str = "No se encontró esa cita."
     confirmed: str = "¡Tu cita está confirmada! ✅"
     moved: str = "Tu cita ha sido movida ✅"
+    booking_confirming: str = (
+        "⏳ Estoy confirmando tu cita. Está tardando un poco más de lo normal: "
+        "te escribo en unos minutos. No hace falta que la pidas otra vez."
+    )
+    move_confirming: str = (
+        "⏳ Estoy confirmando el cambio de tu cita. Está tardando un poco más de lo normal: "
+        "te escribo en unos minutos. No hace falta que lo pidas otra vez."
+    )
+    booking_pending: str = (
+        "Sigo confirmando tu cita, te aviso enseguida. No hace falta que hagas nada."
+    )
+    booking_unconfirmed: str = (
+        "No hemos podido confirmar tu cita. Por favor, llámanos y lo vemos enseguida."
+    )
+    move_unconfirmed: str = (
+        "No hemos podido confirmar el cambio de tu cita; la que tenías sigue como estaba. "
+        "Por favor, llámanos y lo vemos enseguida."
+    )
     move_cancel_failed: str = (
         "Tu nueva cita está reservada. No hemos podido cancelar la anterior; "
         "hemos avisado al negocio."

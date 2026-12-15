@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping
 from datetime import date, time
 from typing import Any
 
-from core.actions import NotifyOwner, UpdateContact
+from core.actions import ContinueLater, NotifyOwner, UpdateContact
 from core.dates import format_date_es
 from core.errors import PermanentError, TransientError
 from core.limits import MAX_ID_BYTES
@@ -275,6 +275,10 @@ class Turn:
             result = self.hours(refresh=True)
             result.replies.insert(0, ui.back(self.cfg.texts.slot_taken))
             return result
+        except TransientError:
+            if not self.ctx.last_attempt:
+                raise
+            return self.unconfirmed(moving=bool(moving))
         prefix = self.cfg.texts.moved if moving else self.cfg.texts.confirmed
         kind = "booking_moved" if moving else "booking_created"
         cancel_failed = False
@@ -319,6 +323,16 @@ class Turn:
                 )
             )
         return result
+
+    def unconfirmed(self, *, moving: bool) -> PackResult:
+        """The last attempt could not tell whether Google saved the appointment: say it is
+        being confirmed (never that it failed) and have the platform run this same message
+        again later. Nothing else is asked or created meanwhile, and the next run finds the
+        appointment by its id if it exists. The runs after the first say nothing."""
+        if self.ctx.followup:
+            return PackResult(actions=[ContinueLater()])
+        text = self.cfg.texts.move_confirming if moving else self.cfg.texts.booking_confirming
+        return PackResult(replies=[Text(text)], state={}, actions=[ContinueLater()])
 
     def handle(self, message: IncomingMessage) -> PackResult:
         assert self.ctx.contact is not None
