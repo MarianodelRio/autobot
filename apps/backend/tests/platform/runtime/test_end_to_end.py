@@ -471,3 +471,119 @@ def test_database_down_gives_503(tenants: Any) -> None:
 
 def _sign(body: bytes) -> str:
     return "sha256=" + hmac.new(WA_SECRETS["app_secret"].encode(), body, hashlib.sha256).hexdigest()
+
+
+# ── A job `doing` with its worker alive that never ends ────────────────────
+
+
+def live_worker() -> int:
+    with connections["owner"].cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO procrastinate_workers (last_heartbeat) VALUES (now()) RETURNING id"
+        )
+        row = cursor.fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def make_doing(job_id: int, worker_id: int, started_ago_s: int) -> None:
+    """The job `doing` under a worker that keeps beating, since `started_ago_s` seconds."""
+    with connections["owner"].cursor() as cursor:
+        cursor.execute(
+            "UPDATE procrastinate_jobs SET status = 'doing', worker_id = %s WHERE id = %s",
+            [worker_id, job_id],
+        )
+        cursor.execute(
+            "UPDATE procrastinate_events SET at = now() - make_interval(secs => %s)"
+            " WHERE job_id = %s AND type = 'started'",
+            [started_ago_s, job_id],
+        )
+
+
+def defer_stuck(task: str, queue: str, started_ago_s: int, worker_id: int) -> int:
+    """A job of `task` left `doing` by a live worker."""
+    kwargs: dict[str, Any] = (
+        {"tenant_id": "t", "outbound_id": "o"} if task == "send_message" else {"timestamp": 0}
+    )
+    job_id = app.configure_task(task, queue=queue).defer(**kwargs)
+    make_doing(job_id, worker_id, started_ago_s)
+    return job_id
+
+
+def sweep() -> None:
+    """One pass of retry_stalled_jobs, through the real manager."""
+    import asyncio
+    from types import SimpleNamespace
+    from typing import cast
+
+    from autobot.runtime import jobs
+
+    context = cast(Any, SimpleNamespace(app=app))
+    asyncio.run(cast(Any, jobs.retry_stalled_jobs.func(context, 0)))
+
+
+def job_status(job_id: int) -> str:
+    with connections["owner"].cursor() as cursor:
+        cursor.execute("SELECT status FROM procrastinate_jobs WHERE id = %s", [job_id])
+        row = cursor.fetchone()
+    assert row is not None
+    return str(row[0])
+
+
+def test_an_old_job_of_a_live_worker_is_rescued_and_the_next_of_its_lock_goes_out(
+    tenants: Any, meta: Meta
+) -> None:
+    """The worker could not store the end of a `send_message` and keeps beating: it stays
+    `doing` and holds the contact's lock. Once it is older than any send can last it goes
+    back to `todo`, and the next message goes out; the one already `sent` is not resent."""
+    from autobot.runtime.jobs import SEND_MESSAGE
+
+    tenants(wa_tenant())
+    assert post_wa(wa_text("hola")) == 200
+    run_worker()
+    assert post_wa(wa_press("greet")) == 200
+    (first,) = OutboundMessage.objects.using("owner").all()
+    assert first.status == "sent"
+    with connections["owner"].cursor() as cursor:
+        cursor.execute("SELECT id FROM procrastinate_jobs WHERE task_name = 'send_message'")
+        row = cursor.fetchone()
+    assert row is not None
+    make_doing(row[0], live_worker(), 3600)
+    sent_before = len(meta.sent)
+    assert SEND_MESSAGE == "send_message"
+    defer_retry_stalled_jobs()
+    run_worker()
+    assert job_statuses("send_message") == ["succeeded", "succeeded"]
+    assert meta.bodies()[sent_before:] == ["¿Cómo te llamas?"]
+
+
+def test_a_recent_job_or_a_long_legitimate_one_is_not_rescued() -> None:
+    """Its worker is alive: rescuing a job that is still running would run it twice. Each
+    queue has its own limit (`STALLED_RUNNING_S`): the periodic queue holds the long
+    sweeps and cleanups."""
+    from autobot.runtime.jobs import INBOUND, INBOUND_EXT, OUTBOUND, PERIODIC, STALLED_RUNNING_S
+
+    worker = live_worker()
+    jobs_ = [
+        defer_stuck("send_message", OUTBOUND, 120, worker),
+        defer_stuck("send_message", OUTBOUND, STALLED_RUNNING_S[OUTBOUND] - 60, worker),
+        defer_stuck("process_event", INBOUND, STALLED_RUNNING_S[INBOUND] - 60, worker),
+        defer_stuck("process_event", INBOUND_EXT, STALLED_RUNNING_S[INBOUND_EXT] - 60, worker),
+        defer_stuck("run_periodic", PERIODIC, 1800, worker),
+        defer_stuck("retention_cleanup", PERIODIC, 3600, worker),
+    ]
+    sweep()
+    assert [job_status(j) for j in jobs_] == ["doing"] * len(jobs_)
+
+
+def test_a_job_past_the_limit_of_its_queue_is_rescued() -> None:
+    from autobot.runtime.jobs import QUEUES, STALLED_RUNNING_S
+
+    assert set(STALLED_RUNNING_S) == set(QUEUES)
+    worker = live_worker()
+    stuck = {
+        queue: defer_stuck("send_message", queue, limit + 60, worker)
+        for queue, limit in STALLED_RUNNING_S.items()
+    }
+    sweep()
+    assert {queue: job_status(j) for queue, j in stuck.items()} == dict.fromkeys(stuck, "todo")

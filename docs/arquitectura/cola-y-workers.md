@@ -124,7 +124,7 @@ Procrastinate dispara sus tareas periódicas por cron (UTC) y cada instante prog
 | Tarea | Cron | Qué hace |
 |---|---|---|
 | `ops_check` | cada 5 min | Barridas, alertas, muestra del sistema y latido (ver abajo). Cola `ops`. |
-| `retry_stalled_jobs` | cada minuto | Rescata trabajos cuyo worker murió. |
+| `retry_stalled_jobs` | cada minuto | Rescata trabajos cuyo worker murió y los que llevan «en curso» más de lo que puede durar uno de su cola. |
 | `retention_cleanup` | 03:00 | Retención de datos de clientes (gobernada por `RETENTION_CLEANUP_ENABLED`). |
 | `reconcile_unknown` | cada 5 min | Reenvía una vez los `unknown` de más de 10 minutos sin evidencia cuya clase admite duplicados, caduca los que pasaron `expires_at` y los avisos `held` viejos ([ADR-026](adr/ADR-026-conciliacion-de-envios-ambiguos.md)). |
 | `jobs_cleanup` | 03:30 | Purga los trabajos terminados de más de 30 días de `procrastinate_jobs`/`procrastinate_events`; no depende de `RETENTION_CLEANUP_ENABLED` porque solo guardan ids. |
@@ -172,6 +172,7 @@ stateDiagram-v2
     doing --> todo: error reintentable (con espera)
     doing --> failed: agota reintentos o error de programación
     doing --> todo: worker muerto, 30 s sin latido (retry_stalled_jobs)
+    doing --> todo: demasiado tiempo en curso con el worker vivo (retry_stalled_jobs)
     doing --> failed: muerto 3 veces (STALLED_MAX_ATTEMPTS)
     failed --> todo: «Reintentar» de una persona (nunca envíos)
 ```
@@ -179,6 +180,10 @@ stateDiagram-v2
 **Trabajos fallidos.** Un trabajo que agota sus reintentos queda `failed` y `ops_check` abre la incidencia `failed_job:<tarea>` ([ADR-031](adr/ADR-031-incidencias-como-bandeja.md)). Reintentarlo es una decisión humana (`retry_job` en `autobot/ops/actions.py`, desde el panel o con `job_retry <id>`), auditada, y **nunca** para `send_message` ni `send_notification`: un envío no se reencola a ciegas, se resuelve con [envíos unknown](../incidencias/envios-unknown.md).
 
 **Trabajos de un worker que murió.** Un trabajo `doing` cuyo worker murió conserva su candado y bloquearía al contacto para siempre. `retry_stalled_jobs` (cada minuto, con prioridad alta) devuelve a `todo` los que llevan 30 s sin latido; es seguro porque todo es idempotente, y un `send_message` cortado en `sending` termina `unknown`. Tras 3 rescates el trabajo se marca `failed` (un mensaje que mata al worker entraría en bucle) y, si era un `process_event`, el contacto recibe el texto de recuperación. Si el rescate choca con otro trabajo del mismo `queueing_lock`, se cierra como `aborted`, que no abre incidencia.
+
+**Trabajos que no consiguen cerrarse.** Al acabar un trabajo, el worker de Procrastinate guarda su estado final (`finish_job`, o `retry_job` si lo reprograma) y no lo reintenta: si esa consulta falla (`lock_timeout`, conexión perdida), el trabajo quedaba `doing` con su worker vivo, y como el rescate de arriba solo mira workers sin latido, el candado no se liberaba nunca. `apps/backend/src/autobot/runtime/job_close.py` (se instala en `worker_pool.configure`) envuelve esas dos órdenes del worker y las repite ante un error de base de datos (esperas de 0,5 a 12 s, unos 30 s como máximo en total). Antes de cada reintento lee el trabajo: si ya no es la ejecución que tenía el worker (otro estado u otros `attempts`), la primera orden sí se aplicó y solo se perdió la respuesta, y no se hace nada más (repetir `retry_job` encolaría de nuevo un trabajo que quizá ya corre). No afecta al panel ni a `retry_stalled_jobs`, que usan otras llamadas. Si la base de datos no vuelve en esos 30 s, el error sale como antes. No sabe de la parada ordenada: un cierre que reintenta durante ella puede pasar de los 50 s, y entonces Docker mata el proceso y el trabajo lo rescata el latido.
+
+**Trabajos «en curso» de más.** Red de seguridad para lo anterior y para un trabajo colgado: `retry_stalled_jobs` también devuelve a `todo` los `doing` cuyo último inicio es más antiguo que `STALLED_RUNNING_S` para su cola (`inbound`, `inbound_ext` y `outbound` 20 min; `ops` 30 min; `periodic` 2 h), aunque su worker lata. Los plazos salen de las esperas máximas del código (candado de conversación 10 s, presupuesto de Calendar 8 s, 10 s por llamada a un proveedor) con mucho margen, y quedan por encima de los umbrales con que `ops_check` avisa de un trabajo en curso (15 min, 1 h en `periodic`), así que primero avisa y luego rescata. Un `send_message` ya `sent` que se rescata vuelve a pasar por `send_message` y no reenvía; el tope `STALLED_MAX_ATTEMPTS`, las exenciones de los envíos y el `queueing_lock` se aplican igual. Se usa `get_stalled_jobs(nb_seconds=…)`, declarado obsoleto en Procrastinate 3 (el proyecto fija `<4`); el test de extremo a extremo lo ejecuta contra la base real para que una subida que lo quite falle.
 
 ## Conexiones del worker
 

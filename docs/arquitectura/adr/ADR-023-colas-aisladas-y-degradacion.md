@@ -33,7 +33,7 @@ Un prototipo con las medidas de este ADR bajó el p95 con Google degradado a 4,1
 
 **Reintentos y respuesta degradada.** `process_event` en `inbound_ext` se reintenta como máximo una vez (en `inbound`, tres, como antes). En el último intento, si el pack falla con `TransientError`, el contacto recibe un texto genérico de la plataforma (`DEGRADED_TEXT` en `core/conversation.py`: «Ahora mismo no puedo completar tu consulta. Prueba de nuevo en unos minutos.») y **la conversación conserva su estado**, en lugar del texto de recuperación que reinicia. La plataforma no sabe qué es una cita: el texto no menciona agenda. El evento queda `failed` con el error registrado y la señal de salud del negocio y las alertas de Calendar cuentan igual que antes.
 
-**`retry_stalled_jobs` cada minuto** (antes cada 5): un worker que muere libera antes los candados de sus contactos. Vive en `periodic`, que ahora sirve `worker-periodic`.
+**`retry_stalled_jobs` cada minuto** (antes cada 5): un worker que muere libera antes los candados de sus contactos. Vive en `periodic`, que ahora sirve `worker-periodic`. También rescata los trabajos `doing` de un worker vivo que llevan más de lo que puede durar uno de su cola (`STALLED_RUNNING_S`; ver [cola y workers](../cola-y-workers.md)).
 
 ## Alternativas consideradas
 

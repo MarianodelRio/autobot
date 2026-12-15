@@ -6,6 +6,8 @@ default: 4 connections, `min_size` = `max_size`) is created outside Django's own
 `get_worker_connector` return one sized by `WORKER_DB_POOL_MIN`/`WORKER_DB_POOL_MAX`
 (default 1 and 6: the LISTEN connection, fetch, heartbeat and the finish of the
 `--concurrency 2` jobs), so the worker's share of the connection budget is known.
+It also makes the worker retry the closing of a job when the database fails then
+(`job_close`).
 """
 
 import sys
@@ -17,6 +19,8 @@ from procrastinate.contrib.django import settings as procrastinate_settings
 from procrastinate.contrib.django import utils
 from procrastinate.contrib.django.django_connector import DjangoConnector
 from procrastinate.psycopg_connector import PsycopgConnector
+
+from autobot.runtime import job_close
 
 
 def bounded_worker_connector() -> PsycopgConnector:
@@ -33,6 +37,8 @@ def configure(app: App) -> None:
         from autobot.tenancy.registry import warm_up_in_background
 
         warm_up_in_background(poll=True)
+    # The worker closes each job with `finish_job`/`retry_job`; they retry on database errors.
+    job_close.install(app.job_manager)
     connector: Any = app.connector
     if isinstance(connector, DjangoConnector):
         connector.get_worker_connector = bounded_worker_connector  # type: ignore[method-assign]

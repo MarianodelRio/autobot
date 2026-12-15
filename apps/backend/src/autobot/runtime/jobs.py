@@ -11,6 +11,8 @@ numbers, user ids or personal data; every job is idempotent.
 
 import logging
 import math
+import warnings
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -55,6 +57,28 @@ HOUSEKEEPING_PRIORITY = 100
 # `job.attempts` also counts the ordinary retries (up to `INBOUND_RETRIES`, or the
 # `inbound_ext` database backoff), so the cap leaves room for them plus a few stalls.
 STALLED_MAX_ATTEMPTS = 6
+
+# How long a job may be `doing`, per queue, before `retry_stalled_jobs` takes it back even
+# though its worker still beats (it could not store the end of the job, or the job hangs).
+# Set from the longest a job of the queue can legitimately last, with a wide margin:
+# rescuing one that is still running would run it twice, while a few minutes more of a
+# blocked `lock` cost little.
+# - inbound, inbound_ext, outbound: the code bounds each wait: `LOCK_TIMEOUT_S` 10 s for the
+#   conversation lock, `CALENDAR_BUDGET_S` 8 s for Google, 10 s per provider call, 1 s
+#   for the rate limiter. A run lasts seconds, a minute at the very most; 20 minutes is
+#   twenty times that and above the 15 minutes at which `ops_check` raises its
+#   "stuck job" alert (`ops.queues.DEFAULT_STUCK_S`), so people are told first.
+# - ops: `ops_check` (`HEALTH_BUDGET_S` 60 s plus its other checks); half an hour.
+# - periodic: `run_periodic` of every tenant, the retention and job cleanups (large
+#   deletes), the summaries: they last minutes and more; two hours, over the hour at
+#   which the alert goes off (`ops.queues.STUCK_S`).
+STALLED_RUNNING_S = {
+    INBOUND: 20 * 60,
+    INBOUND_EXT: 20 * 60,
+    OUTBOUND: 20 * 60,
+    OPS: 30 * 60,
+    PERIODIC: 2 * 3600,
+}
 
 # Job names: a job is deferred by name, so modules that defer it do not import its task.
 PROCESS_EVENT = "process_event"  # (tenant_id, event_id), lock conv:<h>
@@ -292,8 +316,10 @@ def run_periodic(tenant_id: str, name: str, scheduled_at: int) -> None:
 async def retry_stalled_jobs(context: JobContext, timestamp: int) -> None:
     """Jobs left `doing` by a worker that died (no heartbeat for 30 s) keep their lock and
     would block the contact for good: Procrastinate does not retry them by itself.
-    They go back to `todo`; every job is idempotent, and a `send_message` cut while
-    `sending` ends `unknown`, never resent.
+    The same goes for a job `doing` for longer than its queue allows (`STALLED_RUNNING_S`)
+    whose worker still beats. They go back to `todo`; every job is idempotent, and a
+    `send_message` cut while `sending` ends `unknown`, never resent (one already `sent`
+    returns at once).
 
     A stalled job with a `queueing_lock` can collide with another job already queued
     under the same lock (e.g. the next `ops_check` tick): `retry_job` then fails and the
@@ -306,13 +332,14 @@ async def retry_stalled_jobs(context: JobContext, timestamp: int) -> None:
     `failed` and, if it is a `process_event`, its event gets the recovery text and
     `failed` (see `process.abandon_event`) instead of staying `pending`."""
     manager = context.app.job_manager
-    for job in await manager.get_stalled_jobs():
+    for job in await _stalled_jobs(manager):
+        assert job.id is not None
         if job.attempts >= STALLED_MAX_ATTEMPTS and job.task_name not in STALLED_CAP_EXEMPT:
             await _give_up_stalled(manager, job)
             continue
         log.warning("retrying stalled job %s (%s)", job.id, job.task_name)
         try:
-            await manager.retry_job(job)
+            await manager.retry_job_by_id_async(job.id, datetime.now(UTC))
         except Exception as e:  # it changed meanwhile (e.g. retried from the panel or `job_retry`)
             superseded = _queueing_lock_taken(e)
             log.warning(
@@ -322,11 +349,37 @@ async def retry_stalled_jobs(context: JobContext, timestamp: int) -> None:
                 " (superseded by a queued job)" if superseded else "",
             )
             try:
-                await manager.finish_job(
-                    job, status=Status.ABORTED if superseded else Status.FAILED, delete_job=False
+                await manager.finish_job_by_id_async(
+                    job.id,
+                    status=Status.ABORTED if superseded else Status.FAILED,
+                    delete_job=False,
                 )
             except Exception as e2:
                 log.error("stalled job %s not failed either: %s", job.id, type(e2).__name__)
+
+
+async def _stalled_jobs(manager: Any) -> list[Job]:
+    """The jobs of a dead worker, and those `doing` for longer than `STALLED_RUNNING_S` in
+    their queue whatever their worker does. `nb_seconds` of `get_stalled_jobs` is
+    deprecated (Procrastinate 3 warns, and removes it in 4, which pyproject excludes):
+    `test_end_to_end` runs it against the real database, so an upgrade that drops it fails
+    there."""
+    found = {job.id: job for job in await manager.get_stalled_jobs()}
+    for queue, limit_s in STALLED_RUNNING_S.items():
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            old = await manager.get_stalled_jobs(nb_seconds=limit_s, queue=queue)
+        for job in old:
+            if job.id not in found:
+                log.error(
+                    "job %s (%s) has been running for over %s s with its worker alive: "
+                    "taking it back",
+                    job.id,
+                    job.task_name,
+                    limit_s,
+                )
+                found[job.id] = job
+    return list(found.values())
 
 
 def _queueing_lock_taken(error: BaseException) -> bool:
@@ -359,7 +412,7 @@ async def _give_up_stalled(manager: Any, job: Job) -> None:
         except Exception as e:
             log.error("stalled job %s: its event was not failed: %s", job.id, type(e).__name__)
     try:
-        await manager.finish_job(job, status=Status.FAILED, delete_job=False)
+        await manager.finish_job_by_id_async(job.id, status=Status.FAILED, delete_job=False)
     except Exception as e:
         log.error("stalled job %s not failed: %s", job.id, type(e).__name__)
 
