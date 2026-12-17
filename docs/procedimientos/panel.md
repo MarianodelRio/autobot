@@ -138,6 +138,8 @@ consulte la instalación en solo lectura
 - **Lista:** quién lo creó, cuándo, cuándo caduca, último uso y estado.
 - **Revocar:** corta el acceso al momento. Revocar todos apaga el MCP sin desplegar.
 
+Guía de conexión por cliente: [MCP de solo lectura](mcp.md).
+
 ## Sistema
 
 - **Flujo de mensajes y Estado:** tráfico de la última hora y salud de workers, base de

@@ -6,7 +6,7 @@ Cómo queremos que trabajen los agentes. Una línea por acuerdo, con fecha y ori
 ## Proceso
 
 - Si algo espera una acción manual, se deja anotado y se sigue con otra cosa independiente; nunca se inventan credenciales ni ids, ni se simulan aprobaciones o verificaciones. (`CLAUDE.md`, antes de 2026-12-09)
-- Ningún agente despliega a producción ni ejecuta comandos contra el servidor de producción. (`CLAUDE.md`, antes de 2026-12-09)
+- Ningún agente despliega a producción ni ejecuta comandos contra el servidor de producción; la única excepción es leer su estado con el MCP de solo lectura (ADR-034), por el túnel y con un token que emite la persona. (`CLAUDE.md`, antes de 2026-12-09; excepción: ADR-034, 2026-12-17)
 - Despliegue: `/factory-deploy` solo comprueba si algo está listo y da a la persona el `deploy_command` de `.factory/config.toml`, `make deploy SHA=<sha>` con el SHA que ha comprobado, para desplegar justo ese aunque `main` haya avanzado (sin `SHA`, `make deploy` usa `origin/main` tras `git fetch`; [despliegue](procedimientos/despliegue.md)), nunca `gh workflow run deploy.yml`. (2026-12-09, decisión de la persona; 2026-12-17, en la config)
 - Una decisión de arquitectura nueva, o que cambie otra, se registra como ADR en `docs/arquitectura/adr/` o se pregunta antes. (`CLAUDE.md`, antes de 2026-12-09)
 - Nada es inmutable: código, ADR y reglas pueden cambiar si se justifica; se proponen cambios de regla, no solo parches. (preferencia de la persona)

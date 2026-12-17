@@ -5,7 +5,7 @@ from typing import Any
 from django.contrib.auth import get_user_model
 from pydantic import Field
 
-from autobot.mcp.tool import Arguments, Tool, caller
+from autobot.mcp.tool import Arguments, QuotingError, Tool, caller
 from autobot.ops.models import AuditEvent
 from autobot.panel.errors import ApiError
 from autobot.panel.services import query as console
@@ -31,7 +31,11 @@ def sql(arguments: SqlArguments) -> dict[str, Any]:
         tenant_id = tenant.id
     # Sin transacción alrededor: la auditoría de `query.run` se desharía con ella.
     actor = f"mcp:{user.get_username()}"[:MAX_ACTOR]
-    result = console.run(arguments.query, tenant_id=tenant_id, actor=actor)
+    try:
+        result = console.run(arguments.query, tenant_id=tenant_id, actor=actor)
+    except ApiError as error:
+        # El mensaje de PostgreSQL puede citar valores de las filas.
+        raise QuotingError(error.message) from None
     # `truncated` va primero: si el texto se recorta, el aviso de filas no se pierde.
     return {
         "truncated": result.truncated or len(result.rows) > arguments.max_rows,

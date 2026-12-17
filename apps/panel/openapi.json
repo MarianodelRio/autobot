@@ -1954,6 +1954,16 @@
             ],
             "title": "End"
           },
+          "event_id": {
+            "default": "",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "job": {
+            "default": "",
+            "title": "Job",
+            "type": "string"
+          },
           "level": {
             "default": "",
             "title": "Level",
@@ -5373,6 +5383,26 @@
             "schema": {
               "default": "",
               "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "job",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Job",
               "type": "string"
             }
           },

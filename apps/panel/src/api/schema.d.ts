@@ -1763,6 +1763,16 @@ export interface components {
             /** End */
             end?: string | null;
             /**
+             * Event Id
+             * @default
+             */
+            event_id: string;
+            /**
+             * Job
+             * @default
+             */
+            job: string;
+            /**
              * Level
              * @default
              */
@@ -3221,6 +3231,8 @@ export interface operations {
                 level?: string;
                 service?: string;
                 q?: string;
+                event_id?: string;
+                job?: string;
                 start?: string | null;
                 end?: string | null;
                 limit?: number;

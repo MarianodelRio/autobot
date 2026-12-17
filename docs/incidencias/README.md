@@ -3,7 +3,7 @@
 Runbooks para cuando algo falla en producción. Cada uno sigue la [plantilla](plantilla.md): síntoma, diagnóstico, arreglo, verificación y relacionado. Empieza por el síntoma que ves.
 
 !!! warning "Producción"
-    Cualquier acción sobre datos de producción requiere aprobación humana explícita. Ningún agente ejecuta comandos contra el servidor de producción.
+    Cualquier acción sobre datos de producción requiere aprobación humana explícita. Ningún agente ejecuta comandos contra el servidor de producción; solo puede leer su estado con el [MCP de solo lectura](../procedimientos/mcp.md) (ADR-034).
 
 ## Por síntoma
 

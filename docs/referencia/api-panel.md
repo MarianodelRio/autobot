@@ -186,6 +186,8 @@ Parámetros y cuerpos:
 
 - `GET /api/panel/logs`
     - Parámetro `end` (query): string (date-time) | null
+    - Parámetro `event_id` (query): string
+    - Parámetro `job` (query): string
     - Parámetro `level` (query): string
     - Parámetro `limit` (query): integer
     - Parámetro `q` (query): string
