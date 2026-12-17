@@ -1,0 +1,32 @@
+change: CHG-3
+design_digest: sha256:479f03ede9c1da411f1bb269a192aa077efb523f931fb0a952ab1f56d67e844d
+tasks:
+- id: CHG-3.1
+  title: Total, última actividad, buscador con espera y sin refresco automático en
+    Contactos
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/autobot/panel/routers/contacts.py
+  - apps/backend/tests/platform/panel/**
+  - apps/panel/**
+  - docs/**
+  integrate: pr
+  verification:
+    contactos: pnpm -C apps/panel exec vitest run src/features/tenants/contacts-tab.test.tsx
+  acceptance:
+    AC-01: bash -c 'cd apps/backend && uv run pytest tests/platform/panel/test_pagination.py
+      -k total'
+    AC-02:
+      verification: contactos
+    AC-03:
+      verification: contactos
+    AC-04:
+      verification: contactos
+    AC-05:
+      verification: contactos
+    AC-06: bash -c 'make api && git diff --exit-code -- apps/panel/openapi.json apps/panel/src/api/schema.d.ts
+      docs/referencia/api-panel.md'
+    AC-07: manual
+    AC-08: pnpm -C apps/panel test
