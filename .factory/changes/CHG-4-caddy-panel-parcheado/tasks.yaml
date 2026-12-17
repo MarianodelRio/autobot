@@ -1,0 +1,31 @@
+change: CHG-4
+design_digest: sha256:447bb3fbb1228374037e08a7cf92a7fcd3bcdcf778db850e6d8209a4094aa215
+tasks:
+- id: CHG-4.1
+  title: 'Panel: compilar Caddy con las dependencias corregidas'
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - apps/panel/Dockerfile
+  - apps/panel/caddy/**
+  - .trivyignore
+  - docs/**
+  integrate: pr
+  acceptance:
+    AC-01: bash -c 'set -o pipefail; git archive HEAD | docker build -q -f apps/panel/Dockerfile
+      -t autobot-panel:chg4 - && docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+      aquasec/trivy:0.76.2 image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed
+      --exit-code 1 --no-progress autobot-panel:chg4'
+    AC-02: bash -c 'i=$(docker run --rm autobot-panel:chg4 caddy build-info) && v=$(docker
+      run --rm autobot-panel:chg4 caddy version) && [[ $v == v2.11.9* ]] && grep -q
+      go1.27.5 <<<"$i" && for d in "caddy/v2[[:space:]]+v2.11.9" "x/net[[:space:]]+v0.64.0"
+      "klauspost/compress[[:space:]]+v1.20.2"; do grep -qE "$d" <<<"$i" || exit 1;
+      done'
+    AC-03: bash -c 'c=$(docker run -d --read-only --cap-drop ALL --cap-add NET_BIND_SERVICE
+      --security-opt no-new-privileges --user 1000 --tmpfs /tmp autobot-panel:chg4)
+      && trap "docker rm -f $c >/dev/null" EXIT && sleep 3 && docker exec $c wget
+      -qO- http://127.0.0.1:8080/healthz && docker exec $c wget -qO- http://127.0.0.1:8080/
+      | grep -qi "<!doctype html"'
+    AC-04: bash -c '! grep -E "CVE-2026-(78661|116591)" .trivyignore'
+    AC-05: make docs-check
