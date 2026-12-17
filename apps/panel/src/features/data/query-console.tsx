@@ -228,8 +228,8 @@ export function QueryConsole({
       </div>
       <p className="text-xs text-muted-foreground">
         El selector de cliente es un filtro de comodidad, no una frontera de
-        seguridad: la consola es de solo lectura, pero una consulta puede cambiar
-        el filtro (<code>set_config</code>) y ver otros clientes.
+        seguridad: la consola es de solo lectura, pero una consulta puede
+        cambiar el filtro (<code>set_config</code>) y ver otros clientes.
       </p>
       <CodeEditor
         value={sql}

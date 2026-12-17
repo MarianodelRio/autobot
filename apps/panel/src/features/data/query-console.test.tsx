@@ -140,7 +140,11 @@ test("displayCell shows objects as JSON, never [object Object]", () => {
   expect(displayCell(5)).toBe("5");
 });
 
-function ControlledConsole({ initialSql = "SELECT 1" }: { initialSql?: string }) {
+function ControlledConsole({
+  initialSql = "SELECT 1",
+}: {
+  initialSql?: string;
+}) {
   const [sql, setSql] = useState(initialSql);
   return <QueryConsole sql={sql} onSqlChange={setSql} />;
 }
@@ -158,7 +162,10 @@ function renderControlledConsole(initialSql = "SELECT 1") {
 
 test("persists executed queries in history (max 15, deduplicated) and loads selected entry", async () => {
   const user = userEvent.setup();
-  const initialHistory = Array.from({ length: 15 }, (_, i) => `SELECT ${i + 1}`);
+  const initialHistory = Array.from(
+    { length: 15 },
+    (_, i) => `SELECT ${i + 1}`,
+  );
   localStorage.setItem(SQL_HISTORY_KEY, JSON.stringify(initialHistory));
   vi.stubGlobal("fetch", stubFetch());
   renderControlledConsole("SELECT 16");
@@ -182,10 +189,14 @@ test("loads a read-only snippet into the editor without executing it", async () 
   vi.stubGlobal("fetch", fetchMock);
   renderControlledConsole("SELECT 1");
 
-  const snippetSelect = screen.getByLabelText("Consultas de ejemplo");
-  await user.selectOptions(snippetSelect, SQL_SNIPPETS[0].sql);
+  const firstSnippet = SQL_SNIPPETS[0];
+  expect(firstSnippet).toBeDefined();
+  if (!firstSnippet) return;
 
-  expect(screen.getByLabelText("sql")).toHaveValue(SQL_SNIPPETS[0].sql);
+  const snippetSelect = screen.getByLabelText("Consultas de ejemplo");
+  await user.selectOptions(snippetSelect, firstSnippet.sql);
+
+  expect(screen.getByLabelText("sql")).toHaveValue(firstSnippet.sql);
   const queryCalls = fetchMock.mock.calls.filter((call) => {
     const req = call[0] instanceof Request ? call[0].url : String(call[0]);
     return req.endsWith("/data/query");
@@ -227,7 +238,9 @@ test("keeps result table header sticky and opens cell viewer for JSON and long t
   );
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText("meta")).toBeInTheDocument();
-  expect(within(dialog).getByRole("button", { name: "Copiar valor" })).toBeInTheDocument();
+  expect(
+    within(dialog).getByRole("button", { name: "Copiar valor" }),
+  ).toBeInTheDocument();
   expect(dialog.querySelector("pre")?.textContent).toBe(
     JSON.stringify({ ok: true, nested: [1, 2] }, null, 2),
   );

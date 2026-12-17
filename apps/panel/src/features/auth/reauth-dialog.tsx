@@ -22,6 +22,7 @@ export function ReauthDialog() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const settle = useRef<((ok: boolean) => void) | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(
     () =>
@@ -56,7 +57,12 @@ export function ReauthDialog() {
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && finish(false)}>
-      <DialogContent>
+      <DialogContent
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          inputRef.current?.focus();
+        }}
+      >
         <form onSubmit={submit} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>Confirma tu identidad</DialogTitle>
@@ -68,10 +74,11 @@ export function ReauthDialog() {
           <div className="grid gap-2">
             <Label htmlFor="reauth-otp">Código TOTP</Label>
             <Input
+              ref={inputRef}
               id="reauth-otp"
               inputMode="numeric"
               autoComplete="one-time-code"
-              maxLength={8}
+              maxLength={6}
               value={otp}
               onChange={(event) => setOtp(event.target.value)}
             />
@@ -89,7 +96,11 @@ export function ReauthDialog() {
             >
               Cancelar
             </Button>
-            <Button type="submit" disabled={busy || otp.trim().length < 6}>
+            <Button
+              type="submit"
+              loading={busy}
+              disabled={otp.trim().length < 6}
+            >
               Confirmar
             </Button>
           </DialogFooter>

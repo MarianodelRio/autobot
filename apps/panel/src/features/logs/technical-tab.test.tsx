@@ -125,35 +125,44 @@ test("marks the active quick range button based on start/end filters", async () 
   );
 });
 
+function ControlledTechnicalTab({
+  initialFilters,
+  onFilterChange,
+}: {
+  initialFilters: TechnicalFilters;
+  onFilterChange: (next: Partial<TechnicalFilters>) => void;
+}) {
+  const [filters, setFilters] = useState<TechnicalFilters>(initialFilters);
+  return (
+    <TechnicalTab
+      filters={filters}
+      onFilterChange={(next) => {
+        onFilterChange(next);
+        setFilters((prev) => ({ ...prev, ...next }));
+      }}
+    />
+  );
+}
+
 test("clears all filters and cancels pending debounced input", async () => {
   const user = userEvent.setup();
   vi.stubGlobal("fetch", stubFetch());
   const onFilterChange = vi.fn();
-
-  function Controlled() {
-    const [filters, setFilters] = useState<TechnicalFilters>({
-      ...EMPTY_FILTERS,
-      level: "ERROR",
-      service: "web",
-      q: "timeout",
-    });
-    return (
-      <TechnicalTab
-        filters={filters}
-        onFilterChange={(next) => {
-          onFilterChange(next);
-          setFilters((prev) => ({ ...prev, ...next }));
-        }}
-      />
-    );
-  }
 
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   render(
     <QueryClientProvider client={client}>
-      <Controlled />
+      <ControlledTechnicalTab
+        initialFilters={{
+          ...EMPTY_FILTERS,
+          level: "ERROR",
+          service: "web",
+          q: "timeout",
+        }}
+        onFilterChange={onFilterChange}
+      />
     </QueryClientProvider>,
   );
 
@@ -171,7 +180,9 @@ test("clears all filters and cancels pending debounced input", async () => {
   // Wait past the 300ms debounce to confirm the old typed text does not come back
   await new Promise((resolve) => setTimeout(resolve, 350));
   expect(serviceInput).toHaveValue("");
-  expect(screen.getByRole("button", { name: "Limpiar filtros" })).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "Limpiar filtros" }),
+  ).toBeDisabled();
 });
 
 test("synchronizes service and query inputs when URL filters change externally", async () => {

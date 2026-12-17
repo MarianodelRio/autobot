@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Eye, EyeOff } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import type { ApiError } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ function validate(values: LoginPayload): FieldErrors {
 export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
   const queryClient = useQueryClient();
   const [errors, setErrors] = useState<FieldErrors>({});
+  const [showPassword, setShowPassword] = useState(false);
 
   const mutation = useMutation<
     Awaited<ReturnType<typeof login>>,
@@ -71,12 +73,32 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
       </div>
       <div className="grid gap-2">
         <Label htmlFor="password">Contraseña</Label>
-        <Input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-        />
+        <div className="relative">
+          <Input
+            id="password"
+            name="password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
+            className="pr-10"
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={
+              showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
+            }
+            aria-pressed={showPassword}
+            onClick={() => setShowPassword((prev) => !prev)}
+            className="absolute top-1/2 right-1.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+          >
+            {showPassword ? (
+              <EyeOff aria-hidden="true" />
+            ) : (
+              <Eye aria-hidden="true" />
+            )}
+          </Button>
+        </div>
         {errors.password && (
           <p className="text-sm text-destructive">{errors.password}</p>
         )}
@@ -93,11 +115,11 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
         {errors.otp && <p className="text-sm text-destructive">{errors.otp}</p>}
       </div>
       {mutation.error && (
-        <p className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-destructive">
           {mutation.error.message || GENERIC_ERROR}
         </p>
       )}
-      <Button type="submit" disabled={mutation.isPending}>
+      <Button type="submit" loading={mutation.isPending}>
         Entrar
       </Button>
     </form>

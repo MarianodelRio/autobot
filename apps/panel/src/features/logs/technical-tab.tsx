@@ -67,7 +67,8 @@ function activeQuickRange(start: string, end: string): string | null {
   }
   const diff = endMs - startMs;
   const match = QUICK_RANGES.find(
-    (range) => Math.abs(diff - range.minutes * 60_000) <= QUICK_RANGE_TOLERANCE_MS,
+    (range) =>
+      Math.abs(diff - range.minutes * 60_000) <= QUICK_RANGE_TOLERANCE_MS,
   );
   return match?.value ?? null;
 }
