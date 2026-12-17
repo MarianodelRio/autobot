@@ -63,7 +63,8 @@ test("shows the backend's generic error on failure, not a success", async () => 
   await user.click(screen.getByRole("button", { name: "Entrar" }));
 
   await waitFor(() => {
-    expect(screen.getByText("Credenciales no válidas.")).toBeInTheDocument();
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Credenciales no válidas.");
   });
   expect(onSuccess).not.toHaveBeenCalled();
 });
@@ -127,4 +128,27 @@ test("disables the submit button while login is pending", async () => {
       headers: { "Content-Type": "application/json" },
     }),
   );
+});
+
+test("toggles password visibility with accessible button without submitting", async () => {
+  renderLoginPage();
+  const user = userEvent.setup();
+  const passwordInput = screen.getByLabelText("Contraseña");
+  const toggleButton = screen.getByRole("button", {
+    name: "Mostrar contraseña",
+  });
+
+  expect(passwordInput).toHaveAttribute("type", "password");
+  expect(toggleButton).toHaveAttribute("aria-pressed", "false");
+
+  await user.click(toggleButton);
+
+  expect(passwordInput).toHaveAttribute("type", "text");
+  expect(
+    screen.getByRole("button", { name: "Ocultar contraseña" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(fetch).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "Ocultar contraseña" }));
+  expect(passwordInput).toHaveAttribute("type", "password");
 });

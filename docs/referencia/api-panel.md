@@ -193,6 +193,23 @@ Parámetros y cuerpos:
     - Parámetro `start` (query): string (date-time) | null
     - Parámetro `tenant` (query): string
 
+## mcp
+
+| Método | Ruta | Resumen | Respuesta |
+| --- | --- | --- | --- |
+| GET | `/api/panel/mcp-tokens` | List Tokens | sin cuerpo |
+| POST | `/api/panel/mcp-tokens` | Create Token | sin cuerpo |
+| POST | `/api/panel/mcp-tokens/{token_id}/revoke` | Revoke Token | sin cuerpo |
+
+Parámetros y cuerpos:
+
+- `POST /api/panel/mcp-tokens`
+    - Cuerpo: McpTokenIn
+        - `name`: string
+        - `ttl`: "12h" | "7d" | "30d"
+- `POST /api/panel/mcp-tokens/{token_id}/revoke`
+    - Parámetro `token_id` (path, obligatorio): string (uuid)
+
 ## overview
 
 | Método | Ruta | Resumen | Respuesta |

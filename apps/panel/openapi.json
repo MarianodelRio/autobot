@@ -2045,6 +2045,31 @@
         "title": "LogsOut",
         "type": "object"
       },
+      "McpTokenIn": {
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "ttl": {
+            "enum": [
+              "12h",
+              "7d",
+              "30d"
+            ],
+            "title": "Ttl",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "ttl"
+        ],
+        "title": "McpTokenIn",
+        "type": "object"
+      },
       "MessageOut": {
         "properties": {
           "message": {
@@ -5287,6 +5312,85 @@
         "summary": "Logs",
         "tags": [
           "logs"
+        ]
+      }
+    },
+    "/mcp-tokens": {
+      "get": {
+        "operationId": "autobot_panel_routers_mcp_tokens_list_tokens",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "PanelAuth": []
+          }
+        ],
+        "summary": "List Tokens",
+        "tags": [
+          "mcp"
+        ]
+      },
+      "post": {
+        "operationId": "autobot_panel_routers_mcp_tokens_create_token",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpTokenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "PanelAuth": []
+          }
+        ],
+        "summary": "Create Token",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/mcp-tokens/{token_id}/revoke": {
+      "post": {
+        "operationId": "autobot_panel_routers_mcp_tokens_revoke_token",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Token Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "PanelAuth": []
+          }
+        ],
+        "summary": "Revoke Token",
+        "tags": [
+          "mcp"
         ]
       }
     },

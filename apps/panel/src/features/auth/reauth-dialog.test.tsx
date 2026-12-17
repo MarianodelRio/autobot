@@ -67,3 +67,19 @@ test("cancelling resolves false", async () => {
   await expect(result).resolves.toBe(false);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
+
+test("focuses the TOTP input on open and limits input to 6 characters", async () => {
+  render(<ReauthDialog />);
+  const result = requestReauth();
+  const input = await screen.findByLabelText("Código TOTP");
+
+  expect(input).toHaveAttribute("maxlength", "6");
+  await waitFor(() => expect(input).toHaveFocus());
+
+  const user = userEvent.setup();
+  await user.type(input, "12345678");
+  expect(input).toHaveValue("123456");
+
+  await user.click(screen.getByRole("button", { name: "Cancelar" }));
+  await expect(result).resolves.toBe(false);
+});

@@ -15,6 +15,7 @@ from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django_otp.plugins.otp_totp.models import TOTPDevice  # type: ignore[import-untyped]
 
+from autobot.mcp import tokens
 from autobot.ops import audit
 
 User = get_user_model()
@@ -32,6 +33,13 @@ def revoke_sessions(user: AbstractUser) -> int:
     ]
     Session.objects.using("owner").filter(session_key__in=doomed).delete()
     return len(doomed)
+
+
+def revoked_details(sessions: int, mcp_tokens: int) -> dict[str, int]:
+    details = {"sessions_revoked": sessions}
+    if mcp_tokens:
+        details["mcp_tokens_revoked"] = mcp_tokens
+    return details
 
 
 def read_new_password() -> str:
@@ -117,13 +125,14 @@ class Command(BaseCommand):
             user=user, name=DEVICE_NAME, confirmed=True
         )
         revoked = revoke_sessions(user)
+        mcp_revoked = tokens.revoke_all(user.pk)
         audit.record(
             actor=ACTOR,
             action="panel_user.reset_totp",
             summary=f"TOTP del usuario del panel restablecido: {username}",
             target_type="user",
             target_id=str(user.pk),
-            details={"sessions_revoked": revoked},
+            details=revoked_details(revoked, mcp_revoked),
         )
         self._show_device_once(device)
 
@@ -132,11 +141,12 @@ class Command(BaseCommand):
         user.set_password(read_new_password())
         user.save(using="owner", update_fields=["password"])
         revoked = revoke_sessions(user)
+        mcp_revoked = tokens.revoke_all(user.pk)
         audit.record(
             actor=ACTOR,
             action="panel_user.set_password",
             summary=f"Contraseña del usuario del panel cambiada: {username}",
             target_type="user",
             target_id=str(user.pk),
-            details={"sessions_revoked": revoked},
+            details=revoked_details(revoked, mcp_revoked),
         )

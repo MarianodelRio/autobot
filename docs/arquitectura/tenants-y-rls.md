@@ -86,7 +86,7 @@ Llevan `tenant_id` pero no RLS por diseño, porque son configuración u operaci�
 - `privacy_suppression`: el libro de supresiones (ids y HMAC, sin datos personales), que debe sobrevivir al borrado de los datos del negocio; `fp_app` no tiene acceso ([ADR-019](adr/ADR-019-libro-de-supresiones.md)).
 - `demo_session`, `owner_link` (`autobot/runtime/models.py`): se consultan antes de saber el tenant (el selector de demo y el bot de avisos buscan el tenant *desde* el chat).
 
-También sin RLS y sin `tenant_id` propio: `config_revision` y `dataset_library_version` (`tenancy/models.py`) y las tablas de demo y de dueños (`demo_event`, `owner_event`, `demo_invite`, `demo_access_grant`, `platform_cache`). El test `apps/backend/tests/isolation/test_isolation.py` comprueba que ningún modelo con `tenant_id` queda fuera de RLS salvo los de esta lista.
+También sin RLS y sin `tenant_id` propio: `config_revision` y `dataset_library_version` (`tenancy/models.py`) y las tablas de demo y de dueños (`demo_event`, `owner_event`, `demo_invite`, `demo_access_grant`, `platform_cache`) y los tokens del MCP (`mcp_token`, [ADR-034](adr/ADR-034-mcp-de-solo-lectura.md)). El test `apps/backend/tests/isolation/test_isolation.py` comprueba que ningún modelo con `tenant_id` queda fuera de RLS salvo los de esta lista.
 
 ## Dónde está el código
 

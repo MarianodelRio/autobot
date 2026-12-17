@@ -45,10 +45,13 @@ export function TableInfoDialog({
         </div>
         <div className="max-h-64 overflow-auto rounded-md border">
           <table className="w-full text-sm">
-            <thead>
+            <thead className="sticky top-0 z-10 bg-popover">
               <tr>
                 {["Nombre", "Tipo", "Descripción"].map((label) => (
-                  <th key={label} className="border-b px-2 py-1 text-left">
+                  <th
+                    key={label}
+                    className="border-b px-2 py-1 text-left shadow-[inset_0_-1px_0_var(--border)]"
+                  >
                     {label}
                   </th>
                 ))}

@@ -119,7 +119,8 @@ Ver [horarios de bus](../procedimientos/horarios-bus.md).
 | `auth.step_up_failed` | Código TOTP incorrecto o reutilizado en la reautenticación. |
 | `auth.step_up_blocked` | Reautenticación bloqueada por demasiados fallos (comparte el límite del login). |
 | `auth.login_blocked` | Intento bloqueado por demasiados fallos (`scope`: `ip` o `user`). Como mucho una fila por ventana de bloqueo (15 min) y usuario (o dirección, en el ámbito `ip`). El actor es `login:<usuario>`, con el usuario recortado a 64 caracteres, para que un nombre escrito en el formulario no pueda hacerse pasar por un actor real. |
-| `panel_user.create`, `panel_user.set_password`, `panel_user.reset_totp` | Alta de usuario, cambio de contraseña o reinicio del TOTP con `panel_user` (actor `command:panel_user`). Los dos últimos cierran las sesiones activas del usuario y anotan cuántas (`sessions_revoked`). |
+| `panel_user.create`, `panel_user.set_password`, `panel_user.reset_totp` | Alta de usuario, cambio de contraseña o reinicio del TOTP con `panel_user` (actor `command:panel_user`). Los dos últimos cierran las sesiones activas del usuario y anotan cuántas (`sessions_revoked`); también revocan los tokens del MCP y, si había alguno, anotan `mcp_tokens_revoked`. |
+| `mcp_token.create`, `mcp_token.revoke` | Se genera (con TOTP reciente; `ttl`) o se revoca un token del MCP de solo lectura (ADR-034). El objeto es `mcp_token`; nunca el token ni su huella. |
 
 ## Dónde está el código
 
