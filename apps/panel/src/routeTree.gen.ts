@@ -15,6 +15,7 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppDemoRouteImport } from './routes/_app/demo'
 import { Route as AppIncidenciasRouteImport } from './routes/_app/incidencias'
 import { Route as AppLogsRouteImport } from './routes/_app/logs'
+import { Route as AppMcpRouteImport } from './routes/_app/mcp'
 import { Route as AppSistemaRouteImport } from './routes/_app/sistema'
 import { Route as AppClientesIndexRouteImport } from './routes/_app/clientes/index'
 import { Route as AppClientesSlugRouteImport } from './routes/_app/clientes/$slug'
@@ -49,6 +50,11 @@ const AppIncidenciasRoute = AppIncidenciasRouteImport.update({
 const AppLogsRoute = AppLogsRouteImport.update({
   id: '/logs',
   path: '/logs',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMcpRoute = AppMcpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSistemaRoute = AppSistemaRouteImport.update({
@@ -88,6 +94,7 @@ export interface FileRoutesByFullPath {
   '/demo': typeof AppDemoRoute
   '/incidencias': typeof AppIncidenciasRoute
   '/logs': typeof AppLogsRoute
+  '/mcp': typeof AppMcpRoute
   '/sistema': typeof AppSistemaRoute
   '/clientes/$slug': typeof AppClientesSlugRoute
   '/clientes/nuevo': typeof AppClientesNuevoRoute
@@ -100,6 +107,7 @@ export interface FileRoutesByTo {
   '/demo': typeof AppDemoRoute
   '/incidencias': typeof AppIncidenciasRoute
   '/logs': typeof AppLogsRoute
+  '/mcp': typeof AppMcpRoute
   '/sistema': typeof AppSistemaRoute
   '/': typeof AppIndexRoute
   '/clientes/$slug': typeof AppClientesSlugRoute
@@ -115,6 +123,7 @@ export interface FileRoutesById {
   '/_app/demo': typeof AppDemoRoute
   '/_app/incidencias': typeof AppIncidenciasRoute
   '/_app/logs': typeof AppLogsRoute
+  '/_app/mcp': typeof AppMcpRoute
   '/_app/sistema': typeof AppSistemaRoute
   '/_app/': typeof AppIndexRoute
   '/_app/clientes/$slug': typeof AppClientesSlugRoute
@@ -131,6 +140,7 @@ export interface FileRouteTypes {
     | '/demo'
     | '/incidencias'
     | '/logs'
+    | '/mcp'
     | '/sistema'
     | '/clientes/$slug'
     | '/clientes/nuevo'
@@ -143,6 +153,7 @@ export interface FileRouteTypes {
     | '/demo'
     | '/incidencias'
     | '/logs'
+    | '/mcp'
     | '/sistema'
     | '/'
     | '/clientes/$slug'
@@ -157,6 +168,7 @@ export interface FileRouteTypes {
     | '/_app/demo'
     | '/_app/incidencias'
     | '/_app/logs'
+    | '/_app/mcp'
     | '/_app/sistema'
     | '/_app/'
     | '/_app/clientes/$slug'
@@ -215,6 +227,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLogsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/mcp': {
+      id: '/_app/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof AppMcpRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/sistema': {
       id: '/_app/sistema'
       path: '/sistema'
@@ -264,6 +283,7 @@ interface AppRouteChildren {
   AppDemoRoute: typeof AppDemoRoute
   AppIncidenciasRoute: typeof AppIncidenciasRoute
   AppLogsRoute: typeof AppLogsRoute
+  AppMcpRoute: typeof AppMcpRoute
   AppSistemaRoute: typeof AppSistemaRoute
   AppIndexRoute: typeof AppIndexRoute
   AppClientesSlugRoute: typeof AppClientesSlugRoute
@@ -277,6 +297,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppDemoRoute: AppDemoRoute,
   AppIncidenciasRoute: AppIncidenciasRoute,
   AppLogsRoute: AppLogsRoute,
+  AppMcpRoute: AppMcpRoute,
   AppSistemaRoute: AppSistemaRoute,
   AppIndexRoute: AppIndexRoute,
   AppClientesSlugRoute: AppClientesSlugRoute,

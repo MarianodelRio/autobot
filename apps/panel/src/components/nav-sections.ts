@@ -2,6 +2,7 @@ import {
   BookOpen,
   Database,
   LayoutDashboard,
+  Plug,
   QrCode,
   ScrollText,
   Server,
@@ -43,16 +44,17 @@ const INCIDENCIAS: NavSection = {
 const DEMO: NavSection = { title: "Demo", to: "/demo", icon: QrCode };
 const LOGS: NavSection = { title: "Logs", to: "/logs", icon: ScrollText };
 const DATOS: NavSection = { title: "Datos", to: "/datos", icon: Database };
+const MCP: NavSection = { title: "MCP", to: "/mcp", icon: Plug };
 const SISTEMA: NavSection = { title: "Sistema", to: "/sistema", icon: Server };
 
 // Agrupación visual del menú lateral.
 export const NAV_GROUPS: NavGroup[] = [
   { label: "Operación", sections: [RESUMEN, CLIENTES, INCIDENCIAS, DEMO] },
-  { label: "Diagnóstico", sections: [LOGS, DATOS] },
+  { label: "Diagnóstico", sections: [LOGS, DATOS, MCP] },
   { label: "Infraestructura", sections: [SISTEMA] },
 ];
 
-// Orden plano mantenido por compatibilidad: Resumen · Clientes · Incidencias · Demo · Logs · Datos · Sistema.
+// Orden plano mantenido por compatibilidad: Resumen · Clientes · Incidencias · Demo · Logs · Datos · MCP · Sistema.
 export const NAV_SECTIONS: NavSection[] = NAV_GROUPS.flatMap(
   (group) => group.sections,
 );

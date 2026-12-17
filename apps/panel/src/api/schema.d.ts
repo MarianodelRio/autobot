@@ -1810,6 +1810,34 @@ export interface components {
             /** Truncated */
             truncated: boolean;
         };
+        /** McpTokenCreatedOut */
+        McpTokenCreatedOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Name */
+            name: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Token */
+            token: string;
+            /** Username */
+            username: string;
+        };
         /** McpTokenIn */
         McpTokenIn: {
             /** Name */
@@ -1819,6 +1847,32 @@ export interface components {
              * @enum {string}
              */
             ttl: "12h" | "7d" | "30d";
+        };
+        /** McpTokenOut */
+        McpTokenOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Name */
+            name: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Username */
+            username: string;
         };
         /** MessageOut */
         MessageOut: {
@@ -3202,7 +3256,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["McpTokenOut"][];
+                };
             };
         };
     };
@@ -3224,7 +3280,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["McpTokenCreatedOut"];
+                };
             };
         };
     };
@@ -3244,7 +3302,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["McpTokenOut"];
+                };
             };
         };
     };
