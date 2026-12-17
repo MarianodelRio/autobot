@@ -15,9 +15,11 @@ fetchCsrf().catch(() => {});
 
 setUnauthorizedHandler(() => {
   queryClient.removeQueries({ queryKey: qk.me() });
+  const { pathname, searchStr } = router.state.location;
+  if (pathname === "/login") return;
   router.navigate({
     to: "/login",
-    search: { redirect: router.state.location.pathname },
+    search: { redirect: `${pathname}${searchStr}` },
   });
 });
 
