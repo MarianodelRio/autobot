@@ -309,6 +309,14 @@ CATALOG: dict[str, TableDoc] = {
     "django_content_type": TableDoc(
         DJANGO, "Tipos de modelos registrados por Django.", "Django", "Hasta su eliminación", False
     ),
+    "mcp_token": TableDoc(
+        PANEL,
+        "Tokens de operador del MCP de solo lectura (ADR-034).",
+        "Panel",
+        "Permanente",
+        False,
+        {"token_hash": "SHA-256 del token; el token no se guarda."},
+    ),
     "django_migrations": TableDoc(
         DJANGO, "Historial de migraciones aplicadas.", "Django", "Permanente", False
     ),
@@ -343,6 +351,7 @@ HIDDEN_COLUMNS = frozenset(
         ("owner_link", "invite_hash"),
         ("platform_cache", "value"),
         ("demo_invite", "code"),
+        ("mcp_token", "token_hash"),
         # Payloads and free text: message bodies, phones and names of end customers.
         ("inbound_event", "payload"),
         ("inbound_event", "error"),

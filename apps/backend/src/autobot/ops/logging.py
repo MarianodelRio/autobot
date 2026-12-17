@@ -192,6 +192,7 @@ def _secret_index() -> _SecretIndex:
 
 def redact(value: str) -> str:
     value = _secret_index().redact(value)
+    value = re.sub(r"abmcp_[A-Za-z0-9_-]+", _REDACTED, value)  # tokens del MCP (ADR-034)
     value = re.sub(
         r"(?i)(authorization[\"']?\s*[:=]\s*[\"']?)(?:(?:bearer|basic)\s+)?[^\s,;\"']+",
         r"\1[REDACTED]",

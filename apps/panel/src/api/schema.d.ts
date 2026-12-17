@@ -478,6 +478,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mcp-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tokens */
+        get: operations["autobot_panel_routers_mcp_tokens_list_tokens"];
+        put?: never;
+        /** Create Token */
+        post: operations["autobot_panel_routers_mcp_tokens_create_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp-tokens/{token_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke Token */
+        post: operations["autobot_panel_routers_mcp_tokens_revoke_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/outbound/{id}/discard": {
         parameters: {
             query?: never;
@@ -1774,6 +1809,16 @@ export interface components {
             }[];
             /** Truncated */
             truncated: boolean;
+        };
+        /** McpTokenIn */
+        McpTokenIn: {
+            /** Name */
+            name: string;
+            /**
+             * Ttl
+             * @enum {string}
+             */
+            ttl: "12h" | "7d" | "30d";
         };
         /** MessageOut */
         MessageOut: {
@@ -3140,6 +3185,66 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LogsOut"];
                 };
+            };
+        };
+    };
+    autobot_panel_routers_mcp_tokens_list_tokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    autobot_panel_routers_mcp_tokens_create_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpTokenIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    autobot_panel_routers_mcp_tokens_revoke_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

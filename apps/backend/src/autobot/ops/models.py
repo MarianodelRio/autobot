@@ -108,3 +108,24 @@ class SystemSample(models.Model):
 
     def __str__(self) -> str:
         return f"system_sample {self.id} {self.taken_at}"
+
+
+class McpToken(models.Model):
+    """Token de operador del MCP de solo lectura (ADR-034). En la base solo queda su
+    SHA-256. Sin `tenant_id` ni RLS: es operación de la plataforma, y ni `fp_app` ni
+    `fp_readonly` la pueden leer (`db/grants.py`)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    name = models.CharField(max_length=80)
+    token_hash = models.CharField(max_length=64, unique=True)
+    user_id = models.IntegerField()  # auth_user.id, sin FK
+    created_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "mcp_token"
+
+    def __str__(self) -> str:
+        return f"mcp_token {self.id}"
