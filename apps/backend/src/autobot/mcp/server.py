@@ -143,7 +143,8 @@ def _call(params: dict[str, Any], credential: McpToken) -> dict[str, Any]:
         admitted = ", ".join(TOOLS)
         raise RpcError(INVALID_PARAMS, f"Herramienta desconocida. Disponibles: {admitted}.")
     started = time.monotonic()
-    text, failed = _run(tool, params.get("arguments", {}))
+    arguments = params.get("arguments")
+    text, failed = _run(tool, {} if arguments is None else arguments)
     # Todo en el mensaje: el formateador solo emite campos fijos. `credential` en hex y sin
     # la palabra `token`, que la censura taparía.
     log.info(

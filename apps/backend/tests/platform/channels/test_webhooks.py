@@ -370,10 +370,11 @@ def test_only_webhooks_and_health_are_public() -> None:
     ]
     # The panel API is mounted apart from `public`: Caddy's allowlist never reaches it
     # (PanelGateMiddleware gates it instead, by the X-Autobot-Edge header it adds).
+    # api/panel/mcp (ADR-034) is under the same gate.
     # /health/internal is also apart: Caddy's own `@public` matcher (deploy/caddy/
     # Caddyfile), separate from this list, never forwards it either.
     extra = [p for p in urls.urlpatterns if p not in urls.public]
-    assert [str(p.pattern) for p in extra] == ["health/internal", "api/panel/"]
+    assert [str(p.pattern) for p in extra] == ["health/internal", "api/panel/mcp", "api/panel/"]
     assert Client().get("/admin/").status_code == 404
 
 

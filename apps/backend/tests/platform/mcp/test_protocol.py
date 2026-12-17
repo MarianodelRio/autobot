@@ -142,3 +142,7 @@ def test_too_large_body(mcp: McpClient, settings: Any) -> None:
 
 def test_client_responses_are_accepted(mcp: McpClient) -> None:
     assert mcp.raw('{"jsonrpc":"2.0","id":7,"result":{}}').status_code == 202
+
+
+def test_null_arguments_are_no_arguments(mcp: McpClient, fake: None) -> None:
+    assert not is_error(mcp.rpc("tools/call", {"name": "fake", "arguments": None}))
