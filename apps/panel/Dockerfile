@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # Multi-stage image, built from the REPO ROOT (`docker build -f apps/panel/Dockerfile .`):
 # the SPA with Node, the documentation site with Zensical, and both served by a minimal
-# non-root Caddy, whose binary is built here from apps/panel/caddy/. The context is filtered by apps/panel/Dockerfile.dockerignore.
+# non-root Caddy, whose binary is built here from apps/panel/caddy/. The context is
+# filtered by apps/panel/Dockerfile.dockerignore.
 FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS build
 WORKDIR /app
 # The repo this build came from, for the commit links on the system page. Empty for a
@@ -40,7 +41,8 @@ WORKDIR /src
 COPY apps/panel/caddy/go.mod apps/panel/caddy/go.sum ./
 RUN go mod download
 COPY apps/panel/caddy/main.go ./
-RUN go build -trimpath -ldflags="-s -w" -o /out/caddy .
+# Las mismas etiquetas que el binario oficial: dejan fuera badger, MySQL y PostgreSQL.
+RUN go build -trimpath -tags nobadger,nomysql,nopgx -ldflags="-s -w" -o /out/caddy .
 
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS runtime
 # Parches de Alpine sobre la base fijada por digest: Caddy no la reconstruye a cada

@@ -134,7 +134,7 @@ Los binarios de gitleaks, hadolint, actionlint y Trivy se descargan con versión
 
 ### Caddy del panel compilado en el repo
 
-La imagen oficial `caddy:2.11.9-alpine` trae un binario construido con un Go y unas dependencias que ya tienen arreglo publicado, así que Trivy la rechaza, y `apk upgrade` solo parchea los paquetes de Alpine. Mientras Caddy no publique una imagen corregida, la etapa `caddy-build` de `apps/panel/Dockerfile` compila la misma versión de Caddy, con los módulos estándar, y la copia sobre `/usr/bin/caddy`. Es una medida temporal. El Caddy público (`deploy/compose/compose.prod.yaml`) sigue siendo el binario oficial.
+La imagen oficial `caddy:2.11.9-alpine` trae un binario construido con un Go y unas dependencias que ya tienen arreglo publicado, así que Trivy la rechaza, y `apk upgrade` solo parchea los paquetes de Alpine. Mientras Caddy no publique una imagen corregida, la etapa `caddy-build` de `apps/panel/Dockerfile` compila la misma versión de Caddy, con los módulos estándar y las mismas etiquetas de compilación que el oficial, y la copia sobre `/usr/bin/caddy` (el binario oficial sigue en la capa de la imagen base, así que mientras tanto la imagen pesa unos 65 MB más). Es una medida temporal. El Caddy público (`deploy/compose/compose.prod.yaml`) sigue siendo el binario oficial.
 
 Las versiones quedan fijadas en el repo: Caddy y sus dependencias en `apps/panel/caddy/go.mod` y `go.sum`, y Go en el `FROM golang:…` por digest. **Actualizarlas es cosa nuestra** (Dependabot solo avisa si hay una corrección de seguridad de un módulo de `go.mod`, no de Go). Para subir un módulo, sin instalar Go, con la imagen del `FROM` de la etapa:
 
@@ -144,7 +144,7 @@ docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e GOTOOLCHAIN=local \
     sh -ec 'go get <módulo>@<versión>; go mod tidy'
 ```
 
-Para subir Go se cambian tag y digest del `FROM` y, si `go.mod` pide una versión mayor, su línea `go`. Una subida de Caddy cambia además el `FROM caddy:…` del panel, para que binario e imagen base coincidan.
+Para subir Go se cambian tag y digest del `FROM`. Con `GOTOOLCHAIN=local`, la construcción falla si la línea `go` de `go.mod` pide un Go más nuevo que el de la imagen: en ese caso se sube también el `FROM`. Una subida de Caddy cambia además el `FROM caddy:…` del panel, para que binario e imagen base coincidan.
 
 **Vuelta al binario oficial:** cuando `caddy:<versión>-alpine` pase Trivy sin excepciones, se quitan la etapa `caddy-build`, su `COPY` y `apps/panel/caddy/`, y se sube el digest.
 
