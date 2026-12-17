@@ -42,7 +42,7 @@ contenedores de la aplicación descartaba capacidades.
   tienen salida a internet.
 - **Contenedores endurecidos:** `cap_drop: [ALL]`, `no-new-privileges` y
   `tmpfs: /tmp:noexec,nosuid` en `web`, `web-panel`, workers, `panel` y `victorialogs`
-  (que además pasa a `read_only`). `panel` conserva `NET_BIND_SERVICE`: el binario de Caddy
+  (que además pasa a `read_only`). `panel` conserva `NET_BIND_SERVICE`: el binario oficial de Caddy
   lleva esa capacidad como atributo de fichero y, sin ella en el conjunto del contenedor,
   falla al ejecutarse (`operation not permitted`; comprobado con la imagen real).
   `victorialogs` sigue como root dentro del contenedor, pero sin capacidades, sin nuevos

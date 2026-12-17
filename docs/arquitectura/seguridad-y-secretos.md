@@ -100,7 +100,7 @@ flowchart LR
 
 - **Credenciales por servicio:** el `web` público y los workers solo tienen `fp_app`. La API del panel corre en `web-panel`, sin puerto publicado ni red de borde, y es el único proceso de larga vida con `fp_owner` y `fp_readonly`.
 - **Redes de Compose separadas** (`edge`, `panel`, `egress`, `data`, `logs`): Caddy solo alcanza `web`; la base de datos y VictoriaLogs están en redes `internal`, sin salida a internet.
-- **Contenedores:** `cap_drop: [ALL]`, `no-new-privileges`, sistema de ficheros de solo lectura y `/tmp` en `tmpfs` con `noexec,nosuid`. Excepciones justificadas: `panel` conserva `NET_BIND_SERVICE` (el binario de Caddy lo exige) y `victorialogs` corre como root sin capacidades (el volumen se crea de root).
+- **Contenedores:** `cap_drop: [ALL]`, `no-new-privileges`, sistema de ficheros de solo lectura y `/tmp` en `tmpfs` con `noexec,nosuid`. Excepciones justificadas: `panel` conserva `NET_BIND_SERVICE` (lo exige el binario oficial de Caddy; el [compilado en el repo](#caddy-del-panel-compilado-en-el-repo) no, pero se mantiene para poder volver a él) y `victorialogs` corre como root sin capacidades (el volumen se crea de root).
 - **Host:** UFW solo abre 22/80/443 y `autobot-docker-firewall.service` descarta en `DOCKER-USER` cualquier conexión a un puerto publicado de Docker que no sea 80/443 (UFW no filtra lo que publica Docker). `unattended-upgrades` aplica también las actualizaciones de Docker y reinicia de madrugada si hace falta; SSH limita `MaxAuthTries` y `LoginGraceTime` ([servidor.md](../procedimientos/servidor.md)).
 - **Backups:** el servidor solo sube; borrar snapshots exige otra credencial que no está en él ([Backups](../procedimientos/backups.md), ADR-021).
 - Una prueba de CI (`tests/repo/test_compose_prod.py`) y `make check-prod-config` vigilan estas propiedades.
@@ -126,7 +126,7 @@ CI no usa secretos propios: todos los jobs corren con `contents: read`; `changes
 | Control | Qué hace | Si falla |
 |---|---|---|
 | Acciones fijadas por SHA | Toda `uses:` lleva el SHA de 40 caracteres y un comentario con la versión; las subidas se hacen a mano (Dependabot solo propone correcciones de seguridad) | Para subir una acción, resuelve el SHA real del tag (`git ls-remote https://github.com/<propietario>/<repo> 'refs/tags/<tag>^{}'`) y conserva el comentario |
-| Imágenes base por digest | Los `FROM` de `apps/backend/Dockerfile` y `apps/panel/Dockerfile` llevan `tag@sha256:…`; al subir una imagen se cambian tag y digest a la vez | No inventes el digest: resuélvelo con `docker buildx imagetools inspect <imagen:tag>` |
+| Imágenes base por digest | Los `FROM` de `apps/backend/Dockerfile` y `apps/panel/Dockerfile` llevan `tag@sha256:…`; al subir una imagen se cambian tag y digest a la vez. El binario de Caddy del panel no sale de su imagen base: [se compila en el repo](#caddy-del-panel-compilado-en-el-repo) | No inventes el digest: resuélvelo con `docker buildx imagetools inspect <imagen:tag>` |
 | `secrets-scan` (gitleaks) | Busca credenciales en todo el historial. `.gitleaks.toml` solo permite, por ruta concreta, la clave Fernet de ejemplo, tokens falsos de tests y el bundle de Mermaid | Un secreto real: revócalo y rótalo primero ([Rotar secretos](../procedimientos/rotar-secretos.md)); borrarlo del historial no basta. Un valor de ejemplo: añade una excepción por ruta, nunca global |
 | `pnpm audit` | Dependencias de producción del panel, falla desde severidad alta | Actualiza la dependencia; si no hay arreglo, decláralo en el PR con la justificación antes de ignorarlo |
 | `pip-audit` | Dependencias bloqueadas del backend | Igual que el anterior |
@@ -135,6 +135,24 @@ CI no usa secretos propios: todos los jobs corren con `contents: read`; `changes
 | CodeQL (`codeql.yml`) | Python y JavaScript/TypeScript; único job con `security-events: write` | Revisa las alertas en la pestaña Security del repositorio |
 
 Los binarios de gitleaks, hadolint, actionlint y Trivy se descargan con versión y SHA-256 fijos en el propio workflow, y la descarga falla si el hash no coincide. Al subir una versión, cambia ambos valores.
+
+### Caddy del panel compilado en el repo
+
+La imagen oficial `caddy:2.11.9-alpine` trae un binario construido con un Go y unas dependencias que ya tienen arreglo publicado, así que Trivy la rechaza, y `apk upgrade` solo parchea los paquetes de Alpine. Mientras Caddy no publique una imagen corregida, la etapa `caddy-build` de `apps/panel/Dockerfile` compila la misma versión de Caddy, con los módulos estándar y las mismas etiquetas de compilación que el oficial, y la copia sobre `/usr/bin/caddy` (el binario oficial sigue en la capa de la imagen base, así que mientras tanto la imagen pesa unos 60 MB más). Es una medida temporal. El Caddy público (`deploy/compose/compose.prod.yaml`) sigue siendo el binario oficial.
+
+Las versiones quedan fijadas en el repo: Caddy y sus dependencias en `apps/panel/caddy/go.mod` y `go.sum`, y Go en el `FROM golang:…` por digest. **Actualizarlas es cosa nuestra** (Dependabot solo avisa si hay una corrección de seguridad de un módulo de `go.mod`, no de Go). Para subir un módulo, sin instalar Go, con la imagen del `FROM` de la etapa:
+
+```bash
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e GOTOOLCHAIN=local \
+    -v "$PWD/apps/panel/caddy:/src" -w /src <imagen golang del Dockerfile> \
+    sh -ec 'go get <módulo>@<versión>; go mod tidy'
+```
+
+Para subir Go se cambian tag y digest del `FROM`. Con `GOTOOLCHAIN=local`, la construcción falla si la línea `go` de `go.mod` pide un Go más nuevo que el de la imagen: en ese caso se sube también el `FROM`. Una subida de Caddy cambia además el `FROM caddy:…` del panel, para que binario e imagen base coincidan.
+
+**Vuelta al binario oficial:** cuando `caddy:<versión>-alpine` pase Trivy sin excepciones, se quitan la etapa `caddy-build`, su `COPY` y `apps/panel/caddy/`, y se sube el digest.
+
+**Revisión pendiente, 2026-12-31:** comprobar si ya hay imagen oficial corregida, tanto para el binario del panel como para la imagen del Caddy público, que no se compila aquí y se ha dejado a la espera de esa imagen.
 
 ## Auditoría y acceso al panel
 

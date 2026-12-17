@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # Multi-stage image, built from the REPO ROOT (`docker build -f apps/panel/Dockerfile .`):
 # the SPA with Node, the documentation site with Zensical, and both served by a minimal
-# non-root Caddy. The context is filtered by apps/panel/Dockerfile.dockerignore.
+# non-root Caddy, whose binary is built here from apps/panel/caddy/. The context is
+# filtered by apps/panel/Dockerfile.dockerignore.
 FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS build
 WORKDIR /app
 # The repo this build came from, for the commit links on the system page. Empty for a
@@ -30,6 +31,19 @@ COPY apps/backend/src/ apps/backend/src/
 RUN uv run --project apps/backend --only-group docs --frozen zensical build --strict -f mkdocs.yml \
     && test -f var/docs-site/index.html
 
+# Caddy compilado aquí, con las versiones de apps/panel/caddy/go.mod: el binario de la
+# imagen oficial lleva dependencias (y un Go) con vulnerabilidades ya corregidas. Es
+# temporal: se quita cuando Caddy publique una imagen con los arreglos
+# (docs/arquitectura/seguridad-y-secretos.md).
+FROM golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS caddy-build
+ENV GOTOOLCHAIN=local CGO_ENABLED=0
+WORKDIR /src
+COPY apps/panel/caddy/go.mod apps/panel/caddy/go.sum ./
+RUN go mod download
+COPY apps/panel/caddy/main.go ./
+# Las mismas etiquetas que el binario oficial: dejan fuera badger, MySQL y PostgreSQL.
+RUN go build -trimpath -tags nobadger,nomysql,nopgx -ldflags="-s -w" -o /out/caddy .
+
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS runtime
 # Parches de Alpine sobre la base fijada por digest: Caddy no la reconstruye a cada
 # arreglo y Trivy falla con cualquier HIGH/CRITICAL que ya lo tenga (busybox y OpenSSL,
@@ -40,6 +54,7 @@ ARG SECURITY_UPDATES_DATE=unset
 RUN echo "Alpine security updates as of ${SECURITY_UPDATES_DATE}" \
     && apk upgrade --no-cache \
     && adduser -S -D -H -u 10001 -s /sbin/nologin app
+COPY --from=caddy-build /out/caddy /usr/bin/caddy
 COPY --from=build /app/dist /srv
 COPY --from=docs /repo/var/docs-site /srv/docs
 COPY apps/panel/Caddyfile /etc/caddy/Caddyfile
