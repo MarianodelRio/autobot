@@ -78,6 +78,30 @@ def test_contacts_pages_are_complete_without_duplicates(authed_client: Any, tena
     assert len({i["id"] for i in items}) == 23
 
 
+def test_contacts_total_counts_only_that_tenant_on_every_page(
+    authed_client: Any, tenants: Any
+) -> None:
+    tenants(wa_tenant("a"), wa_tenant("b"))
+    add_contacts("a", 0, 7)
+    add_contacts("b", 100, 4)
+    first = get(authed_client, "tenants/a/contacts?limit=5").json()
+    second = get(authed_client, f"tenants/a/contacts?limit=5&cursor={first['next_cursor']}").json()
+    assert len(second["items"]) == 2
+    assert first["total"] == second["total"] == 7
+
+
+def test_contacts_total_of_a_search_is_the_number_of_matches(
+    authed_client: Any, tenants: Any
+) -> None:
+    tenants(wa_tenant("a"), wa_tenant("b"))
+    add_contacts("a", 0, 12)
+    add_contacts("b", 0, 12)
+    body = get(authed_client, "tenants/a/contacts?search=C1&limit=2").json()
+    assert body["total"] == 3  # C1, C10 and C11 of this tenant only
+    assert len(body["items"]) == 2
+    assert get(authed_client, "tenants/a/contacts?search=nadie").json()["total"] == 0
+
+
 def test_contacts_query_count_is_constant_in_the_rows(authed_client: Any, tenants: Any) -> None:
     tenants(wa_tenant("a"))
     add_contacts("a", 0, 5)

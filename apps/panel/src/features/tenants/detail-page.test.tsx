@@ -118,9 +118,11 @@ function setup(status = "active", initialTab?: string) {
             display_name: "Ana",
             external_id: "123",
             phone_e164: null,
+            last_activity_at: null,
           },
         ],
         next_cursor: null,
+        total: 1,
       };
     else if (url.pathname.endsWith("/notifications"))
       value = {
