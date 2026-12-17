@@ -61,7 +61,7 @@ export function AppSidebar({
                     )}
                   </SidebarMenuItem>
                 ))}
-                {group.label === "Plataforma" && (
+                {group.label === "Infraestructura" && (
                   <SidebarMenuItem>
                     <SidebarMenuButton asChild tooltip={DOCS_LINK.title}>
                       <a

@@ -49,12 +49,12 @@ test("mantiene activa Datos en /datos/$table y Clientes en /clientes/nuevo", asy
   );
 });
 
-test("agrupa la navegación en Operación, Diagnóstico y Plataforma", async () => {
+test("agrupa la navegación en Operación, Diagnóstico e Infraestructura", async () => {
   await renderSidebar("/");
 
   expect(screen.getByText("Operación")).toBeInTheDocument();
   expect(screen.getByText("Diagnóstico")).toBeInTheDocument();
-  expect(screen.getByText("Plataforma")).toBeInTheDocument();
+  expect(screen.getByText("Infraestructura")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Resumen" })).toHaveAttribute(
     "data-active",
     "true",

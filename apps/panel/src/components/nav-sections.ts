@@ -49,7 +49,7 @@ const SISTEMA: NavSection = { title: "Sistema", to: "/sistema", icon: Server };
 export const NAV_GROUPS: NavGroup[] = [
   { label: "Operación", sections: [RESUMEN, CLIENTES, INCIDENCIAS, DEMO] },
   { label: "Diagnóstico", sections: [LOGS, DATOS] },
-  { label: "Plataforma", sections: [SISTEMA] },
+  { label: "Infraestructura", sections: [SISTEMA] },
 ];
 
 // Orden plano mantenido por compatibilidad: Resumen · Clientes · Incidencias · Demo · Logs · Datos · Sistema.
