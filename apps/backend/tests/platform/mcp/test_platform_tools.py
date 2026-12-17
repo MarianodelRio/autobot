@@ -106,7 +106,9 @@ def test_tenants_lists_the_same_rows_as_the_panel(mcp: McpClient, seeded: Any) -
 def test_tenants_detail_has_checklist_secrets_and_versions(mcp: McpClient, seeded: Any) -> None:
     response = mcp.call("tenants", {"slug": "mcpa"})
     data = data_of(response)
-    assert data["detail"] == dump(tenants_service.tenant_detail("mcpa"))
+    detail = dump(tenants_service.tenant_detail("mcpa"))
+    assert data["document"] == detail.pop("document")
+    assert data["detail"] == detail
     assert data["checklist"] == dump(tenants_service.tenant_checklist("mcpa"))
     assert data["secrets"] == dump(tenants_service.tenant_secrets("mcpa"))
     assert data["secrets"]["readable"]
@@ -177,7 +179,10 @@ def test_incidents_open_is_the_panel_list(mcp: McpClient, seeded: Any) -> None:
     open_incident(severity="critical", tenant_id=tenant_id("mcpa"))
     failed_jobs(2)
     data = data_of(mcp.call("incidents"))
-    assert data == dump(incidents_service.open_list())
+    panel = dump(incidents_service.open_list())
+    for item in panel["items"]:
+        del item["cases"], item["cases_next_cursor"]
+    assert data == panel
     assert data["total"] == 2
     assert data_of(mcp.call("incidents", {"state": "open"})) == data
 
@@ -185,14 +190,22 @@ def test_incidents_open_is_the_panel_list(mcp: McpClient, seeded: Any) -> None:
 def test_incidents_closed_is_the_history_with_cursor(mcp: McpClient) -> None:
     now = timezone.now()
     for number in range(51):
+        # Texto largo: con las 50 del panel la página ya no cabría en el recorte.
         open_incident(
-            f"warning{number}", resolved_at=now - timedelta(minutes=number), resolved_by="auto"
+            f"warning{number}",
+            resolved_at=now - timedelta(minutes=number),
+            resolved_by="auto",
+            text="x" * 1000,
         )
     first = data_of(mcp.call("incidents", {"state": "closed"}))
-    assert first == dump(incidents_service.closed_page())
-    assert len(first["items"]) == 50 and first["next_cursor"]
-    second = data_of(mcp.call("incidents", {"state": "closed", "cursor": first["next_cursor"]}))
-    assert [item["kind"] for item in second["items"]] == ["warning50"]
+    assert first == dump(incidents_service.closed_page(limit=20))
+    assert len(first["items"]) == 20 and first["next_cursor"]
+    kinds, cursor = [], first["next_cursor"]
+    while cursor:
+        page = data_of(mcp.call("incidents", {"state": "closed", "cursor": cursor}))
+        kinds += [item["kind"] for item in page["items"]]
+        cursor = page["next_cursor"]
+    assert kinds == [f"warning{number}" for number in range(20, 51)]
 
 
 @pytest.mark.usefixtures("clean_jobs")
@@ -219,6 +232,27 @@ def test_incidents_cases_of_one_with_cursor(mcp: McpClient) -> None:
 )
 def test_incidents_errors(mcp: McpClient, arguments: dict[str, Any], message: str) -> None:
     assert message in error_of(mcp.call("incidents", arguments))
+
+
+# ── recorte ─────────────────────────────────────────────────────────────────
+
+
+def test_a_clipped_ficha_loses_the_document_and_not_the_health(
+    mcp: McpClient, tenants: Any
+) -> None:
+    tenants({**tg_tenant("mcpa"), "config": {"nota": "x" * 45_000}})
+    text = text_of(mcp.call("tenants", {"slug": "mcpa"}))
+    assert "[Recortado" in text
+    for key in ('"health":', '"open_alerts":', '"month":'):
+        assert key in text
+
+
+def test_a_clipped_open_list_keeps_the_counts(mcp: McpClient) -> None:
+    for number in range(60):
+        open_incident(f"warning{number}", text="x" * 1000)
+    text = text_of(mcp.call("incidents"))
+    assert "[Recortado" in text
+    assert '"total":60,"by_severity":' in text
 
 
 # ── sin efectos ─────────────────────────────────────────────────────────────

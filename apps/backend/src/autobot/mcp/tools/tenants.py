@@ -31,14 +31,16 @@ def tenants(arguments: TenantsArguments) -> dict[str, Any]:
     secrets = None
     if detail.channel_type is not None:
         secrets = service.tenant_secrets(slug).model_dump(mode="json")
-    # La ficha, con el documento entero, va la última: si hay que recortar, se pierde ella.
+    # El documento va al final: si hay que recortar, se pierde él, que se puede pedir con
+    # `version`, y no la salud, las alertas ni las cifras de la ficha.
     return {
         "checklist": [item.model_dump(mode="json") for item in service.tenant_checklist(slug)],
         "secrets": secrets,
         "versions": [
             row.model_dump(mode="json") for row in service.tenant_versions(slug, limit=VERSIONS)
         ],
-        "detail": detail.model_dump(mode="json"),
+        "detail": detail.model_dump(mode="json", exclude={"document"}),
+        "document": detail.document,
     }
 
 
