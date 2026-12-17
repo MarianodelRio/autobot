@@ -36,6 +36,12 @@ Dependabot está activo solo para seguridad (ajuste del repositorio en GitHub, s
 
 Las auditorías (`pip-audit`, `pnpm audit`, Trivy sobre la imagen) solo se ejecutan con cada PR y cada push a `main`, siempre, aunque `changes` salte otros jobs, así que entre medias quien avisa es Dependabot, que no cubre las imágenes base.
 
+**Cómo se resuelven sus PR:**
+
+- Si Dependabot parte un mismo aviso en una PR por módulo (por ejemplo, los módulos de OpenTelemetry en `apps/panel/caddy`), se integra la que cubre más módulos, una vez comprobado que su `go.mod` incluye los cambios de las demás, y se cierran las contenidas con un comentario. Con una subida de versión del panel de Caddy, además de la CI se construye la imagen y se arranca con las restricciones de producción (`/healthz` y `/`), porque `deploy-smoke` se salta en esas PR.
+- Si una subida manual ya dejó la dependencia en esa versión o en otra posterior, la PR está obsoleta: se cierra con un comentario (su `audit` en rojo suele venir de la base antigua).
+- Un aviso sin versión corregida (hoy `go-jose/v3`, que llega por `caddypki` dentro del Caddy del panel) no tiene PR. Si el módulo no se usa en esa ruta, se descarta en GitHub («riesgo tolerable») con el motivo escrito y se vuelve a mirar cuando Caddy cambie de dependencia.
+
 - **Backend:** `uv lock --upgrade` en `apps/backend/` (o `--upgrade-package <nombre>`) y `make check`.
 - **Panel:** `pnpm -C apps/panel outdated` y `pnpm -C apps/panel update`, con sus tests.
 - **Imágenes base** (`FROM` de los Dockerfile, imágenes de `compose.prod.yaml`): cambia tag y digest a la vez, resolviendo el digest con `docker buildx imagetools inspect <imagen:tag>`.
