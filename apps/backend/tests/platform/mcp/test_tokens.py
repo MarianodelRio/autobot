@@ -12,6 +12,7 @@ from django.utils import timezone
 from autobot.db.grants import SENSITIVE_TABLES, apply
 from autobot.management.commands import panel_user
 from autobot.mcp import tokens
+from autobot.ops import audit
 from autobot.ops.logging import redact
 from autobot.ops.models import AuditEvent, McpToken
 from tests.platform.mcp.conftest import new_token
@@ -143,3 +144,22 @@ def test_application_roles_cannot_read_the_table() -> None:
 def test_redaction_masks_the_prefix() -> None:
     plain = "abmcp_" + "Ab3-_" * 9
     assert "abmcp_" not in redact(f"fallo con {plain} al conectar")
+
+
+@pytest.mark.parametrize("operation", ["create", "revoke"])
+def test_nothing_changes_if_the_audit_fails(
+    reauthed_client: Any, user: Any, operation: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    row, plain = new_token(user)
+
+    def fail(**kwargs: Any) -> None:
+        raise RuntimeError("sin auditoría")
+
+    monkeypatch.setattr(audit, "record", fail)
+    reauthed_client.raise_request_exception = False
+    if operation == "create":
+        assert create(reauthed_client).status_code == 500
+    else:
+        assert post(reauthed_client, f"mcp-tokens/{row.id}/revoke").status_code == 500
+    assert [item.pk for item in rows()] == [row.pk]
+    assert tokens.authenticate(plain) is not None

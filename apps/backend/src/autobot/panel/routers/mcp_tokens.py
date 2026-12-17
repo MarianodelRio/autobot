@@ -4,6 +4,7 @@ from datetime import datetime
 from uuid import UUID
 
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.http import HttpRequest, HttpResponse
 from ninja import Field, Router, Schema
 
@@ -62,15 +63,16 @@ def create_token(
     user_id = request.user.pk
     assert user_id is not None  # PanelAuth
     username = request.user.get_username()
-    row, token = tokens.create(user_id=user_id, name=payload.name, ttl=payload.ttl)
-    audit.record(
-        actor=username,
-        action="mcp_token.create",
-        summary=f"Token del MCP creado: {row.name}",
-        target_type="mcp_token",
-        target_id=str(row.id),
-        details={"ttl": payload.ttl},
-    )
+    with transaction.atomic(using="owner"):  # sin auditoría no hay credencial
+        row, token = tokens.create(user_id=user_id, name=payload.name, ttl=payload.ttl)
+        audit.record(
+            actor=username,
+            action="mcp_token.create",
+            summary=f"Token del MCP creado: {row.name}",
+            target_type="mcp_token",
+            target_id=str(row.id),
+            details={"ttl": payload.ttl},
+        )
     response["Cache-Control"] = "no-store"
     return McpTokenCreatedOut(**_out(row, username).model_dump(), token=token)
 
@@ -80,15 +82,16 @@ def revoke_token(request: HttpRequest, token_id: UUID) -> McpTokenOut:
     row = McpToken.objects.using("owner").filter(pk=token_id).first()
     if row is None:
         raise ApiError("not_found", "No existe ese token.", 404)
-    if tokens.revoke(row.id):
-        audit.record(
-            actor=request.user.get_username(),
-            action="mcp_token.revoke",
-            summary=f"Token del MCP revocado: {row.name}",
-            target_type="mcp_token",
-            target_id=str(row.id),
-        )
-        row.refresh_from_db(using="owner")
+    with transaction.atomic(using="owner"):
+        if tokens.revoke(row.id):
+            audit.record(
+                actor=request.user.get_username(),
+                action="mcp_token.revoke",
+                summary=f"Token del MCP revocado: {row.name}",
+                target_type="mcp_token",
+                target_id=str(row.id),
+            )
+    row.refresh_from_db(using="owner")
     users = get_user_model().objects.using("owner")
     username = users.filter(pk=row.user_id).values_list("username", flat=True).first()
     return _out(row, username or "")
