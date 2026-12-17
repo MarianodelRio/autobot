@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, unwrap } from "@/api/client";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { JsonDiff } from "@/components/json-diff";
 import { QueryState } from "@/components/query-state";
 import { TimeAgo } from "@/components/time-ago";
@@ -23,16 +24,25 @@ export function HistorySection({
   current,
   dirty,
   onRolledBack,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
+  showTrigger = true,
 }: {
   slug: string;
   current: Record<string, unknown>;
   dirty: boolean;
   /** Called after a successful rollback so the editor drops its draft and reloads. */
   onRolledBack: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  showTrigger?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = controlledOnOpenChange ?? setInternalOpen;
   const [preview, setPreview] = useState<number | null>(null);
   const [comment, setComment] = useState("");
+  const [pendingRollback, setPendingRollback] = useState<number | null>(null);
   const versions = useInfiniteQuery({
     queryKey: qk.tenantVersions(slug),
     ...LIVE_FIRST_PAGE,
@@ -74,6 +84,7 @@ export function HistorySection({
     onSuccess: () => {
       setComment("");
       setPreview(null);
+      setPendingRollback(null);
       setOpen(false);
       onRolledBack();
     },
@@ -81,9 +92,11 @@ export function HistorySection({
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        Historial
-      </Button>
+      {showTrigger && (
+        <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+          Historial
+        </Button>
+      )}
       <Sheet
         open={open}
         onOpenChange={(value) => {
@@ -145,22 +158,7 @@ export function HistorySection({
                           variant="outline"
                           size="sm"
                           disabled={rollback.isPending}
-                          onClick={() => {
-                            if (
-                              dirty &&
-                              !window.confirm(
-                                "Hay cambios sin guardar que se perderán. ¿Continuar?",
-                              )
-                            )
-                              return;
-                            if (
-                              !window.confirm(
-                                `¿Volver a la versión ${item.version}? Se crea una versión nueva con ese contenido.`,
-                              )
-                            )
-                              return;
-                            rollback.mutate(item.version);
-                          }}
+                          onClick={() => setPendingRollback(item.version)}
                         >
                           Volver a esta versión
                         </Button>
@@ -202,6 +200,30 @@ export function HistorySection({
           </div>
         </SheetContent>
       </Sheet>
+      <ConfirmDialog
+        open={pendingRollback !== null}
+        onOpenChange={(next) => {
+          if (!next) setPendingRollback(null);
+        }}
+        title={
+          pendingRollback !== null
+            ? `¿Volver a la versión ${pendingRollback}?`
+            : ""
+        }
+        description={
+          dirty
+            ? "Hay cambios sin guardar que se perderán. Se creará una versión nueva con ese contenido."
+            : "Se creará una versión nueva con ese contenido."
+        }
+        confirmLabel="Restaurar"
+        variant="destructive"
+        onConfirm={() => {
+          if (pendingRollback === null) return;
+          const target = pendingRollback;
+          setPendingRollback(null);
+          rollback.mutate(target);
+        }}
+      />
     </>
   );
 }

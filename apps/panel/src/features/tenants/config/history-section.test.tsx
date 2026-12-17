@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { confirmApplied } from "@/lib/config-applied";
@@ -104,12 +104,10 @@ test("viewing changes shows a legible diff against the current document", async 
   expect(screen.getByText("Actual")).toBeInTheDocument();
 });
 
-test("rolling back asks for confirmation and invalidates the tenant", async () => {
+test("rolling back asks for confirmation with ConfirmDialog and invalidates the tenant", async () => {
   stub({ version: 3 });
-  vi.stubGlobal(
-    "confirm",
-    vi.fn(() => true),
-  );
+  const confirmSpy = vi.fn();
+  vi.stubGlobal("confirm", confirmSpy);
   const user = userEvent.setup();
   provider(
     <HistorySection
@@ -125,16 +123,19 @@ test("rolling back asks for confirmation and invalidates the tenant", async () =
       await screen.findAllByRole("button", { name: "Volver a esta versión" })
     ).at(0) as HTMLElement,
   );
-  expect(window.confirm).toHaveBeenCalled();
+  expect(confirmSpy).not.toHaveBeenCalled();
+  const dialog = await screen.findByRole("alertdialog");
+  expect(
+    within(dialog).getByText("¿Volver a la versión 2?"),
+  ).toBeInTheDocument();
+  await user.click(within(dialog).getByRole("button", { name: "Restaurar" }));
   await vi.waitFor(() =>
     expect(confirmApplied).toHaveBeenCalledWith(expect.anything(), "demo"),
   );
 });
 
-test("rolling back with unsaved changes warns before confirming", async () => {
+test("rolling back with unsaved changes warns inside ConfirmDialog and respects cancel", async () => {
   stub({ version: 3 });
-  const confirmSpy = vi.fn(() => false);
-  vi.stubGlobal("confirm", confirmSpy);
   const user = userEvent.setup();
   provider(
     <HistorySection
@@ -150,7 +151,10 @@ test("rolling back with unsaved changes warns before confirming", async () => {
       await screen.findAllByRole("button", { name: "Volver a esta versión" })
     ).at(0) as HTMLElement,
   );
-  expect(confirmSpy).toHaveBeenCalledWith(
-    "Hay cambios sin guardar que se perderán. ¿Continuar?",
-  );
+  const dialog = await screen.findByRole("alertdialog");
+  expect(
+    within(dialog).getByText(/Hay cambios sin guardar que se perderán/),
+  ).toBeInTheDocument();
+  await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+  expect(confirmApplied).not.toHaveBeenCalled();
 });

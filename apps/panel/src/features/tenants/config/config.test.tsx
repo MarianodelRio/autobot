@@ -663,3 +663,61 @@ test("«Comprobar ahora» in the activation dialog is a check, not a configurati
   );
   expect(confirmApplied).not.toHaveBeenCalled();
 });
+
+test("save bar is sticky bottom-0, top bar gives direct access to History and YAML, and broken YAML can return to form", async () => {
+  vi.stubGlobal(
+    "fetch",
+    routes((req) => {
+      if (req.url.includes("/versions")) {
+        return json([
+          {
+            version: 1,
+            author: "op",
+            comment: "Inicial",
+            created_at: "2026-11-01T10:00:00Z",
+          },
+        ]);
+      }
+      return json({});
+    }),
+  );
+  provider(<ConfigEditor detail={detail} onDirtyChange={vi.fn()} />);
+  const user = userEvent.setup();
+
+  // Direct access to History from the top bar without opening Avanzado
+  await user.click(
+    await screen.findByRole("button", { name: "Ver historial" }),
+  );
+  expect(
+    await screen.findByText("Historial de configuración"),
+  ).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+
+  // Make a change to show the save bar and check sticky positioning
+  await openSection(user, "Negocio");
+  const name = screen.getByLabelText("Nombre");
+  await user.clear(name);
+  await user.type(name, "Editado");
+  const saveBar = screen.getByTestId("config-save-bar");
+  expect(saveBar.className).toContain("sticky");
+  expect(saveBar.className).toContain("bottom-0");
+  expect(saveBar.className).not.toContain("fixed");
+
+  // Direct access to YAML from the top bar and recovery from broken YAML
+  await user.click(screen.getByRole("button", { name: "Vista YAML" }));
+  fireEvent.change(screen.getByLabelText("Documento YAML"), {
+    target: { value: "::: [roto" },
+  });
+  expect(
+    screen.getByText("El YAML debe contener un documento válido."),
+  ).toBeInTheDocument();
+  const backButton = screen.getByRole("button", {
+    name: "Volver al formulario",
+  });
+  expect(backButton).toBeEnabled();
+  await user.click(backButton);
+  expect(screen.getByLabelText("Nombre")).toHaveValue("Editado");
+  expect(
+    screen.queryByText("El YAML debe contener un documento válido."),
+  ).not.toBeInTheDocument();
+});

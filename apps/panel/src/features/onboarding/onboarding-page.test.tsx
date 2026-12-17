@@ -281,3 +281,31 @@ test("shows 422 field errors next to their field and other errors in a list", as
     screen.getByText("config.slot_step_min: debe ser positivo"),
   ).toBeInTheDocument();
 });
+
+test("debounces slug availability checks and explains missing requirements when submit is disabled", async () => {
+  const fetcher = vi.fn(router(new Set()));
+  vi.stubGlobal("fetch", fetcher);
+  provider(<OnboardingPage onCreated={vi.fn()} />);
+  const user = userEvent.setup();
+
+  await screen.findByLabelText(/Nombre del negocio/);
+  expect(screen.getByRole("button", { name: "Crear cliente" })).toBeDisabled();
+  expect(
+    screen.getByText("Pendiente para crear el cliente:"),
+  ).toBeInTheDocument();
+  expect(screen.getByText("Indica el nombre del negocio")).toBeInTheDocument();
+  expect(screen.getByText("Indica un slug")).toBeInTheDocument();
+
+  await user.type(screen.getByLabelText("Nombre"), "Salon Norte");
+  await screen.findByText("Slug disponible.");
+
+  const slugCalls = fetcher.mock.calls.filter(([req]) =>
+    String((req as Request).url).includes("/tenant-slug-availability"),
+  );
+  // Debounce avoids firing a request for every single keystroke ("Salon Norte" = 11 chars)
+  expect(slugCalls.length).toBeLessThan(4);
+  expect(
+    screen.queryByText("Pendiente para crear el cliente:"),
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Crear cliente" })).toBeEnabled();
+});

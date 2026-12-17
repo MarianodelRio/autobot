@@ -69,6 +69,13 @@ export function useConfigDraft(
     setYamlError("");
     setMode("yaml");
   }
+  function exitYaml() {
+    if (yamlError) {
+      setYaml(YAML.stringify(draft));
+      setYamlError("");
+    }
+    setMode("form");
+  }
   function changeYaml(value: string) {
     setYaml(value);
     try {
@@ -135,6 +142,7 @@ export function useConfigDraft(
     dirty,
     changeFields,
     enterYaml,
+    exitYaml,
     changeYaml,
     discard,
     toSave,

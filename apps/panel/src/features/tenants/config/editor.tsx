@@ -387,7 +387,6 @@ function ConfigSections({
     yaml,
     yamlError,
     mode,
-    setMode,
     comment,
     setComment,
     showDiff,
@@ -401,12 +400,14 @@ function ConfigSections({
     dirty,
     changeFields,
     enterYaml,
+    exitYaml,
     changeYaml,
     discard,
     toSave,
     saved,
     replaceWith,
   } = useConfigDraft(detail, onDirtyChange, normalize);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const steps = useSetupSteps(detail.slug, detail.version);
   const groups = (ui.groups ?? []) as Group[];
   const hidden = (ui.hidden ?? []) as string[];
@@ -528,7 +529,21 @@ function ConfigSections({
     (step) => !placed.has(step.section),
   );
   return (
-    <div className="space-y-4 pb-20">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setHistoryOpen(true)}
+        >
+          Ver historial
+        </Button>
+        {mode === "form" && (
+          <Button variant="outline" size="sm" onClick={enterYaml}>
+            Vista YAML
+          </Button>
+        )}
+      </div>
       {detail.status === "onboarding" && steps.data && (
         <ActivationBanner
           slug={detail.slug}
@@ -576,12 +591,7 @@ function ConfigSections({
         <div className="space-y-2 rounded-md border p-4">
           <div className="flex items-center justify-between gap-2">
             <Label htmlFor="config-yaml">Documento YAML</Label>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!!yamlError}
-              onClick={() => setMode("form")}
-            >
+            <Button variant="outline" size="sm" onClick={exitYaml}>
               Volver al formulario
             </Button>
           </div>
@@ -744,15 +754,13 @@ function ConfigSections({
                 <dd>{version ?? "—"}</dd>
               </dl>
               <div className="flex flex-wrap gap-2">
-                <HistorySection
-                  slug={detail.slug}
-                  current={draft}
-                  dirty={dirty}
-                  onRolledBack={() => {
-                    discard();
-                    void loadLatest(true);
-                  }}
-                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setHistoryOpen(true)}
+                >
+                  Historial
+                </Button>
                 <Button variant="outline" size="sm" onClick={enterYaml}>
                   Editar como YAML
                 </Button>
@@ -770,7 +778,10 @@ function ConfigSections({
         </ul>
       )}
       {dirty && (
-        <div className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center gap-3 border-t bg-card p-3 shadow-lg">
+        <div
+          data-testid="config-save-bar"
+          className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 rounded-md border bg-card p-3 shadow-lg"
+        >
           <span className="text-sm">Cambios sin guardar</span>
           <Button variant="outline" size="sm" onClick={() => setShowDiff(true)}>
             Ver cambios
@@ -795,6 +806,18 @@ function ConfigSections({
           </div>
         </div>
       )}
+      <HistorySection
+        slug={detail.slug}
+        current={draft}
+        dirty={dirty}
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        showTrigger={false}
+        onRolledBack={() => {
+          discard();
+          void loadLatest(true);
+        }}
+      />
       <Sheet open={showDiff} onOpenChange={setShowDiff}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
           <SheetHeader>

@@ -133,3 +133,45 @@ test("editing the price clears to null, not NaN, when the input is emptied", asy
     [],
   );
 });
+
+test("exposes accessible aria-labels on every row input and shows per-row/field errors", () => {
+  const onChange = vi.fn();
+  render(
+    <ServicesField
+      {...props(
+        {
+          "1": {
+            name: "Corte",
+            price_eur: 15,
+            duration_min: 30,
+            client_presence_min: 45,
+          },
+        },
+        onChange,
+      )}
+      errorSchema={
+        {
+          "1": {
+            __errors: ["La presencia no puede superar la duración"],
+            name: { __errors: ["Nombre demasiado corto"] },
+          },
+        } as never
+      }
+    />,
+  );
+
+  const nameInput = screen.getByLabelText("Nombre del servicio 1");
+  expect(nameInput).toHaveValue("Corte");
+  expect(nameInput).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByLabelText("Precio (€) del servicio 1")).toHaveValue(15);
+  expect(screen.getByLabelText("Duración (min) del servicio 1")).toHaveValue(
+    30,
+  );
+  expect(
+    screen.getByLabelText("Presencia del cliente (min) del servicio 1"),
+  ).toHaveValue(45);
+
+  const alert = screen.getByRole("alert");
+  expect(alert).toHaveTextContent("La presencia no puede superar la duración");
+  expect(alert).toHaveTextContent("Nombre demasiado corto");
+});
