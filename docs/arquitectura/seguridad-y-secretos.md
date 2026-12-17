@@ -48,6 +48,10 @@ Cada webhook comprueba su autenticidad **antes** de parsear el cuerpo (y tras li
 
 Cambios en cifrado, secretos o firma de webhooks requieren aprobación humana explícita.
 
+## Tokens del MCP
+
+El [MCP de solo lectura](adr/ADR-034-mcp-de-solo-lectura.md) usa tokens de operador `abmcp_…`, generados en el panel con TOTP reciente y con caducidad. En la base solo queda su SHA-256 (`mcp_token`); ni `fp_app` ni `fp_readonly` la leen, `redact()` enmascara el prefijo en los logs y `panel_user set-password` o `reset-totp` los revocan todos.
+
 ## Roles de base de datos
 
 Tres roles con permisos distintos (declarados en `apps/backend/src/autobot/db/grants.py`):

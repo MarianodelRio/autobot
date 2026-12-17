@@ -15,6 +15,8 @@ SENSITIVE_TABLES: tuple[str, ...] = (
     "owner_link",
     "platform_cache",
     "demo_invite",
+    # Huellas de los tokens de operador del MCP (ADR-034): son credenciales.
+    "mcp_token",
     # Raw inbound payloads and external ids (phones, BSUIDs, Telegram ids) of demo and
     # owner chats: personal data of people who are not tenants' staff. The SQL console
     # (fp_readonly) must not read them; the operator checks them with the panel's own
@@ -101,6 +103,8 @@ def statements() -> list[str]:
         # Only the operator commands (fp_owner) write or read the suppression ledger.
         _revoke_if_exists("privacy_suppression", "fp_app"),
         _revoke_if_exists("ops_alert", "fp_app", "DELETE"),
+        # ADR-034: solo el panel (fp_owner) lee y escribe los tokens del MCP.
+        _revoke_if_exists("mcp_token", "fp_app"),
         # ADR-013: the registry never reads this table (only `tenancy.store`, as
         # `fp_owner`, copies from it into `tenant_dataset_version`), unlike the
         # CONFIG_TABLES below that `fp_app` reloads at startup.

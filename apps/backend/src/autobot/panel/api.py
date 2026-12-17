@@ -21,6 +21,7 @@ from autobot.panel.routers.data import router as data_router
 from autobot.panel.routers.demo_invites import router as demo_invites_router
 from autobot.panel.routers.incidents import router as incidents_router
 from autobot.panel.routers.logs import router as logs_router
+from autobot.panel.routers.mcp_tokens import router as mcp_tokens_router
 from autobot.panel.routers.overview import router as overview_router
 from autobot.panel.routers.packs import router as packs_router
 from autobot.panel.routers.system import router as system_router
@@ -47,6 +48,7 @@ api.add_router("", incidents_router)
 api.add_router("", activity_router)
 api.add_router("", contacts_router)
 api.add_router("", demo_invites_router)
+api.add_router("", mcp_tokens_router)
 api.add_router("", overview_router)
 api.add_router("", packs_router)
 api.add_router("", tenants_router)
