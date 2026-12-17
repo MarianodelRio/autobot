@@ -197,9 +197,9 @@ Parámetros y cuerpos:
 
 | Método | Ruta | Resumen | Respuesta |
 | --- | --- | --- | --- |
-| GET | `/api/panel/mcp-tokens` | List Tokens | sin cuerpo |
-| POST | `/api/panel/mcp-tokens` | Create Token | sin cuerpo |
-| POST | `/api/panel/mcp-tokens/{token_id}/revoke` | Revoke Token | sin cuerpo |
+| GET | `/api/panel/mcp-tokens` | List Tokens | McpTokenOut[] |
+| POST | `/api/panel/mcp-tokens` | Create Token | McpTokenCreatedOut |
+| POST | `/api/panel/mcp-tokens/{token_id}/revoke` | Revoke Token | McpTokenOut |
 
 Parámetros y cuerpos:
 

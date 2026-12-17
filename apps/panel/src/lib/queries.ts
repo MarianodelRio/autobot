@@ -52,6 +52,7 @@ export const qk = {
     ["activity-detail", kind, id] as const,
   demoInvites: () => ["demo-invites"] as const,
   demoInviteQr: (id: string) => ["demo-invite-qr", id] as const,
+  mcpTokens: () => ["mcp-tokens"] as const,
   dataTables: () => ["data-tables"] as const,
   dataTable: (table: string) => ["data-table", table] as const,
   logs: (filters: unknown) => ["logs", filters] as const,

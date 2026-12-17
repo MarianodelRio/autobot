@@ -6,7 +6,7 @@ alta a un operador y cómo se accede. El diseño (API, capas, seguridad) está e
 
 Solo se alcanza por túnel SSH: `make panel-tunnel` en el portátil y luego
 `http://127.0.0.1:18000`. La barra lateral tiene Resumen, Clientes, Incidencias, Demo, Logs,
-Datos, Sistema y Docs (esta documentación). Si algo falla, Incidencias; para investigar,
+Datos, MCP, Sistema y Docs (esta documentación). Si algo falla, Incidencias; para investigar,
 Logs. Sin panel, los mismos arreglos se hacen con `manage.py` desde el portátil
 (`make prod-manage CMD="..."`): `outbound_resolve <id> (--mark-sent|--resend|--discard)
 --confirm` para los [envíos sin confirmar](../incidencias/envios-unknown.md) y
@@ -126,6 +126,18 @@ límite de tiempo y de tamaño, y un selector de cliente o «Todos». El selecto
 comodidad, no una barrera de seguridad: lo que protege es el rol y `SENSITIVE_TABLES`
 ([panel](../arquitectura/panel.md)).
 
+## MCP
+
+Tokens de operador para que un agente local (Claude Code, Antigravity u otro cliente MCP)
+consulte la instalación en solo lectura
+([ADR-034](../arquitectura/adr/ADR-034-mcp-de-solo-lectura.md)).
+
+- **Generar:** nombre y caducidad (12 h, 7 días o 30 días); pide un código TOTP. El token
+  se muestra **una sola vez**, con las órdenes para guardarlo en el portátil y registrar el
+  servidor en Claude Code y en Antigravity.
+- **Lista:** quién lo creó, cuándo, cuándo caduca, último uso y estado.
+- **Revocar:** corta el acceso al momento. Revocar todos apaga el MCP sin desplegar.
+
 ## Sistema
 
 - **Flujo de mensajes y Estado:** tráfico de la última hora y salud de workers, base de
@@ -165,7 +177,7 @@ recuperación por email; todo se hace desde el portátil, por SSH:
 
 - Sesión de 12 horas como máximo y 30 minutos de inactividad.
 - Las acciones sensibles (borrar o dar de baja, exportar, olvidar un contacto, secretos,
-  restaurar una versión, activar el canal real) piden un código TOTP **nuevo**: el de
+  restaurar una versión, activar el canal real, generar un token del MCP) piden un código TOTP **nuevo**: el de
   entrada no vale, hay que esperar al siguiente (30 s).
 - 5 fallos de login en 15 minutos bloquean al usuario 15 minutos. Los errores de login son
   siempre genéricos; el motivo real solo queda en la auditoría.
