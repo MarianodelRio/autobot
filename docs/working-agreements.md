@@ -7,7 +7,7 @@ Cómo queremos que trabajen los agentes. Una línea por acuerdo, con fecha y ori
 
 - Si algo espera una acción manual, se deja anotado y se sigue con otra cosa independiente; nunca se inventan credenciales ni ids, ni se simulan aprobaciones o verificaciones. (`CLAUDE.md`, antes de 2026-12-09)
 - Ningún agente despliega a producción ni ejecuta comandos contra el servidor de producción. (`CLAUDE.md`, antes de 2026-12-09)
-- Despliegue: `/factory-deploy` solo comprueba si algo está listo; el comando que se da a la persona es `make deploy SHA=<sha>` con el SHA que ha comprobado, para desplegar justo ese aunque `main` haya avanzado (sin `SHA`, `make deploy` usa `origin/main` tras `git fetch`; [despliegue](procedimientos/despliegue.md)), nunca `gh workflow run deploy.yml` (pendiente en swfactory#36). (2026-12-09, decisión de la persona)
+- Despliegue: `/factory-deploy` solo comprueba si algo está listo y da a la persona el `deploy_command` de `.factory/config.toml`, `make deploy SHA=<sha>` con el SHA que ha comprobado, para desplegar justo ese aunque `main` haya avanzado (sin `SHA`, `make deploy` usa `origin/main` tras `git fetch`; [despliegue](procedimientos/despliegue.md)), nunca `gh workflow run deploy.yml`. (2026-12-09, decisión de la persona; 2026-12-17, en la config)
 - Una decisión de arquitectura nueva, o que cambie otra, se registra como ADR en `docs/arquitectura/adr/` o se pregunta antes. (`CLAUDE.md`, antes de 2026-12-09)
 - Nada es inmutable: código, ADR y reglas pueden cambiar si se justifica; se proponen cambios de regla, no solo parches. (preferencia de la persona)
 
@@ -16,10 +16,9 @@ Cómo queremos que trabajen los agentes. Una línea por acuerdo, con fecha y ori
 - Todo cambio va en su rama y en un PR a `main`, y la persona lo integra con merge commit; sustituye a «squash-merge» (2026-12-09): así el commit que guardan las evidencias de `task verify` queda en la historia de `main`. (2026-12-10, decisión de la persona)
 - Un cambio de CI (`.github/workflows/`) o de `deploy/` también va por rama y PR, nunca directo a `main`, y necesita la aprobación `infra`; las únicas excepciones siguen siendo los commits de estado de `swfactory` (`design approve`, `sync`). (2026-12-10, decisión de la persona)
 - En `/factory-quick` la integración es siempre por PR, y la persona integra. (2026-12-10, decisión de la persona)
-- No se integra un PR con la CI en rojo (swfactory#39). (2026-12-10, decisión de la persona)
-- El PR de una tarea de la Factory no se integra a mano antes de `task finish` (swfactory#43). (2026-12-10, decisión de la persona)
-- Antes de `task finish`, `git pull --ff-only` en el checkout principal (swfactory#41). (2026-12-10, decisión de la persona)
-- Se declara `depends_on` cuando dos tareas tocan los dos extremos del mismo contrato aunque no compartan ficheros (quitar un campo del modelo y quitar el código que lo lee): por separado dejan `main` en rojo (swfactory#42). (2026-12-10, decisión de la persona)
+- No se integra un PR con la CI en rojo: con `integrate = "pr"` integra la persona, y `swfactory` solo muestra el estado de la CI. (2026-12-10, decisión de la persona)
+- El PR de una tarea de la Factory se integra después de `task finish`; si alguno se integró antes o fuera de la Factory, se registra con `swfactory task merged` (o lo detecta `swfactory sync`). (2026-12-10, decisión de la persona; 2026-12-17, con swfactory 4.0)
+- Se declara `depends_on` cuando dos tareas tocan los dos extremos del mismo contrato aunque no compartan ficheros (quitar un campo del modelo y quitar el código que lo lee): por separado dejan `main` en rojo. (2026-12-10, decisión de la persona)
 - Lanzar `/factory-quick` o `/factory-build` cuenta como petición de commit, push y PR para ese cambio; fuera de eso, commit o push solo cuando la persona lo pida. (2026-12-09, decisión de la persona)
 - Las reglas de `AGENTS.md` mandan sobre lo que digan las skills por defecto. (2026-12-09, `/factory-init`)
 

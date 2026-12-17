@@ -48,8 +48,14 @@ def hash_term(term: str) -> str:
 
 
 def tracked_files() -> list[Path]:
+    # Also the new files not yet added (and not ignored): a task's new files, or a design
+    # draft before `swfactory design approve` publishes it straight to main. In CI there are none.
     output = subprocess.run(
-        ["git", "ls-files"], cwd=REPO_ROOT, check=True, capture_output=True, text=True
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout
     return [REPO_ROOT / line for line in output.splitlines() if line]
 

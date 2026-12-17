@@ -1,0 +1,16 @@
+{
+  "swfactory-approvals": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "swfactory agent-event antigravity.PreToolUse",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
