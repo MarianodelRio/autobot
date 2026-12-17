@@ -8,7 +8,7 @@ antes del primer despliegue o cuando uno falle. Preparar la VPS (una sola vez) e
 
 !!! warning "Aprobaciones"
     Ningún agente despliega a producción ni ejecuta comandos contra el servidor
-    (`AGENTS.md`). Despliega siempre una persona, y el entorno `production` de GitHub
+    (`AGENTS.md`); solo lee su estado con el [MCP de solo lectura](mcp.md). Despliega siempre una persona, y el entorno `production` de GitHub
     exige además la aprobación de un revisor.
 
 ## Objetivo, cuándo y requisitos
