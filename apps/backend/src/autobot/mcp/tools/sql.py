@@ -18,7 +18,7 @@ MAX_ACTOR = AuditEvent._meta.get_field("actor").max_length
 class SqlArguments(Arguments):
     query: str
     tenant: str | None = None
-    max_rows: int = Field(DEFAULT_ROWS, ge=1, le=console.MAX_ROWS)
+    max_rows: int = Field(default=DEFAULT_ROWS, ge=1, le=console.MAX_ROWS)
 
 
 def sql(arguments: SqlArguments) -> dict[str, Any]:
