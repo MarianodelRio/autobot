@@ -15,8 +15,27 @@ test("copies the value and confirms it", async () => {
     value: { writeText },
     configurable: true,
   });
-  render(<CopyButton value="hola" />);
-  await user.click(screen.getByRole("button", { name: "Copiar" }));
+  render(<CopyButton value="hola" className="ml-2" />);
+  const button = screen.getByRole("button", { name: "Copiar" });
+  expect(button.textContent).not.toContain("⧉");
+  expect(button.querySelector("svg")).not.toBeNull();
+  expect(button.className).toContain("ml-2");
+
+  await user.click(button);
   expect(writeText).toHaveBeenCalledWith("hola");
+  expect(button).toHaveAttribute("title", "Copiado");
   expect(toast.success).toHaveBeenCalledWith("Copiado.");
+});
+
+test("muestra un error controlado si falla el portapapeles", async () => {
+  const user = userEvent.setup();
+  const writeText = vi.fn().mockRejectedValue(new Error("denegado"));
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  });
+  render(<CopyButton value="secreto" />);
+
+  await user.click(screen.getByRole("button", { name: "Copiar" }));
+  expect(toast.error).toHaveBeenCalledWith("No se pudo copiar.");
 });

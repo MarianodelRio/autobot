@@ -45,15 +45,21 @@ export function JsonDiff({
   return (
     <ul className="space-y-2 text-sm">
       {rows.map((row) => (
-        <li key={row.path} className="space-y-0.5">
-          <p className="font-medium">{row.path || "(documento)"}</p>
+        <li key={row.path} className="space-y-1">
+          <p className="font-mono text-xs font-medium text-muted-foreground">
+            {row.path || "(documento)"}
+          </p>
           {row.before !== undefined && (
-            <p className="text-status-critical line-through">
-              {formatValue(row.before)}
+            <p className="rounded bg-status-critical/10 px-2 py-0.5 font-mono text-xs text-status-critical">
+              <span aria-hidden="true">- </span>
+              <span className="line-through">{formatValue(row.before)}</span>
             </p>
           )}
           {row.after !== undefined && (
-            <p className="text-status-ok">{formatValue(row.after)}</p>
+            <p className="rounded bg-status-ok/10 px-2 py-0.5 font-mono text-xs text-status-ok">
+              <span aria-hidden="true">+ </span>
+              <span>{formatValue(row.after)}</span>
+            </p>
           )}
         </li>
       ))}
