@@ -117,7 +117,8 @@ analizado en ese job. Se etiquetan con el SHA completo:
 
 - `ghcr.io/<propietario>/autobot:<sha>` desde `apps/backend/Dockerfile`: web y workers.
 - `ghcr.io/<propietario>/autobot-panel:<sha>` desde `apps/panel/Dockerfile`: la SPA y su
-  Caddy.
+  Caddy, [compilado en el repo](../arquitectura/seguridad-y-secretos.md#caddy-del-panel-compilado-en-el-repo)
+  (la primera construcción, sin caché, tarda unos minutos más).
 
 Trivy falla con cualquier vulnerabilidad HIGH o CRITICAL con arreglo disponible. Las capas de
 parches del sistema (Debian en el backend, Alpine en el Caddy del panel) se rehacen a diario
