@@ -221,6 +221,7 @@ export function OnboardingPage({
   const [pack, setPack] = useState("");
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
+  const [debouncedSlug, setDebouncedSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
   const [channel, setChannel] = useState<ChannelType>("whatsapp");
   const [timezone, setTimezone] = useState("Europe/Madrid");
@@ -280,15 +281,25 @@ export function OnboardingPage({
   const needsDatasets = datasetNames.length > 0;
   const datasetsChosen = datasetNames.every((d) => datasetChoices[d]);
 
+  useEffect(() => {
+    if (!validSlug(slug)) {
+      setDebouncedSlug("");
+      return;
+    }
+    const timer = window.setTimeout(() => setDebouncedSlug(slug), 300);
+    return () => window.clearTimeout(timer);
+  }, [slug]);
+
+  const slugPendingDebounce = validSlug(slug) && debouncedSlug !== slug;
   const available = useQuery({
-    queryKey: qk.slugAvailability(slug),
+    queryKey: qk.slugAvailability(debouncedSlug),
     queryFn: () =>
       unwrap(
         api.GET("/tenant-slug-availability", {
-          params: { query: { slug } },
+          params: { query: { slug: debouncedSlug } },
         }),
       ),
-    enabled: validSlug(slug),
+    enabled: validSlug(debouncedSlug),
     staleTime: 0,
     retry: false,
   });
@@ -367,19 +378,40 @@ export function OnboardingPage({
 
   const packDataLoading = schema.isPending || template.isPending;
   const packDataError = schema.isError || template.isError;
+  const slugChecking = slugPendingDebounce || available.isFetching;
   const canSubmit =
     !pending &&
     !!pack &&
     !!name.trim() &&
     !!timezone.trim() &&
     validSlug(slug) &&
+    !slugChecking &&
     !!available.data?.available &&
-    !available.isFetching &&
     !available.isError &&
     !packDataLoading &&
     !packDataError &&
     templateConfig !== null &&
     datasetsChosen;
+
+  const missingRequirements: string[] = [];
+  if (!pending && !packDataLoading && !packDataError) {
+    if (!pack) missingRequirements.push("Selecciona un pack");
+    if (!name.trim()) missingRequirements.push("Indica el nombre del negocio");
+    if (!slug) missingRequirements.push("Indica un slug");
+    else if (!validSlug(slug))
+      missingRequirements.push("Corrige el formato del slug");
+    else if (slugChecking)
+      missingRequirements.push("Espera a que se compruebe el slug");
+    else if (available.isError)
+      missingRequirements.push("Comprueba la disponibilidad del slug");
+    else if (available.data && !available.data.available)
+      missingRequirements.push("Elige un slug que no esté en uso");
+    if (!timezone.trim()) missingRequirements.push("Indica la zona horaria");
+    const missingDatasets = datasetNames.filter((d) => !datasetChoices[d]);
+    if (missingDatasets.length > 0) {
+      missingRequirements.push(`Selecciona ${missingDatasets.join(", ")}`);
+    }
+  }
 
   return (
     <div className="space-y-5">
@@ -457,7 +489,7 @@ export function OnboardingPage({
               </p>
             )}
             {validSlug(slug) &&
-              (available.isFetching ? (
+              (slugChecking ? (
                 <p className="text-sm text-muted-foreground">
                   Comprobando disponibilidad…
                 </p>
@@ -581,9 +613,32 @@ export function OnboardingPage({
             </ul>
           )}
 
-          <Button type="submit" disabled={!canSubmit}>
-            Crear cliente
-          </Button>
+          <div className="space-y-2">
+            <Button
+              type="submit"
+              disabled={!canSubmit}
+              aria-describedby={
+                !canSubmit && missingRequirements.length > 0
+                  ? "onboarding-missing-requirements"
+                  : undefined
+              }
+            >
+              Crear cliente
+            </Button>
+            {!canSubmit && missingRequirements.length > 0 && (
+              <div
+                id="onboarding-missing-requirements"
+                className="text-sm text-muted-foreground"
+              >
+                <p>Pendiente para crear el cliente:</p>
+                <ul className="list-disc pl-5">
+                  {missingRequirements.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
         </form>
       )}
     </div>

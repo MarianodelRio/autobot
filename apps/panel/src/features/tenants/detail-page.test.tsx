@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { confirmApplied } from "@/lib/config-applied";
 import { qk } from "@/lib/queries";
+import { renderWithRouter } from "@/lib/test-router";
 import { TenantDetailPage } from "./detail-page";
 
 vi.mock("@/lib/config-applied", () => ({ confirmApplied: vi.fn() }));
@@ -31,7 +32,11 @@ const tenant = {
   owner_linked: false,
   month: { inbound: 12, outbound: 10, users: 4, cost_eur: "1.20" },
 };
-function setup(status = "active", initialTab?: string) {
+async function setup(
+  status = "active",
+  initialTab?: string,
+  overrides: Partial<typeof tenant> = {},
+) {
   const fetcher = vi.fn(async (request: RequestInfo | URL) => {
     const url = new URL(
       request instanceof Request ? request.url : String(request),
@@ -143,7 +148,7 @@ function setup(status = "active", initialTab?: string) {
       value = { forgotten: true };
     else if (url.pathname.endsWith("/tenants/demo/export"))
       value = { tenant: "demo", data: {} };
-    else value = { ...tenant, status };
+    else value = { ...tenant, status, ...overrides };
     return new Response(JSON.stringify(value), {
       status: 200,
       headers: { "Content-Type": "application/json" },
@@ -153,12 +158,13 @@ function setup(status = "active", initialTab?: string) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  render(
+  const router = await renderWithRouter(
     <QueryClientProvider client={client}>
       <TenantDetailPage slug="demo" initialTab={initialTab} />
     </QueryClientProvider>,
+    "/clientes/demo",
   );
-  return Object.assign(fetcher, { client });
+  return Object.assign(fetcher, { client, router });
 }
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -169,11 +175,11 @@ test.each([
   ["active", "Pausar"],
   ["paused", "Reactivar"],
 ])("shows the action for %s", async (status, action) => {
-  setup(status);
+  await setup(status);
   expect(await screen.findByRole("button", { name: action })).toBeEnabled();
 });
 test("an onboarding tenant has no header action, only Activar in Configuración", async () => {
-  setup("onboarding");
+  await setup("onboarding");
   await screen.findByRole("heading", { name: "Negocio" });
   expect(
     screen.queryByRole("button", { name: "Activar" }),
@@ -185,7 +191,7 @@ test("an onboarding tenant has no header action, only Activar in Configuración"
   expect(await screen.findByRole("button", { name: "Activar" })).toBeEnabled();
 });
 test("loads tabs and pairs conversation messages", async () => {
-  const fetcher = setup();
+  const fetcher = await setup();
   const user = userEvent.setup();
   await screen.findByRole("heading", { name: "Negocio" });
   expect(
@@ -210,7 +216,7 @@ test("loads tabs and pairs conversation messages", async () => {
   await screen.findByText("Aviso enviado");
 });
 test("health check is sent from the summary tab and displays its result", async () => {
-  const fetcher = setup();
+  const fetcher = await setup();
   const user = userEvent.setup();
   await user.click(
     await screen.findByRole("button", { name: "Comprobar ahora" }),
@@ -224,7 +230,7 @@ test("a contact's data can be exported and the contact forgotten", async () => {
   const clickSpy = vi
     .spyOn(HTMLAnchorElement.prototype, "click")
     .mockImplementation(() => {});
-  const fetcher = setup();
+  const fetcher = await setup();
   const user = userEvent.setup();
   await screen.findByRole("heading", { name: "Negocio" });
   await user.click(screen.getByRole("tab", { name: "Contactos" }));
@@ -250,7 +256,7 @@ test("a contact's data can be exported and the contact forgotten", async () => {
 
 test("pausing a tenant asks for the «Aplicado en N procesos» confirmation", async () => {
   const user = userEvent.setup();
-  setup("active");
+  await setup("active");
   await user.click(await screen.findByRole("button", { name: "Pausar" }));
   const dialog = await screen.findByRole("alertdialog");
   await user.click(within(dialog).getByRole("button", { name: "Pausar" }));
@@ -261,7 +267,7 @@ test("pausing a tenant asks for the «Aplicado en N procesos» confirmation", as
 
 test("a failed background refresh keeps the editor and its unsaved input", async () => {
   const user = userEvent.setup();
-  const { client } = setup("active", "configuracion");
+  const { client } = await setup("active", "configuracion");
   await user.click(await screen.findByRole("button", { name: /^Negocio/ }));
   const name = await screen.findByLabelText("Nombre");
   await user.type(name, " nuevo");
@@ -285,7 +291,7 @@ test("a failed background refresh keeps the editor and its unsaved input", async
 
 test("the Actividad tab filters the sends with an error and names their status", async () => {
   const user = userEvent.setup();
-  const fetcher = setup("active", "actividad");
+  const fetcher = await setup("active", "actividad");
   const toggle = await screen.findByRole("button", {
     name: "Envíos con error",
   });
@@ -305,7 +311,7 @@ test("the errors filter with nothing to show says so", async () => {
   const user = userEvent.setup();
   errorsEmpty = true;
   try {
-    setup("active", "actividad");
+    await setup("active", "actividad");
     expect(await screen.findByText("No hay actividad.")).toBeInTheDocument();
     await user.click(
       await screen.findByRole("button", { name: "Envíos con error" }),
@@ -316,4 +322,29 @@ test("the errors filter with nothing to show says so", async () => {
   } finally {
     errorsEmpty = false;
   }
+});
+
+test("links to /logs and /incidencias filtered by tenant slug", async () => {
+  await setup("active", "resumen", {
+    open_alerts: [
+      {
+        id: "a1",
+        severity: "warning",
+        title: "Webhook lento",
+      } as never,
+    ],
+  });
+  await screen.findByRole("heading", { name: "Negocio" });
+
+  expect(screen.getByRole("link", { name: "Logs" })).toHaveAttribute(
+    "href",
+    "/logs?tenant=demo",
+  );
+  expect(screen.getByRole("link", { name: "Incidencias" })).toHaveAttribute(
+    "href",
+    "/incidencias?tenant=demo",
+  );
+  expect(
+    screen.getByRole("link", { name: "Ver en Incidencias" }),
+  ).toHaveAttribute("href", "/incidencias?tenant=demo");
 });

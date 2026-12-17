@@ -1,4 +1,5 @@
 import type { FieldProps } from "@rjsf/utils";
+import { Fragment } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -18,7 +19,37 @@ type Service = {
 };
 type Services = Record<string, Service>;
 
+type ErrorNode = {
+  __errors?: string[];
+  [key: string]: ErrorNode | string[] | undefined;
+};
+
 const MAX_SERVICES = 9;
+const SERVICE_FIELDS = [
+  "name",
+  "price_eur",
+  "duration_min",
+  "client_presence_min",
+] as const;
+type ServiceFieldKey = (typeof SERVICE_FIELDS)[number];
+
+function fieldErrors(
+  node: ErrorNode | undefined,
+  key: ServiceFieldKey,
+): string[] {
+  const child = node?.[key];
+  if (!child || Array.isArray(child)) return [];
+  return child.__errors ?? [];
+}
+
+function rowErrorMessages(node: ErrorNode | undefined): string[] {
+  if (!node) return [];
+  const messages: string[] = [...(node.__errors ?? [])];
+  for (const field of SERVICE_FIELDS) {
+    messages.push(...fieldErrors(node, field));
+  }
+  return messages;
+}
 
 function nextId(existing: string[]): string {
   const used = new Set(existing.map(Number).filter((n) => Number.isInteger(n)));
@@ -39,7 +70,8 @@ export function ServicesField({
   const services = formData ?? {};
   const locked = Boolean(disabled || readonly);
   const ids = Object.keys(services);
-  const errors = (errorSchema as { __errors?: string[] } | undefined)?.__errors;
+  const rootErrors = errorSchema as ErrorNode | undefined;
+  const errors = rootErrors?.__errors;
 
   function update(id: string, current: Service, patch: Partial<Service>) {
     onChange({ ...services, [id]: { ...current, ...patch } }, fieldPathId.path);
@@ -77,72 +109,113 @@ export function ServicesField({
         </TableHeader>
         <TableBody>
           {Object.entries(services).map(([id, service]) => {
+            const rawNode = rootErrors?.[id];
+            const rowNode =
+              rawNode && !Array.isArray(rawNode) ? rawNode : undefined;
+            const rowLevelErrors = rowNode?.__errors ?? [];
+            const rowMessages = rowErrorMessages(rowNode);
+            const hasRowError = rowLevelErrors.length > 0;
+            const nameInvalid =
+              hasRowError || fieldErrors(rowNode, "name").length > 0;
+            const priceInvalid =
+              hasRowError || fieldErrors(rowNode, "price_eur").length > 0;
+            const durationInvalid =
+              hasRowError || fieldErrors(rowNode, "duration_min").length > 0;
+            const presenceInvalid =
+              hasRowError ||
+              fieldErrors(rowNode, "client_presence_min").length > 0;
             return (
-              <TableRow key={id}>
-                <TableCell>
-                  <Input
-                    value={service.name}
-                    disabled={locked}
-                    onChange={(event) =>
-                      update(id, service, { name: event.target.value })
-                    }
-                  />
-                </TableCell>
-                <TableCell>
-                  <Input
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    disabled={locked}
-                    value={service.price_eur ?? ""}
-                    onChange={(event) =>
-                      update(id, service, {
-                        price_eur:
-                          event.target.value === ""
-                            ? null
-                            : Number(event.target.value),
-                      })
-                    }
-                  />
-                </TableCell>
-                <TableCell>
-                  <Input
-                    type="number"
-                    min={1}
-                    disabled={locked}
-                    value={service.duration_min}
-                    onChange={(event) =>
-                      update(id, service, {
-                        duration_min: Number(event.target.value),
-                      })
-                    }
-                  />
-                </TableCell>
-                <TableCell>
-                  <Input
-                    type="number"
-                    min={1}
-                    disabled={locked}
-                    value={service.client_presence_min}
-                    onChange={(event) =>
-                      update(id, service, {
-                        client_presence_min: Number(event.target.value),
-                      })
-                    }
-                  />
-                </TableCell>
-                <TableCell>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={locked}
-                    onClick={() => remove(id)}
-                  >
-                    Eliminar
-                  </Button>
-                </TableCell>
-              </TableRow>
+              <Fragment key={id}>
+                <TableRow>
+                  <TableCell>
+                    <Input
+                      aria-label={`Nombre del servicio ${id}`}
+                      aria-invalid={nameInvalid || undefined}
+                      value={service.name}
+                      disabled={locked}
+                      onChange={(event) =>
+                        update(id, service, { name: event.target.value })
+                      }
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      aria-label={`Precio (€) del servicio ${id}`}
+                      aria-invalid={priceInvalid || undefined}
+                      disabled={locked}
+                      value={service.price_eur ?? ""}
+                      onChange={(event) =>
+                        update(id, service, {
+                          price_eur:
+                            event.target.value === ""
+                              ? null
+                              : Number(event.target.value),
+                        })
+                      }
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      type="number"
+                      min={1}
+                      aria-label={`Duración (min) del servicio ${id}`}
+                      aria-invalid={durationInvalid || undefined}
+                      disabled={locked}
+                      value={service.duration_min}
+                      onChange={(event) =>
+                        update(id, service, {
+                          duration_min: Number(event.target.value),
+                        })
+                      }
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      type="number"
+                      min={1}
+                      aria-label={`Presencia del cliente (min) del servicio ${id}`}
+                      aria-invalid={presenceInvalid || undefined}
+                      disabled={locked}
+                      value={service.client_presence_min}
+                      onChange={(event) =>
+                        update(id, service, {
+                          client_presence_min: Number(event.target.value),
+                        })
+                      }
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={locked}
+                      onClick={() => remove(id)}
+                    >
+                      Eliminar
+                    </Button>
+                  </TableCell>
+                </TableRow>
+                {rowMessages.length > 0 && (
+                  <TableRow>
+                    <TableCell colSpan={5} className="pt-0">
+                      <ul role="alert" className="text-sm text-destructive">
+                        {rowMessages.map((error, index) => (
+                          <li
+                            // biome-ignore lint/suspicious/noArrayIndexKey: the same message can repeat
+                            key={`${id}:${index}:${error}`}
+                          >
+                            {error}
+                          </li>
+                        ))}
+                      </ul>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </Fragment>
             );
           })}
         </TableBody>

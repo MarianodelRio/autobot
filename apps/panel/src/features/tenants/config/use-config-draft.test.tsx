@@ -24,3 +24,23 @@ test("a background refetch does not overwrite a dirty draft, a clean one follows
   expect(result.current.draft).toEqual({ phone: "3" });
   expect(result.current.version).toBe(3);
 });
+
+test("exiting YAML with a syntax error reverts to the last valid draft and clears yamlError", () => {
+  const { result } = renderHook(() =>
+    useConfigDraft(detail({ phone: "1" }, 1), vi.fn(), identity),
+  );
+  act(() => result.current.enterYaml());
+  expect(result.current.mode).toBe("yaml");
+  act(() => result.current.changeYaml("phone: '2'\n"));
+  expect(result.current.draft).toEqual({ phone: "2" });
+  expect(result.current.yamlError).toBe("");
+
+  act(() => result.current.changeYaml("::: [yaml roto"));
+  expect(result.current.yamlError).not.toBe("");
+
+  act(() => result.current.exitYaml());
+  expect(result.current.mode).toBe("form");
+  expect(result.current.yamlError).toBe("");
+  expect(result.current.draft).toEqual({ phone: "2" });
+  expect(result.current.yaml).toContain("phone:");
+});

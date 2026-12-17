@@ -175,7 +175,11 @@ function Summary({ detail }: { detail: Detail }) {
                 </li>
               ))}
               <li>
-                <Link className="text-sm underline" to="/incidencias">
+                <Link
+                  className="text-sm underline"
+                  to="/incidencias"
+                  search={{ tenant: detail.slug }}
+                >
                   Ver en Incidencias
                 </Link>
               </li>
@@ -254,7 +258,17 @@ export function TenantDetailPage({
               </span>
             }
             actions={
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="outline" size="sm" asChild>
+                  <Link to="/logs" search={{ tenant: slug }}>
+                    Logs
+                  </Link>
+                </Button>
+                <Button variant="outline" size="sm" asChild>
+                  <Link to="/incidencias" search={{ tenant: slug }}>
+                    Incidencias
+                  </Link>
+                </Button>
                 {/* "Activar" moved into the Alta tab, the natural last step of
                 onboarding; pause/resume stay here for an already-active tenant. */}
                 {d.status !== "onboarding" && (
