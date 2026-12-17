@@ -2,10 +2,15 @@
 una lista `TOOLS`."""
 
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
+
+# `auth_user.id` del token de la llamada en curso; lo fija el servidor. Para las
+# herramientas que auditan quién las usa.
+caller: ContextVar[int] = ContextVar("mcp_caller")
 
 
 class Arguments(BaseModel):
