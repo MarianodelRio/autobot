@@ -19,6 +19,11 @@ class Arguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class QuotingError(Exception):
+    """Un error de herramienta cuyo mensaje puede citar datos (lo escrito por terceros):
+    el servidor lo entrega dentro del bloque de datos."""
+
+
 @dataclass(frozen=True)
 class Tool:
     name: str

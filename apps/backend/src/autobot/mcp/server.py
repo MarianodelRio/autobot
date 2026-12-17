@@ -15,7 +15,7 @@ from django.utils import timezone
 from pydantic import ValidationError
 
 from autobot.mcp import limits, output, tools
-from autobot.mcp.tool import Tool, caller
+from autobot.mcp.tool import QuotingError, Tool, caller
 from autobot.ops.models import McpToken
 from autobot.panel.errors import ApiError
 from autobot.tenancy.store import StoreError
@@ -186,6 +186,8 @@ def _run(tool: Tool, raw: Any) -> tuple[str, bool]:
             with limits.db_limits():
                 data = tool.run(arguments)
         return output.render(data, output.header(now, note)), False
+    except QuotingError as error:
+        return output.render({"error": str(error)}, output.header(timezone.now())), True
     except limits.Refused as error:
         return str(error), True
     except StoreError as error:

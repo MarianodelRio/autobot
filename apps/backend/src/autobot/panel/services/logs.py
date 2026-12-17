@@ -25,6 +25,8 @@ class LogFilters(Schema):
     level: str = ""
     service: str = ""
     q: str = ""
+    event_id: str = ""
+    job: str = ""
     start: datetime | None = None
     end: datetime | None = None
     limit: int = 200
@@ -63,7 +65,7 @@ def build_query(filters: LogFilters) -> str:
     start = filters.start.astimezone(UTC).isoformat()
     end = filters.end.astimezone(UTC).isoformat()
     parts = [f"_time:[{quote(start)}, {quote(end)}]"]
-    for field in ("level", "service"):
+    for field in ("level", "service", "event_id", "job"):
         value = getattr(filters, field)
         if value:
             parts.append(f"{field}:={quote(value)}")
