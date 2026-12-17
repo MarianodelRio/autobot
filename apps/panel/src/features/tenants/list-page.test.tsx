@@ -207,4 +207,11 @@ test("sorts clients by columns and persists filters and sort in URL search param
   // Sort by health -> critical, warning, ok
   await user.click(screen.getByRole("button", { name: "Salud" }));
   expect(rowLinks()).toEqual(["Alfa", "Gamma", "Beta"]);
+
+  // Typing in search box filters immediately and syncs q to URL without dropping chars
+  await user.type(screen.getByLabelText("Buscar clientes"), "gamma");
+  expect(rowLinks()).toEqual(["Gamma"]);
+  await vi.waitFor(() =>
+    expect(router.state.location.search).toMatchObject({ q: "gamma" }),
+  );
 });

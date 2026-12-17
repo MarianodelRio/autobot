@@ -18,6 +18,7 @@ export const Route = createFileRoute("/_app/clientes/")({
   validateSearch: (search: Record<string, unknown>): TenantsSearch => {
     const out: TenantsSearch = {};
     if (typeof search.q === "string" && search.q) out.q = search.q;
+    else if (typeof search.q === "number") out.q = String(search.q);
     if (typeof search.pack === "string" && search.pack) out.pack = search.pack;
     if (typeof search.status === "string" && search.status)
       out.status = search.status;

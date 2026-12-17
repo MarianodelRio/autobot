@@ -115,6 +115,7 @@ export function ServicesField({
             const rowLevelErrors = rowNode?.__errors ?? [];
             const rowMessages = rowErrorMessages(rowNode);
             const hasRowError = rowLevelErrors.length > 0;
+            const errorId = `service-${id}-errors`;
             const nameInvalid =
               hasRowError || fieldErrors(rowNode, "name").length > 0;
             const priceInvalid =
@@ -131,6 +132,7 @@ export function ServicesField({
                     <Input
                       aria-label={`Nombre del servicio ${id}`}
                       aria-invalid={nameInvalid || undefined}
+                      aria-describedby={nameInvalid ? errorId : undefined}
                       value={service.name}
                       disabled={locked}
                       onChange={(event) =>
@@ -145,6 +147,7 @@ export function ServicesField({
                       step="0.01"
                       aria-label={`Precio (€) del servicio ${id}`}
                       aria-invalid={priceInvalid || undefined}
+                      aria-describedby={priceInvalid ? errorId : undefined}
                       disabled={locked}
                       value={service.price_eur ?? ""}
                       onChange={(event) =>
@@ -163,6 +166,7 @@ export function ServicesField({
                       min={1}
                       aria-label={`Duración (min) del servicio ${id}`}
                       aria-invalid={durationInvalid || undefined}
+                      aria-describedby={durationInvalid ? errorId : undefined}
                       disabled={locked}
                       value={service.duration_min}
                       onChange={(event) =>
@@ -178,6 +182,7 @@ export function ServicesField({
                       min={1}
                       aria-label={`Presencia del cliente (min) del servicio ${id}`}
                       aria-invalid={presenceInvalid || undefined}
+                      aria-describedby={presenceInvalid ? errorId : undefined}
                       disabled={locked}
                       value={service.client_presence_min}
                       onChange={(event) =>
@@ -202,7 +207,11 @@ export function ServicesField({
                 {rowMessages.length > 0 && (
                   <TableRow>
                     <TableCell colSpan={5} className="pt-0">
-                      <ul role="alert" className="text-sm text-destructive">
+                      <ul
+                        id={errorId}
+                        role="alert"
+                        className="text-sm text-destructive"
+                      >
                         {rowMessages.map((error, index) => (
                           <li
                             // biome-ignore lint/suspicious/noArrayIndexKey: the same message can repeat

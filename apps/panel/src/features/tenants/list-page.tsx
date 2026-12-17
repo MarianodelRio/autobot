@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { QueryState } from "@/components/query-state";
@@ -84,26 +84,43 @@ export function TenantListPage({
   );
   const activeSearch = onSearchChange ? (controlledSearch ?? {}) : localSearch;
   const [queryText, setQueryText] = useState(activeSearch.q ?? "");
+  const lastCommittedQ = useRef(activeSearch.q ?? "");
+
+  const updateSearch = useCallback(
+    (patch: Partial<TenantsSearch>) => {
+      const apply = (prev: TenantsSearch): TenantsSearch => {
+        const next: TenantsSearch = { ...prev, ...patch };
+        if (!next.q) delete next.q;
+        if (!next.pack) delete next.pack;
+        if (!next.status) delete next.status;
+        if (!next.sort) {
+          delete next.sort;
+          delete next.dir;
+        }
+        return next;
+      };
+      if (onSearchChange) onSearchChange(apply);
+      else setLocalSearch(apply);
+    },
+    [onSearchChange],
+  );
 
   useEffect(() => {
-    setQueryText(activeSearch.q ?? "");
+    const incoming = activeSearch.q ?? "";
+    if (incoming !== lastCommittedQ.current) {
+      lastCommittedQ.current = incoming;
+      setQueryText(incoming);
+    }
   }, [activeSearch.q]);
 
-  function updateSearch(patch: Partial<TenantsSearch>) {
-    const apply = (prev: TenantsSearch): TenantsSearch => {
-      const next: TenantsSearch = { ...prev, ...patch };
-      if (!next.q) delete next.q;
-      if (!next.pack) delete next.pack;
-      if (!next.status) delete next.status;
-      if (!next.sort) {
-        delete next.sort;
-        delete next.dir;
-      }
-      return next;
-    };
-    if (onSearchChange) onSearchChange(apply);
-    else setLocalSearch(apply);
-  }
+  useEffect(() => {
+    if (queryText === lastCommittedQ.current) return;
+    const timer = window.setTimeout(() => {
+      lastCommittedQ.current = queryText;
+      updateSearch({ q: queryText });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [queryText, updateSearch]);
 
   const pack = activeSearch.pack ?? "";
   const status = activeSearch.status ?? "";
@@ -138,6 +155,7 @@ export function TenantListPage({
   }
 
   function clearFilters() {
+    lastCommittedQ.current = "";
     setQueryText("");
     updateSearch({ q: undefined, pack: undefined, status: undefined });
   }
@@ -162,11 +180,7 @@ export function TenantListPage({
           aria-label="Buscar clientes"
           placeholder="Buscar clientes"
           value={queryText}
-          onChange={(event) => {
-            const value = event.target.value;
-            setQueryText(value);
-            updateSearch({ q: value });
-          }}
+          onChange={(event) => setQueryText(event.target.value)}
         />
         <select
           className="rounded-md border bg-background px-3 py-1.5 text-sm"
