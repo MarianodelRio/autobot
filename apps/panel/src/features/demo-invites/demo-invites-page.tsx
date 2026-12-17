@@ -219,7 +219,10 @@ function InviteQrDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Código de invitación</DialogTitle>
-          {invite?.note && <DialogDescription>{invite.note}</DialogDescription>}
+          <DialogDescription>
+            {invite?.note ||
+              "Comparte el código o el enlace para dar acceso a la demo."}
+          </DialogDescription>
         </DialogHeader>
         {invite && (
           <div className="space-y-4">
@@ -248,8 +251,9 @@ function InviteQrDialog({
                 )}
                 {qr.data?.qr_svg && (
                   <div className="flex flex-col items-center gap-3">
-                    <div className="h-44 w-44 rounded-lg border bg-white p-2 [&>svg]:h-full [&>svg]:w-full">
+                    <div className="h-44 w-44 rounded-lg border bg-white p-2 [&_svg]:h-full [&_svg]:w-full">
                       <div
+                        className="h-full w-full"
                         // biome-ignore lint/security/noDangerouslySetInnerHtml: our own SVG, from the backend's QR generator (tools/ops/qr.py), never user-supplied markup.
                         dangerouslySetInnerHTML={{ __html: qr.data.qr_svg }}
                       />

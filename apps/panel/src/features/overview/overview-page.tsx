@@ -160,7 +160,7 @@ export function OverviewContent({ data }: { data: Overview }) {
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader className="flex-row items-center justify-between">
+          <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Sistema</CardTitle>
             <Link className="text-sm underline" to="/sistema">
               Ver sistema
@@ -216,7 +216,7 @@ export function OverviewContent({ data }: { data: Overview }) {
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="flex-row items-center justify-between">
+          <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Últimas incidencias</CardTitle>
             <Link className="text-sm underline" to="/incidencias">
               Ver todas
@@ -254,7 +254,7 @@ export function OverviewContent({ data }: { data: Overview }) {
         </Card>
       </div>
       <Card>
-        <CardHeader className="flex-row items-center justify-between">
+        <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle>Clientes</CardTitle>
           {hasMoreTenants && (
             <Link className="text-sm underline" to="/clientes">

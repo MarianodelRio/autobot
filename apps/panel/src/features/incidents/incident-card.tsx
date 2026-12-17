@@ -174,6 +174,7 @@ const SEVERITY_BORDER: Record<string, string> = {
   critical: "border-l-status-critical",
   warning: "border-l-status-warning",
   notice: "border-l-status-notice",
+  info: "border-l-status-notice",
 };
 
 export function IncidentCard({ incident }: { incident: Incident }) {

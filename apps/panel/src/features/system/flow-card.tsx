@@ -21,7 +21,7 @@ export function FlowCard({ flow }: { flow: components["schemas"]["FlowOut"] }) {
     .at(-1);
   const responseRate =
     flow.received_1h > 0
-      ? Math.round((flow.answered_1h / flow.received_1h) * 100)
+      ? Math.min(100, Math.round((flow.answered_1h / flow.received_1h) * 100))
       : null;
   const hasFailures = flow.failed_1h > 0;
   return (
