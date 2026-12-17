@@ -4,6 +4,7 @@ import {
   formatBytes,
   formatDate,
   formatDateTime,
+  formatDateTimeSeconds,
   formatEur,
   formatNumber,
   formatRelative,
@@ -30,6 +31,29 @@ describe("formatDateTime", () => {
     expect(formatDateTime("2026-03-29T01:00:00Z")).toBe("29/03/2026 03:00");
     expect(formatDateTime("2026-10-25T00:59:00Z")).toBe("25/10/2026 02:59");
     expect(formatDateTime("2026-10-25T01:00:00Z")).toBe("25/10/2026 02:00");
+  });
+});
+
+describe("formatDateTimeSeconds", () => {
+  test("renders seconds in Europe/Madrid in winter, summer and midnight", () => {
+    expect(formatDateTimeSeconds("2026-11-04T22:30:45Z")).toBe(
+      "04/11/2026 23:30:45",
+    );
+    expect(formatDateTimeSeconds("2026-06-04T22:30:09Z")).toBe(
+      "05/06/2026 00:30:09",
+    );
+    expect(formatDateTimeSeconds("2026-01-15T23:00:00Z")).toBe(
+      "16/01/2026 00:00:00",
+    );
+  });
+
+  test("handles DST transitions with seconds", () => {
+    expect(formatDateTimeSeconds("2026-03-29T00:59:59Z")).toBe(
+      "29/03/2026 01:59:59",
+    );
+    expect(formatDateTimeSeconds("2026-03-29T01:00:01Z")).toBe(
+      "29/03/2026 03:00:01",
+    );
   });
 });
 
