@@ -15,7 +15,7 @@ from django.utils import timezone
 from pydantic import ValidationError
 
 from autobot.mcp import limits, output, tools
-from autobot.mcp.tool import Tool
+from autobot.mcp.tool import Tool, caller
 from autobot.ops.models import McpToken
 from autobot.panel.errors import ApiError
 from autobot.tenancy.store import StoreError
@@ -144,7 +144,11 @@ def _call(params: dict[str, Any], credential: McpToken) -> dict[str, Any]:
         raise RpcError(INVALID_PARAMS, f"Herramienta desconocida. Disponibles: {admitted}.")
     started = time.monotonic()
     arguments = params.get("arguments")
-    text, failed = _run(tool, {} if arguments is None else arguments)
+    token = caller.set(credential.user_id)
+    try:
+        text, failed = _run(tool, {} if arguments is None else arguments)
+    finally:
+        caller.reset(token)
     # Todo en el mensaje: el formateador solo emite campos fijos. `credential` en hex y sin
     # la palabra `token`, que la censura taparía.
     log.info(
