@@ -1,9 +1,11 @@
+import { ArrowDown, ArrowRight } from "lucide-react";
 import type { components } from "@/api/schema";
 import { StatusDot } from "@/components/status-dot";
 import { TimeAgo } from "@/components/time-ago";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatNumber } from "@/lib/format";
 import { FLOW_LEVEL, levelOf } from "@/lib/status-levels";
+import { cn } from "@/lib/utils";
 
 const FLOW_LABEL: Record<string, string> = {
   ok: "Funcionando",
@@ -17,6 +19,11 @@ export function FlowCard({ flow }: { flow: components["schemas"]["FlowOut"] }) {
     .filter((at) => at != null)
     .sort()
     .at(-1);
+  const responseRate =
+    flow.received_1h > 0
+      ? Math.round((flow.answered_1h / flow.received_1h) * 100)
+      : null;
+  const hasFailures = flow.failed_1h > 0;
   return (
     <Card>
       <CardHeader>
@@ -42,26 +49,58 @@ export function FlowCard({ flow }: { flow: components["schemas"]["FlowOut"] }) {
             )}
           </p>
         </div>
-        <div className="grid grid-cols-3 gap-4 text-center">
-          <div>
+        <section
+          aria-label="Esquema de flujo de mensajes en la última hora"
+          className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center"
+        >
+          <div className="flex flex-1 flex-col justify-center rounded-lg border bg-muted/30 p-3 text-center">
             <p className="font-mono text-2xl tabular-nums">
               {formatNumber(flow.received_1h)}
             </p>
-            <p className="text-sm text-muted-foreground">recibidos</p>
+            <p className="text-sm text-muted-foreground">Recibidos</p>
           </div>
-          <div>
-            <p className="font-mono text-2xl tabular-nums">
-              {formatNumber(flow.answered_1h)}
-            </p>
-            <p className="text-sm text-muted-foreground">respondidos</p>
+          <div
+            className="flex items-center justify-center text-muted-foreground"
+            aria-hidden="true"
+          >
+            <ArrowRight className="hidden size-4 sm:block" />
+            <ArrowDown className="size-4 sm:hidden" />
           </div>
-          <div>
-            <p className="font-mono text-2xl tabular-nums">
-              {formatNumber(flow.failed_1h)}
-            </p>
-            <p className="text-sm text-muted-foreground">fallos</p>
+          <div className="flex flex-1 flex-col gap-2">
+            <div className="rounded-lg border bg-muted/30 p-3 text-center">
+              <p className="font-mono text-2xl tabular-nums">
+                {formatNumber(flow.answered_1h)}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Respondidos
+                {responseRate !== null && ` · ${formatNumber(responseRate)} %`}
+              </p>
+            </div>
+            <div
+              data-slot="flow-failures"
+              className={cn(
+                "rounded-lg border p-3 text-center",
+                hasFailures
+                  ? "border-status-critical bg-status-critical/10 text-status-critical"
+                  : "bg-muted/30",
+              )}
+            >
+              <p className="font-mono text-2xl tabular-nums">
+                {formatNumber(flow.failed_1h)}
+              </p>
+              <p
+                className={cn(
+                  "text-sm",
+                  hasFailures
+                    ? "font-medium text-status-critical"
+                    : "text-muted-foreground",
+                )}
+              >
+                Fallos
+              </p>
+            </div>
           </div>
-        </div>
+        </section>
         <p className="text-center text-xs text-muted-foreground">última hora</p>
       </CardContent>
     </Card>

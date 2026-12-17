@@ -1,7 +1,69 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { SystemPage } from "./system-page";
+
+vi.mock("recharts", () => ({
+  ResponsiveContainer: ({ children }: { children: ReactNode }) => (
+    <div data-testid="recharts-responsive">{children}</div>
+  ),
+  LineChart: ({ children }: { children: ReactNode }) => (
+    <div data-testid="recharts-line-chart">{children}</div>
+  ),
+  CartesianGrid: ({ stroke }: { stroke?: string }) => (
+    <div data-testid="recharts-grid" data-stroke={stroke} />
+  ),
+  XAxis: () => <div data-testid="recharts-xaxis" />,
+  YAxis: ({
+    yAxisId,
+    orientation,
+    domain,
+  }: {
+    yAxisId?: string;
+    orientation?: string;
+    domain?: unknown;
+  }) => (
+    <div
+      data-testid="recharts-yaxis"
+      data-yaxis-id={yAxisId}
+      data-orientation={orientation ?? "left"}
+      data-domain={domain ? JSON.stringify(domain) : undefined}
+    />
+  ),
+  ReferenceLine: ({
+    y,
+    yAxisId,
+    stroke,
+  }: {
+    y?: number;
+    yAxisId?: string;
+    stroke?: string;
+  }) => (
+    <div
+      data-testid="recharts-reference-line"
+      data-y={String(y)}
+      data-yaxis-id={yAxisId}
+      data-stroke={stroke}
+    />
+  ),
+  Tooltip: ({ contentStyle }: { contentStyle?: Record<string, string> }) => (
+    <div
+      data-testid="recharts-tooltip"
+      data-bg={contentStyle?.backgroundColor}
+      data-border={contentStyle?.borderColor}
+      data-color={contentStyle?.color}
+    />
+  ),
+  Legend: () => <div data-testid="recharts-legend" />,
+  Line: ({ dataKey, yAxisId }: { dataKey?: string; yAxisId?: string }) => (
+    <div
+      data-testid="recharts-line"
+      data-key={dataKey}
+      data-yaxis-id={yAxisId}
+    />
+  ),
+}));
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -169,7 +231,7 @@ async function backupCard() {
   return within(card as HTMLElement);
 }
 
-test("colors the backup red when ok is false, even if not stale", async () => {
+test("colors the backup red with StatusDot when ok is false, even if not stale", async () => {
   renderWith({
     backup: {
       ok: false,
@@ -178,11 +240,14 @@ test("colors the backup red when ok is false, even if not stale", async () => {
       stale: false,
     },
   });
-  const icon = (await backupCard()).getByText(/🔴/);
-  expect(icon.className).toContain("text-status-critical");
+  const card = await backupCard();
+  const status = card.getByText(/Último:/).closest("div");
+  expect(status?.className).toContain("text-status-critical");
+  expect(status?.querySelector(".bg-status-critical")).not.toBeNull();
+  expect(card.queryByText(/[🔴🟢]/u)).toBeNull();
 });
 
-test("colors the backup red when stale (older than 8h), even if ok", async () => {
+test("colors the backup red with StatusDot when stale (older than 8h), even if ok", async () => {
   renderWith({
     backup: {
       ok: true,
@@ -191,14 +256,20 @@ test("colors the backup red when stale (older than 8h), even if ok", async () =>
       stale: true,
     },
   });
-  const icon = (await backupCard()).getByText(/🔴/);
-  expect(icon.className).toContain("text-status-critical");
+  const card = await backupCard();
+  const status = card.getByText(/Último:/).closest("div");
+  expect(status?.className).toContain("text-status-critical");
+  expect(status?.querySelector(".bg-status-critical")).not.toBeNull();
+  expect(card.queryByText(/[🔴🟢]/u)).toBeNull();
 });
 
-test("colors the backup green when ok and fresh", async () => {
+test("colors the backup green with StatusDot when ok and fresh", async () => {
   renderWith({});
-  const icon = (await backupCard()).getByText(/🟢/);
-  expect(icon.className).toContain("text-status-ok");
+  const card = await backupCard();
+  const status = card.getByText(/Último:/).closest("div");
+  expect(status?.className).toContain("text-status-ok");
+  expect(status?.querySelector(".bg-status-ok")).not.toBeNull();
+  expect(card.queryByText(/[🔴🟢]/u)).toBeNull();
 });
 
 test("shows an explicit message when there is no backup at all", async () => {
@@ -208,7 +279,7 @@ test("shows an explicit message when there is no backup at all", async () => {
   ).toBeInTheDocument();
 });
 
-test("shows the flow counts and a critical reason when there is one", async () => {
+test("shows the flow pipeline, response rate and critical highlight when failed_1h > 0", async () => {
   renderWith({
     flow: {
       state: "critical",
@@ -224,7 +295,68 @@ test("shows the flow counts and a critical reason when there is one", async () =
     await screen.findByText("2 fallos en la última hora."),
   ).toBeInTheDocument();
   expect(screen.getByText("5")).toBeInTheDocument();
-  expect(screen.getByText("recibidos")).toBeInTheDocument();
+  expect(screen.getByText("Recibidos")).toBeInTheDocument();
+  expect(screen.getByText(/Respondidos/)).toHaveTextContent("60 %");
+  const failuresNode = screen
+    .getByText("Fallos")
+    .closest('[data-slot="flow-failures"]');
+  expect(failuresNode?.className).toContain("border-status-critical");
+  expect(failuresNode?.className).toContain("text-status-critical");
+});
+
+test("does not highlight failures node when failed_1h is 0", async () => {
+  renderWith({});
+  await screen.findByText("Funcionando");
+  const failuresNode = screen
+    .getByText("Fallos")
+    .closest('[data-slot="flow-failures"]');
+  expect(failuresNode?.className).not.toContain("border-status-critical");
+});
+
+test("renders dual Y axes, 70/85 reference lines and themed tooltip on metrics chart", async () => {
+  renderWith({
+    samples: [
+      {
+        taken_at: "2026-11-04T09:00:00Z",
+        cpu_pct: 42,
+        mem_used_pct: 55,
+        disk_used_pct: 61,
+        load1: 0.75,
+      },
+    ],
+  });
+  await screen.findByTestId("recharts-line-chart");
+  const axes = screen.getAllByTestId("recharts-yaxis");
+  expect(axes).toHaveLength(2);
+  expect(axes[0]).toHaveAttribute("data-yaxis-id", "pct");
+  expect(axes[0]).toHaveAttribute("data-domain", "[0,100]");
+  expect(axes[1]).toHaveAttribute("data-yaxis-id", "load");
+  expect(axes[1]).toHaveAttribute("data-orientation", "right");
+
+  const lines = screen.getAllByTestId("recharts-line");
+  const byKey = Object.fromEntries(
+    lines.map((el) => [
+      el.getAttribute("data-key"),
+      el.getAttribute("data-yaxis-id"),
+    ]),
+  );
+  expect(byKey).toEqual({
+    cpu_pct: "pct",
+    mem_used_pct: "pct",
+    disk_used_pct: "pct",
+    load1: "load",
+  });
+
+  const refs = screen.getAllByTestId("recharts-reference-line");
+  expect(refs.map((el) => el.getAttribute("data-y"))).toEqual(["70", "85"]);
+  for (const ref of refs) {
+    expect(ref).toHaveAttribute("data-yaxis-id", "pct");
+  }
+
+  const tooltip = screen.getByTestId("recharts-tooltip");
+  expect(tooltip).toHaveAttribute("data-bg", "var(--card)");
+  expect(tooltip).toHaveAttribute("data-border", "var(--border)");
+  expect(tooltip).toHaveAttribute("data-color", "var(--foreground)");
 });
 
 test("shows an off integration as apagada and a calendar detail", async () => {

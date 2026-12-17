@@ -39,8 +39,18 @@ const titles = {
   critical: "Estado crítico",
 };
 
+const TENANT_PREVIEW_LIMIT = 8;
+const TOOLTIP_CONTENT_STYLE = {
+  backgroundColor: "var(--card)",
+  borderColor: "var(--border)",
+  color: "var(--foreground)",
+  borderRadius: "var(--radius)",
+};
+
 export function OverviewContent({ data }: { data: Overview }) {
   const { status, tenants, month, system } = data;
+  const previewRows = data.tenant_rows.slice(0, TENANT_PREVIEW_LIMIT);
+  const hasMoreTenants = data.tenant_rows.length > TENANT_PREVIEW_LIMIT;
   return (
     <div className="space-y-6">
       <PageHeader title="Resumen" help="procedimientos/panel/#resumen" />
@@ -101,13 +111,16 @@ export function OverviewContent({ data }: { data: Overview }) {
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={month.by_day}>
-                    <CartesianGrid strokeDasharray="3 3" />
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke="var(--border)"
+                    />
                     <XAxis
                       dataKey="date"
                       tickFormatter={(value: string) => value.slice(8)}
                     />
                     <YAxis allowDecimals={false} />
-                    <Tooltip />
+                    <Tooltip contentStyle={TOOLTIP_CONTENT_STYLE} />
                     <Legend />
                     <Bar
                       dataKey="inbound"
@@ -145,18 +158,6 @@ export function OverviewContent({ data }: { data: Overview }) {
           </CardContent>
         </Card>
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Clientes</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {data.tenant_rows.length === 0 ? (
-            <EmptyState message="No hay clientes." />
-          ) : (
-            <TenantsTable rows={data.tenant_rows} />
-          )}
-        </CardContent>
-      </Card>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader className="flex-row items-center justify-between">
@@ -215,8 +216,11 @@ export function OverviewContent({ data }: { data: Overview }) {
           </CardContent>
         </Card>
         <Card>
-          <CardHeader>
+          <CardHeader className="flex-row items-center justify-between">
             <CardTitle>Últimas incidencias</CardTitle>
+            <Link className="text-sm underline" to="/incidencias">
+              Ver todas
+            </Link>
           </CardHeader>
           <CardContent>
             {data.recent_alerts.length === 0 ? (
@@ -227,7 +231,15 @@ export function OverviewContent({ data }: { data: Overview }) {
                   <li key={alert.id}>
                     <p className="flex flex-wrap items-center gap-2">
                       <StatusBadge status={alert.severity} />
-                      {alert.title}
+                      <Link
+                        className="hover:underline"
+                        to="/incidencias"
+                        search={
+                          alert.tenant ? { tenant: alert.tenant } : undefined
+                        }
+                      >
+                        {alert.title}
+                      </Link>
                     </p>
                     <p className="text-sm text-muted-foreground">
                       {alert.resolved ? "Cerrada" : "Abierta"}
@@ -241,6 +253,23 @@ export function OverviewContent({ data }: { data: Overview }) {
           </CardContent>
         </Card>
       </div>
+      <Card>
+        <CardHeader className="flex-row items-center justify-between">
+          <CardTitle>Clientes</CardTitle>
+          {hasMoreTenants && (
+            <Link className="text-sm underline" to="/clientes">
+              Ver todos en Clientes
+            </Link>
+          )}
+        </CardHeader>
+        <CardContent>
+          {data.tenant_rows.length === 0 ? (
+            <EmptyState message="No hay clientes." />
+          ) : (
+            <TenantsTable rows={previewRows} />
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

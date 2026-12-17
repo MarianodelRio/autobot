@@ -4,6 +4,7 @@ import {
   Legend,
   Line,
   LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -16,6 +17,7 @@ import { ErrorState } from "@/components/error-state";
 import { KpiCard } from "@/components/kpi-card";
 import { PageHeader } from "@/components/page-header";
 import { QueryState } from "@/components/query-state";
+import { StatusDot } from "@/components/status-dot";
 import { TimeAgo } from "@/components/time-ago";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -53,6 +55,13 @@ function CommitLink({ sha }: { sha: string }) {
     </a>
   );
 }
+
+const TOOLTIP_CONTENT_STYLE = {
+  backgroundColor: "var(--card)",
+  borderColor: "var(--border)",
+  color: "var(--foreground)",
+  borderRadius: "var(--radius)",
+};
 
 function percent(value: number | null | undefined): string {
   return value === null || value === undefined
@@ -126,35 +135,58 @@ function SystemContent({ data }: { data: components["schemas"]["SystemOut"] }) {
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data.samples}>
-                  <CartesianGrid strokeDasharray="3 3" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                   <XAxis
                     dataKey="taken_at"
                     tickFormatter={(value: string) => formatDateTime(value)}
                   />
-                  <YAxis allowDecimals={false} />
+                  <YAxis
+                    yAxisId="pct"
+                    domain={[0, 100]}
+                    allowDecimals={false}
+                    tickFormatter={(value: number) => `${value} %`}
+                  />
+                  <YAxis yAxisId="load" orientation="right" allowDecimals />
+                  <ReferenceLine
+                    yAxisId="pct"
+                    y={70}
+                    stroke="var(--status-warning)"
+                    strokeDasharray="4 4"
+                  />
+                  <ReferenceLine
+                    yAxisId="pct"
+                    y={85}
+                    stroke="var(--status-critical)"
+                    strokeDasharray="4 4"
+                  />
                   <Tooltip
                     labelFormatter={(value) => formatDateTime(String(value))}
+                    contentStyle={TOOLTIP_CONTENT_STYLE}
                   />
                   <Legend />
                   <Line
+                    yAxisId="pct"
                     dataKey="cpu_pct"
                     name="CPU %"
                     stroke="var(--chart-1)"
                     dot={false}
                   />
                   <Line
+                    yAxisId="pct"
                     dataKey="mem_used_pct"
                     name="RAM %"
                     stroke="var(--chart-2)"
                     dot={false}
                   />
                   <Line
+                    yAxisId="pct"
                     dataKey="disk_used_pct"
                     name="Disco %"
                     stroke="var(--chart-3)"
                     dot={false}
                   />
                   <Line
+                    yAxisId="load"
                     dataKey="load1"
                     name="Carga"
                     stroke="var(--chart-4)"
@@ -237,20 +269,24 @@ function SystemContent({ data }: { data: components["schemas"]["SystemOut"] }) {
             <CardTitle>Backup</CardTitle>
           </CardHeader>
           <CardContent>
-            <p
+            <div
               className={
-                backupCritical ? "text-status-critical" : "text-status-ok"
+                backupCritical
+                  ? "flex items-center gap-2 text-status-critical"
+                  : "flex items-center gap-2 text-status-ok"
               }
             >
-              {backupCritical ? "🔴" : "🟢"}{" "}
-              {data.backup.finished_at ? (
-                <>
-                  Último: <TimeAgo date={String(data.backup.finished_at)} />
-                </>
-              ) : (
-                "Sin backup registrado"
-              )}
-            </p>
+              <StatusDot level={backupCritical ? "critical" : "ok"} />
+              <span>
+                {data.backup.finished_at ? (
+                  <>
+                    Último: <TimeAgo date={String(data.backup.finished_at)} />
+                  </>
+                ) : (
+                  "Sin backup registrado"
+                )}
+              </span>
+            </div>
             {data.backup.dump_bytes != null && (
               <p className="text-sm text-muted-foreground">
                 {formatBytes(Number(data.backup.dump_bytes))}
