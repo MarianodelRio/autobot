@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouterState } from "@tanstack/react-router";
-import { RefreshCw } from "lucide-react";
-import { useState } from "react";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { ChevronRight, RefreshCw, Search } from "lucide-react";
+import { Fragment, useState } from "react";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { NAV_SECTIONS } from "./nav-sections";
+import { getBreadcrumbs } from "./nav-sections";
 
 const RELOAD_HINT =
   "Recarga los datos de esta pantalla; los resultados de «Comprobar» se conservan mientras no cambie la configuración";
@@ -23,7 +24,6 @@ export function ReloadButton() {
         type="button"
         variant="ghost"
         size="sm"
-        className="ml-auto"
         aria-describedby="reload-hint"
         aria-busy={manual}
         title={RELOAD_HINT}
@@ -48,19 +48,70 @@ export function ReloadButton() {
   );
 }
 
-export function Topbar() {
+export function Topbar({
+  onOpenCommandPalette,
+}: {
+  onOpenCommandPalette?: () => void;
+}) {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   });
-  const current = NAV_SECTIONS.find((section) => section.to === pathname);
+  const breadcrumbs = getBreadcrumbs(pathname);
 
   return (
     <header className="flex h-14 items-center gap-2 border-b border-border px-4">
       <SidebarTrigger />
-      <span className="text-sm text-muted-foreground">
-        {current?.title ?? ""}
-      </span>
-      <ReloadButton />
+      <nav aria-label="Ruta de navegación" className="min-w-0">
+        <ol className="flex items-center gap-1.5 truncate text-sm text-muted-foreground">
+          {breadcrumbs.map((crumb, index) => {
+            const isLast = index === breadcrumbs.length - 1;
+            return (
+              <Fragment key={`${crumb.label}-${crumb.to ?? index}`}>
+                {index > 0 && (
+                  <li aria-hidden="true" className="shrink-0">
+                    <ChevronRight className="size-3.5" />
+                  </li>
+                )}
+                <li className="min-w-0 truncate">
+                  {crumb.to && !isLast ? (
+                    <Link
+                      to={crumb.to}
+                      className="transition-colors hover:text-foreground"
+                    >
+                      {crumb.label}
+                    </Link>
+                  ) : (
+                    <span
+                      aria-current={isLast ? "page" : undefined}
+                      className="font-medium text-foreground"
+                    >
+                      {crumb.label}
+                    </span>
+                  )}
+                </li>
+              </Fragment>
+            );
+          })}
+        </ol>
+      </nav>
+      <div className="ml-auto flex items-center gap-1">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label="Abrir paleta de comandos"
+          className="gap-2 text-muted-foreground"
+          onClick={onOpenCommandPalette}
+        >
+          <Search aria-hidden="true" className="size-3.5" />
+          <span className="hidden sm:inline">Buscar…</span>
+          <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground">
+            ⌘K
+          </kbd>
+        </Button>
+        <ThemeToggle />
+        <ReloadButton />
+      </div>
     </header>
   );
 }

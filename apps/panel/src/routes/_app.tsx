@@ -8,7 +8,10 @@ export const Route = createFileRoute("/_app")({
     try {
       return { me: await context.queryClient.ensureQueryData(meQueryOptions) };
     } catch {
-      throw redirect({ to: "/login", search: { redirect: location.pathname } });
+      throw redirect({
+        to: "/login",
+        search: { redirect: `${location.pathname}${location.searchStr}` },
+      });
     }
   },
   component: AppLayout,
