@@ -1,0 +1,99 @@
+change: CHG-5
+design_digest: sha256:37a350c633dbdd09313b75707b6324d6f1de7cc4ea81043d1e7096b8fa25eb36
+tasks:
+- id: CHG-5.1
+  title: Núcleo del MCP con tokens, protocolo, límites, herramienta deployment y ADR-034
+  depends_on: []
+  complexity: complex
+  review: true
+  integrate: pr
+  ci_checks: local
+  scope:
+  - apps/backend/src/autobot/mcp/**
+  - apps/backend/src/autobot/ops/**
+  - apps/backend/src/autobot/db/grants.py
+  - apps/backend/src/autobot/migrations/**
+  - apps/backend/src/autobot/panel/**
+  - apps/backend/src/autobot/management/commands/panel_user.py
+  - apps/backend/src/config/urls.py
+  - apps/backend/tests/platform/mcp/**
+  - apps/panel/openapi.json
+  - apps/panel/src/api/**
+  - docs/**
+  - mkdocs.yml
+  acceptance:
+    AC-01: bash -c 'cd apps/backend && uv run pytest tests/platform/mcp/test_auth.py'
+    AC-02: bash -c 'cd apps/backend && uv run pytest tests/platform/mcp/test_tokens.py'
+    AC-03: bash -c 'cd apps/backend && uv run pytest tests/platform/mcp/test_protocol.py'
+    AC-04: bash -c 'cd apps/backend && uv run pytest tests/platform/mcp/test_limits.py'
+    AC-05: bash -c 'cd apps/backend && uv run pytest tests/platform/mcp/test_isolation.py'
+    AC-13: bash -c 'cd apps/backend && uv run pytest tests/platform/mcp/test_deployment_tool.py'
+- id: CHG-5.2
+  title: Pestaña MCP del panel
+  depends_on:
+  - CHG-5.1
+  complexity: normal
+  review: true
+  integrate: pr
+  scope:
+  - apps/panel/src/features/mcp/**
+  - apps/panel/src/routes/**
+  - apps/panel/src/routeTree.gen.ts
+  - apps/panel/src/components/**
+  - docs/procedimientos/panel.md
+  acceptance:
+    AC-08: pnpm -C apps/panel test src/features/mcp
+- id: CHG-5.3
+  title: Herramientas status, tenants e incidents
+  depends_on:
+  - CHG-5.1
+  complexity: normal
+  review: true
+  integrate: pr
+  scope:
+  - apps/backend/src/autobot/mcp/tools/status.py
+  - apps/backend/src/autobot/mcp/tools/tenants.py
+  - apps/backend/src/autobot/mcp/tools/incidents.py
+  - apps/backend/tests/platform/mcp/test_platform_tools.py
+  acceptance:
+    AC-09: bash -c 'cd apps/backend && uv run pytest tests/platform/mcp/test_platform_tools.py'
+- id: CHG-5.4
+  title: Herramientas schema y sql
+  depends_on:
+  - CHG-5.1
+  complexity: normal
+  review: true
+  integrate: pr
+  scope:
+  - apps/backend/src/autobot/mcp/tools/schema.py
+  - apps/backend/src/autobot/mcp/tools/sql.py
+  - apps/backend/tests/platform/mcp/test_data_tools.py
+  acceptance:
+    AC-10: bash -c 'cd apps/backend && uv run pytest tests/platform/mcp/test_data_tools.py'
+- id: CHG-5.5
+  title: Herramienta logs, prueba de secretos, guía de conexión y regla de agentes
+  depends_on:
+  - CHG-5.2
+  - CHG-5.3
+  - CHG-5.4
+  complexity: normal
+  review: true
+  integrate: pr
+  scope:
+  - apps/backend/src/autobot/mcp/**
+  - apps/backend/src/autobot/panel/services/logs.py
+  - apps/backend/tests/platform/mcp/**
+  - apps/panel/openapi.json
+  - apps/panel/src/api/**
+  - docs/**
+  - mkdocs.yml
+  - AGENTS.md
+  acceptance:
+    AC-06: bash -c 'cd apps/backend && uv run pytest tests/platform/mcp/test_privacy.py'
+    AC-11: bash -c 'cd apps/backend && uv run pytest tests/platform/mcp/test_logs_tool.py
+      && cd ../.. && make api && git diff --exit-code -- apps/panel/openapi.json apps/panel/src/api
+      docs/referencia/api-panel.md'
+    AC-07: manual
+    AC-12: bash -c 'test -f docs/arquitectura/adr/ADR-034-*.md && test -f docs/procedimientos/mcp.md
+      && grep -q ADR-034 AGENTS.md && grep -q ADR-034 docs/working-agreements.md &&
+      make docs-check'

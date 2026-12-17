@@ -1,0 +1,137 @@
+change: CHG-6
+design_digest: sha256:2ffa556ff1129899c110e4609c38935d94440c4ac100646cb520d128ad7e233d
+tasks:
+- id: CHG-6.1
+  title: Tema claro/oscuro, superficies y componentes UI base
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - apps/panel/index.html
+  - apps/panel/src/styles/globals.css
+  - apps/panel/src/lib/theme.ts
+  - apps/panel/src/lib/theme.test.tsx
+  - apps/panel/src/routes/__root.tsx
+  - apps/panel/src/components/theme-toggle.tsx
+  - apps/panel/src/components/theme-toggle.test.tsx
+  - apps/panel/src/components/ui/button.tsx
+  - apps/panel/src/components/ui/button.test.tsx
+  - apps/panel/src/components/ui/dialog.tsx
+  - apps/panel/src/components/ui/dialog-sheet.test.tsx
+  - apps/panel/src/components/ui/alert-dialog.tsx
+  - apps/panel/src/components/ui/sheet.tsx
+  - apps/panel/src/components/ui/tabs.tsx
+  - apps/panel/src/components/confirm-dialog.tsx
+  - apps/panel/src/components/confirm-dialog.test.tsx
+  - apps/panel/src/components/copy-button.tsx
+  - apps/panel/src/components/copy-button.test.tsx
+  - apps/panel/src/components/status-badge.tsx
+  - apps/panel/src/components/status-badge.test.tsx
+  - apps/panel/src/components/meter.tsx
+  - apps/panel/src/components/meter.test.tsx
+  - apps/panel/src/components/query-state.tsx
+  - apps/panel/src/components/query-state.test.tsx
+  - apps/panel/src/components/empty-state.tsx
+  - apps/panel/src/components/error-state.tsx
+  - apps/panel/src/components/tenant-select.tsx
+  - apps/panel/src/components/json-diff.tsx
+  - apps/panel/src/components/json-diff.test.tsx
+  - apps/panel/src/components/code-editor-inner.tsx
+  - apps/panel/src/components/code-editor.test.tsx
+  verification:
+    theme: pnpm -C apps/panel test src/lib/theme.test.tsx src/components/theme-toggle.test.tsx
+      src/components/code-editor.test.tsx
+    components: pnpm -C apps/panel test src/components/copy-button.test.tsx src/components/confirm-dialog.test.tsx
+      src/components/status-badge.test.tsx src/components/meter.test.tsx src/components/query-state.test.tsx
+      src/components/json-diff.test.tsx src/components/ui/button.test.tsx src/components/ui/dialog-sheet.test.tsx
+  acceptance:
+    AC-01:
+      verification: theme
+    AC-02:
+      verification: components
+    AC-03: manual
+- id: CHG-6.2
+  title: Navegación, breadcrumbs, paleta de comandos y ergonomía del shell
+  depends_on:
+  - CHG-6.1
+  complexity: normal
+  review: true
+  scope:
+  - apps/panel/src/components/app-shell.tsx
+  - apps/panel/src/components/nav-sections.ts
+  - apps/panel/src/components/sidebar.tsx
+  - apps/panel/src/components/sidebar.test.tsx
+  - apps/panel/src/components/topbar.tsx
+  - apps/panel/src/components/topbar.test.tsx
+  - apps/panel/src/components/command-palette.tsx
+  - apps/panel/src/components/command-palette.test.tsx
+  - apps/panel/src/components/ui/sidebar.tsx
+  - apps/panel/src/main.tsx
+  - apps/panel/src/routes/_app.tsx
+  - apps/panel/src/routes/_app.test.tsx
+  verification:
+    nav: pnpm -C apps/panel test src/components/topbar.test.tsx src/components/sidebar.test.tsx
+      src/components/command-palette.test.tsx src/routes/_app.test.tsx
+  acceptance:
+    AC-04:
+      verification: nav
+    AC-05:
+      verification: nav
+- id: CHG-6.3
+  title: Esquemas visuales, gráficas y pantallas de operación
+  depends_on:
+  - CHG-6.1
+  complexity: normal
+  review: true
+  scope:
+  - apps/panel/src/features/system/**
+  - apps/panel/src/features/overview/**
+  - apps/panel/src/features/incidents/**
+  - apps/panel/src/features/demo-invites/**
+  - apps/panel/src/routes/_app/incidencias.tsx
+  verification:
+    ops: pnpm -C apps/panel test src/features/system/system-page.test.tsx src/features/overview/overview-page.test.tsx
+      src/features/incidents/incidents-page.test.tsx src/features/demo-invites/demo-invites-page.test.tsx
+  acceptance:
+    AC-06:
+      verification: ops
+    AC-07:
+      verification: ops
+- id: CHG-6.4
+  title: Clientes, editor de configuración y alta de negocio
+  depends_on:
+  - CHG-6.1
+  - CHG-6.3
+  complexity: normal
+  review: true
+  scope:
+  - apps/panel/src/features/tenants/**
+  - apps/panel/src/features/onboarding/**
+  - apps/panel/src/routes/_app/clientes/index.tsx
+  verification:
+    tenants: pnpm -C apps/panel test src/features/tenants/list-page.test.tsx src/features/tenants/tenants-table.test.tsx
+      src/features/tenants/detail-page.test.tsx src/features/tenants/config/config.test.tsx
+      src/features/tenants/config/history-section.test.tsx src/features/tenants/config/services-field.test.tsx
+      src/features/onboarding/onboarding-page.test.tsx
+  acceptance:
+    AC-08:
+      verification: tenants
+- id: CHG-6.5
+  title: Consola SQL, Logs técnicos y Auth
+  depends_on:
+  - CHG-6.1
+  complexity: normal
+  review: true
+  scope:
+  - apps/panel/src/features/data/**
+  - apps/panel/src/features/logs/**
+  - apps/panel/src/features/auth/**
+  - apps/panel/src/lib/format.ts
+  - apps/panel/src/lib/format.test.ts
+  verification:
+    diag: pnpm -C apps/panel test src/features/data/query-console.test.tsx src/routes/_app/datos.test.tsx
+      src/features/logs/technical-tab.test.tsx src/lib/format.test.ts src/features/auth/login-page.test.tsx
+      src/features/auth/reauth-dialog.test.tsx
+  acceptance:
+    AC-09:
+      verification: diag
