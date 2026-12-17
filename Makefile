@@ -99,6 +99,15 @@ TEST_DB = $$(cd apps/backend && uv run --quiet python -m tests.helpers.bd_worktr
 test-db: ## Crea o pone al día la BD de test de este checkout en el contenedor db (en un worktree, una propia)
 	docker compose exec -T -e POSTGRES_TEST_DB="$(TEST_DB)" db bash /docker-entrypoint-initdb.d/init-roles.sh
 
+# El `ready` de `[verify]` en `.factory/config.toml`: falla pronto si db no responde o falta la BD
+# de test de este checkout, para que la Factory lo dé como entorno sin preparar y no como test rojo.
+test-db-lista: ## Comprueba que el contenedor db responde y que existe la BD de test de este checkout
+	@name="$(TEST_DB)"; \
+	if printf "SELECT 1 FROM pg_database WHERE datname = :'name';\n" \
+	  | timeout 60 docker compose exec -T db sh -c 'psql -tA --no-psqlrc -v name="$$1" -U "$${POSTGRES_USER:-postgres}" -d postgres' sh "$$name" \
+	  | grep -qx 1; then echo "test-db-lista: $$name lista"; \
+	else echo "test-db-lista: falta la BD de test $$name o db no responde (make up; después, make test-db)" >&2; exit 1; fi
+
 test-db-drop: ## Borra la BD de test propia de este worktree; nunca la del checkout principal
 	@name="$(TEST_DB)"; \
 	if [ "$$name" = test_autobot ]; then echo "test-db-drop: solo borra la BD de test de un worktree" >&2; exit 1; fi; \
@@ -108,7 +117,12 @@ check: lint-backend typecheck-backend test ## Puerta de calidad del backend: ruf
 
 # lint, typecheck y build son los checks de `.factory/config.toml` ([checks]): backend y
 # panel juntos. Los comandos viven solo aquí; `check` y `panel-check` reutilizan los de cada app.
-lint: lint-backend lint-panel ## Lint de backend (ruff, import-linter) y panel (biome)
+lint: lint-backend lint-panel terminos ## Lint de backend (ruff, import-linter), panel (biome) y términos prohibidos
+
+# El mismo gate que el job `forbidden-terms` de la CI, también con los ficheros nuevos aún sin
+# añadir a git (un borrador de diseño antes de `swfactory design approve`).
+terminos: ## Busca nombres reales de clientes (deploy/ci/forbidden-terms.sha256) en los ficheros del repo
+	python3 deploy/scripts/check-forbidden-terms.py
 
 lint-backend: ## Lint del backend: ruff check, ruff format --check e import-linter
 	$(BACKEND) uv run ruff check .

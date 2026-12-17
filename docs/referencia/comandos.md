@@ -41,10 +41,12 @@ sobre el servidor de producción (instalación dentro de la VM, el resto por SSH
 | `make test-fast` | `pytest -m "not db"`, sin base de datos levantada |
 | `make test-afectados` | `pytest` solo de los tests afectados por el cambio frente a `origin/main` (`apps/backend/tests/helpers/afectados.py`); toda la suite si el cambio toca algo común (`conftest.py`, migraciones, `config/`…). Avisa si la rama va por detrás de `origin/main`. Es el `test` de `.factory/config.toml`: la suite entera la pasa la CI del PR |
 | `make test-db` | Crea o pone al día la BD de test de este checkout dentro del contenedor `db` (`init-roles.sh` con `POSTGRES_TEST_DB`; `POSTGRES_TEST_DB_WORKERS` añade una base por worker de xdist, solo la CI): `test_autobot` en el checkout principal, una propia con sufijo en un worktree de git. La ejecuta el setup de `orca.yaml` |
+| `make test-db-lista` | Comprueba que el contenedor `db` responde y que existe la BD de test de este checkout, y falla en menos de un minuto si no. Es el `ready` de `[verify]` en `.factory/config.toml` |
 | `make test-db-drop` | Borra la BD de test propia de un worktree; se niega con la del checkout principal |
 | `make check-prod-config` | Ejecuta `apps/backend/src/tools/ops/check_prod_config.py`: prueba el allowlist de Caddy contra un *upstream* local y el endurecimiento del compose de producción (credenciales por servicio, capacidades, redes) |
 | `make check` | Puerta de calidad del backend: `make lint-backend`, `make typecheck-backend` y `make test` (`ruff check`, `ruff format --check`, `import-linter`, `mypy`, `pytest`) |
-| `make lint` | El `lint` de `.factory/config.toml`: `make lint-backend` y `make lint-panel` |
+| `make lint` | El `lint` de `.factory/config.toml`: `make lint-backend`, `make lint-panel` y `make terminos` |
+| `make terminos` | `deploy/scripts/check-forbidden-terms.py`, el mismo gate que el job `forbidden-terms` de la CI: ningún nombre real de cliente (`deploy/ci/forbidden-terms.sha256`) en los ficheros del repo, también los nuevos aún sin añadir a git. Se pasa antes de `swfactory design approve` |
 | `make lint-backend` | `ruff check`, `ruff format --check` e `import-linter` (`PYTHONPATH=src uv run lint-imports`) en `apps/backend` |
 | `make typecheck` | El `typecheck` de `.factory/config.toml`: `make typecheck-backend` y `make typecheck-panel` |
 | `make typecheck-backend` | `uv run mypy` en `apps/backend` |

@@ -6,7 +6,7 @@ Cómo se escribe el código y los tests en este repo, en lo que no comprueba ya 
 ## Código
 
 - Todo en español: código nuevo, identificadores, comentarios, documentación, commits y PR. El código existente en inglés no se traduce porque sí.
-- Excepción de idioma: mientras no se arregle swfactory#34, lo que genera `swfactory` sale en inglés y se acepta así: los títulos de sección obligatorios del diseño (`## Acceptance criteria`, `## Tasks`), que `design register` exige literalmente; el commit «Approve CHG-N» de `design approve`, y el cuerpo del PR que abre `swfactory task publish` (no se reescribe con `gh pr edit`). Todo lo demás va en español: la prosa de los diseños, el código, los commits propios, las docs y el título de los PR.
+- Excepción de idioma: las skills de la Factory ya escriben en español, pero lo que el CLI de `swfactory` escribe fijo sale en inglés y se acepta así (pendiente en swfactory#157): los títulos de sección obligatorios del diseño (`## Acceptance criteria`, `## Tasks`), que `design register` exige literalmente; el commit «Approve CHG-N» de `design approve`, y el cuerpo del PR que abre `swfactory task publish` (no se reescribe con `gh pr edit`). Todo lo demás va en español: la prosa de los diseños, el código, los commits propios, las docs y el título de los PR.
 - Python 3.14: `except A, B:` sin paréntesis es válido (PEP 758). Comprueba la sintaxis con `uv run python3`, no con el Python del sistema.
 - A `core/` solo sube lo que usan los dos packs y las utilidades genéricas sin lógica de negocio.
 - La API del panel se cambia en el backend y se regenera con `make api` (esquema, tipos del panel y `docs/referencia/api-panel.md`).
@@ -29,11 +29,11 @@ Cómo se escribe el código y los tests en este repo, en lo que no comprueba ya 
 
 ## Decisiones (ADR)
 
-- Van en `docs/arquitectura/adr/ADR-NNN-slug.md` (siguiente número libre, sin rellenar huecos), a partir de `plantilla.md` y en español; se añaden al índice `docs/arquitectura/adr/README.md` y al `nav` de `mkdocs.yml`. Las referencias de la Factory a `docs/decisions/` y a su plantilla en inglés no aplican aquí (pendiente en swfactory#32).
+- Van en `docs/arquitectura/adr/ADR-NNN-slug.md` (siguiente número libre, sin rellenar huecos), a partir de `plantilla.md` y en español; se añaden al índice `docs/arquitectura/adr/README.md` y al `nav` de `mkdocs.yml`. La Factory los busca ahí por `[docs.adr]` de `.factory/config.toml`; su plantilla de ADR no se usa: manda `plantilla.md`.
 - Un ADR se puede corregir o ampliar en su sitio, con su `**Estado:**` al día; uno nuevo solo cuando la decisión cambia de verdad, y el antiguo pasa a `**Estado:** sustituida por ADR-NNN`.
 
 ## Trampas conocidas
 
 - Zensical no admite `README.md` e `index.md` en la misma carpeta: el índice de `docs/` es `docs/index.md`. (2026-12-09, `/factory-init`)
 - `make docs-check` falla con una página que no está en el `nav` o con un enlace Markdown a un fichero fuera de `docs/`. ([documentación](desarrollo/documentacion.md))
-- Las tareas comparten el PostgreSQL local, pero cada worktree tiene su propia base de test (`test_autobot_<hash>`), que crea `make test-db` desde el setup de `orca.yaml`; necesita el contenedor `db` levantado. Si `make test` no encuentra la base, `make test-db` en el worktree. ([tests](desarrollo/tests.md#worktrees-de-orca); 2026-12-09, aviso de `swfactory doctor`)
+- Las tareas comparten el PostgreSQL local, pero cada worktree tiene su propia base de test (`test_autobot_<hash>`), que crea `make test-db` desde el setup de `orca.yaml`; necesita el contenedor `db` levantado. Si `make test` no encuentra la base, `make test-db` en el worktree. `swfactory task verify` lo comprueba antes con `make test-db-lista` (`[verify] ready`) y, si falta, lo da como entorno sin preparar, no como test rojo; además pasa un solo `verify` a la vez entre tareas (`exclusive`). ([tests](desarrollo/tests.md#worktrees-de-orca); 2026-12-09, aviso de `swfactory doctor`; 2026-12-17, `/factory-init` 4.0)

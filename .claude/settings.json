@@ -4,5 +4,12 @@
       "Bash(swfactory design approve:*)",
       "Bash(swfactory design reject:*)"
     ]
+  },
+  "env": {
+    "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false",
+    "CLAUDE_CODE_ENABLE_AWAY_SUMMARY": "0",
+    "CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES": "1",
+    "CLAUDE_CODE_GOAL_CHECKIN_MINUTES": "0",
+    "BASH_MAX_OUTPUT_LENGTH": "12000"
   }
 }
