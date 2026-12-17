@@ -171,6 +171,7 @@ function SendItem({ item, tenant }: { item: SendCase; tenant?: string }) {
         title="Descartar envío"
         description="No se reenviará ni volverá a aparecer como pendiente de decidir. ¿Descartarlo?"
         confirmLabel="Descartar"
+        variant="destructive"
         onConfirm={run(discard)}
       />
     </li>

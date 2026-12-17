@@ -4,7 +4,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { routeTree } from "@/routeTree.gen";
@@ -82,23 +82,56 @@ function renderPage(invites?: unknown[]) {
   return fetcher;
 }
 
-test("lists existing invites with their status and QR link", async () => {
-  renderPage();
+test("lists existing invites and opens QR, copy buttons and download inside a dialog", async () => {
+  const user = userEvent.setup();
+  const prevCreate = URL.createObjectURL;
+  const prevRevoke = URL.revokeObjectURL;
+  const createObjectUrl = vi.fn(() => "blob:qr-url");
+  const revokeObjectUrl = vi.fn();
+  URL.createObjectURL = createObjectUrl;
+  URL.revokeObjectURL = revokeObjectUrl;
+  const clickSpy = vi
+    .spyOn(HTMLAnchorElement.prototype, "click")
+    .mockImplementation(() => {});
 
-  expect(
-    await screen.findByText("peluquero Juan", {}, { timeout: 8000 }),
-  ).toBeInTheDocument();
-  expect(screen.getByText("Activa")).toBeInTheDocument();
-  expect(screen.getByText("0/1")).toBeInTheDocument();
+  try {
+    renderPage();
 
-  await userEvent.click(screen.getByRole("button", { name: "Ver código" }));
-  expect(screen.getByText("ABCD1234")).toBeInTheDocument();
-  expect(
-    screen.getByText("https://t.me/AutobotDemoBot?start=ABCD1234"),
-  ).toBeInTheDocument();
+    expect(
+      await screen.findByText("peluquero Juan", {}, { timeout: 8000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Activa")).toBeInTheDocument();
+    expect(screen.getByText("0/1")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Ver código" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("ABCD1234")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("https://t.me/AutobotDemoBot?start=ABCD1234"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Copiar código" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Copiar enlace" }),
+    ).toBeInTheDocument();
+
+    const downloadBtn = await within(dialog).findByRole("button", {
+      name: "Descargar QR",
+    });
+    await waitFor(() => expect(downloadBtn).toBeEnabled());
+    await user.click(downloadBtn);
+    expect(createObjectUrl).toHaveBeenCalledTimes(1);
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:qr-url");
+  } finally {
+    clickSpy.mockRestore();
+    URL.createObjectURL = prevCreate;
+    URL.revokeObjectURL = prevRevoke;
+  }
 }, 10_000);
 
-test("an invite without DEMO_TELEGRAM_BOT_USERNAME shows the code with no QR", async () => {
+test("an invite without DEMO_TELEGRAM_BOT_USERNAME shows the code in dialog with no QR", async () => {
   renderPage([{ ...activeInvite, telegram_link: null }]);
 
   await userEvent.click(
@@ -108,11 +141,14 @@ test("an invite without DEMO_TELEGRAM_BOT_USERNAME shows the code with no QR", a
       { timeout: 8000 },
     ),
   );
-  expect(screen.getByText("ABCD1234")).toBeInTheDocument();
-  expect(screen.getByText(/DEMO_TELEGRAM_BOT_USERNAME/)).toBeInTheDocument();
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText("ABCD1234")).toBeInTheDocument();
+  expect(
+    within(dialog).getByText(/DEMO_TELEGRAM_BOT_USERNAME/),
+  ).toBeInTheDocument();
 }, 10_000);
 
-test("creating an invite posts the form and refreshes the list", async () => {
+test("creating an invite posts the form, refreshes the list and opens its dialog", async () => {
   const user = userEvent.setup();
   const fetcher = renderPage();
 
@@ -131,17 +167,61 @@ test("creating an invite posts the form and refreshes the list", async () => {
       ),
     ).toBe(true),
   );
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText("ABCD1234")).toBeInTheDocument();
 }, 10_000);
 
-test("revoking an invite asks for confirmation before posting", async () => {
+test("filters invites with «Solo activas» toggle", async () => {
+  const user = userEvent.setup();
+  renderPage([
+    activeInvite,
+    {
+      ...activeInvite,
+      id: "i-rev",
+      note: "revocada",
+      revoked_at: "2026-11-16T10:00:00Z",
+    },
+    {
+      ...activeInvite,
+      id: "i-exp",
+      note: "caducada",
+      expires_at: "2020-01-01T00:00:00Z",
+    },
+    {
+      ...activeInvite,
+      id: "i-used",
+      note: "agotada",
+      uses: 1,
+      max_uses: 1,
+    },
+  ]);
+
+  expect(
+    await screen.findByText("peluquero Juan", {}, { timeout: 8000 }),
+  ).toBeInTheDocument();
+  expect(screen.getByText("revocada")).toBeInTheDocument();
+  expect(screen.getByText("caducada")).toBeInTheDocument();
+  expect(screen.getByText("agotada")).toBeInTheDocument();
+
+  await user.click(screen.getByLabelText("Solo activas"));
+  expect(screen.getByText("peluquero Juan")).toBeInTheDocument();
+  expect(screen.queryByText("revocada")).not.toBeInTheDocument();
+  expect(screen.queryByText("caducada")).not.toBeInTheDocument();
+  expect(screen.queryByText("agotada")).not.toBeInTheDocument();
+}, 10_000);
+
+test("revoking an invite asks for destructive confirmation before posting", async () => {
   const user = userEvent.setup();
   const fetcher = renderPage();
 
   await user.click(
     await screen.findByRole("button", { name: "Revocar" }, { timeout: 8000 }),
   );
-  expect(screen.getByText(/conserva su acceso/)).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Revocar" }));
+  const dialog = await screen.findByRole("alertdialog");
+  expect(within(dialog).getByText(/conserva su acceso/)).toBeInTheDocument();
+  const confirmBtn = within(dialog).getByRole("button", { name: "Revocar" });
+  expect(confirmBtn.className).toContain("bg-destructive");
+  await user.click(confirmBtn);
 
   await waitFor(() =>
     expect(

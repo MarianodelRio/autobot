@@ -1,8 +1,10 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Download } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { api, unwrap } from "@/api/client";
 import type { components } from "@/api/schema";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CopyButton } from "@/components/copy-button";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { PageHeader } from "@/components/page-header";
@@ -11,6 +13,13 @@ import { TimeAgo } from "@/components/time-ago";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -21,6 +30,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { downloadBlob } from "@/lib/download";
 import { errorDetail } from "@/lib/errors";
 import { LIVE_FIRST_PAGE, qk } from "@/lib/queries";
 import { useApiMutation } from "@/lib/use-api-mutation";
@@ -28,6 +38,14 @@ import { useApiMutation } from "@/lib/use-api-mutation";
 type Invite = components["schemas"]["DemoInviteOut"];
 
 const PAGE = 50;
+
+function isActive(invite: Invite): boolean {
+  if (invite.revoked_at) return false;
+  if (invite.expires_at && new Date(invite.expires_at) <= new Date())
+    return false;
+  if (invite.uses >= invite.max_uses) return false;
+  return true;
+}
 
 function status(invite: Invite): {
   label: string;
@@ -41,7 +59,11 @@ function status(invite: Invite): {
   return { label: "Activa", variant: "default" };
 }
 
-function CreateInviteForm() {
+function CreateInviteForm({
+  onCreated,
+}: {
+  onCreated: (invite: Invite) => void;
+}) {
   const [note, setNote] = useState("");
   const [maxUses, setMaxUses] = useState("1");
   const [expiresInDays, setExpiresInDays] = useState("7");
@@ -59,7 +81,10 @@ function CreateInviteForm() {
       ),
     success: "Invitación creada.",
     invalidate: [qk.demoInvites()],
-    onSuccess: () => setNote(""),
+    onSuccess: (created) => {
+      setNote("");
+      onCreated(created);
+    },
   });
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -151,6 +176,7 @@ function RevokeAction({ invite }: { invite: Invite }) {
         title="Revocar invitación"
         description="Nadie podrá canjear este código a partir de ahora. Quien ya haya entrado con él conserva su acceso hasta que caduque."
         confirmLabel="Revocar"
+        variant="destructive"
         onConfirm={() => mutation.mutate()}
       />
       {mutation.isError && (
@@ -160,59 +186,106 @@ function RevokeAction({ invite }: { invite: Invite }) {
   );
 }
 
-function InviteQr({ invite }: { invite: Invite }) {
-  const [open, setOpen] = useState(false);
+function InviteQrDialog({
+  invite,
+  onOpenChange,
+}: {
+  invite: Invite | null;
+  onOpenChange: (open: boolean) => void;
+}) {
   // Drawn by the backend only when someone opens it, never for every row.
   const qr = useQuery({
-    queryKey: qk.demoInviteQr(invite.id),
+    queryKey: qk.demoInviteQr(invite?.id ?? ""),
     queryFn: () =>
       unwrap(
         api.GET("/demo/invites/{id}/qr", {
-          params: { path: { id: invite.id } },
+          params: { path: { id: invite?.id ?? "" } },
         }),
       ),
-    enabled: open && invite.telegram_link !== null,
+    enabled: Boolean(invite && invite.telegram_link !== null),
     staleTime: Number.POSITIVE_INFINITY,
   });
-  if (!open) {
-    return (
-      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-        Ver código
-      </Button>
+
+  function handleDownloadQr() {
+    if (!invite || !qr.data?.qr_svg) return;
+    downloadBlob(
+      `demo-qr-${invite.code}.svg`,
+      new Blob([qr.data.qr_svg], { type: "image/svg+xml;charset=utf-8" }),
     );
   }
+
   return (
-    <div className="space-y-2">
-      <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
-        Ocultar
-      </Button>
-      <p className="font-mono text-sm">{invite.code}</p>
-      {invite.telegram_link ? (
-        <>
-          <p className="text-sm break-all">{invite.telegram_link}</p>
-          {qr.isError && (
-            <p role="alert" className="text-sm text-destructive">
-              {errorDetail(qr.error, "No se pudo generar el QR.")}
-            </p>
-          )}
-          {qr.data?.qr_svg && (
-            <div className="h-40 w-40 [&>svg]:h-full [&>svg]:w-full">
-              {/* biome-ignore lint/security/noDangerouslySetInnerHtml: our own SVG, from the backend's QR generator (tools/ops/qr.py), never user-supplied markup. */}
-              <div dangerouslySetInnerHTML={{ __html: qr.data.qr_svg }} />
+    <Dialog open={invite !== null} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Código de invitación</DialogTitle>
+          <DialogDescription>
+            {invite?.note ||
+              "Comparte el código o el enlace para dar acceso a la demo."}
+          </DialogDescription>
+        </DialogHeader>
+        {invite && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2">
+              <span className="font-mono text-sm">{invite.code}</span>
+              <CopyButton value={invite.code} label="Copiar código" />
             </div>
-          )}
-        </>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          Configura DEMO_TELEGRAM_BOT_USERNAME para generar el enlace y el QR;
-          de momento solo hay código.
-        </p>
-      )}
-    </div>
+            {invite.telegram_link ? (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2">
+                  <span className="text-sm break-all">
+                    {invite.telegram_link}
+                  </span>
+                  <CopyButton
+                    value={invite.telegram_link}
+                    label="Copiar enlace"
+                  />
+                </div>
+                {qr.isError && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {errorDetail(qr.error, "No se pudo generar el QR.")}
+                  </p>
+                )}
+                {qr.isPending && (
+                  <p className="text-sm text-muted-foreground">Generando QR…</p>
+                )}
+                {qr.data?.qr_svg && (
+                  <div className="flex flex-col items-center gap-3">
+                    <div className="h-44 w-44 rounded-lg border bg-white p-2 [&_svg]:h-full [&_svg]:w-full">
+                      <div
+                        className="h-full w-full"
+                        // biome-ignore lint/security/noDangerouslySetInnerHtml: our own SVG, from the backend's QR generator (tools/ops/qr.py), never user-supplied markup.
+                        dangerouslySetInnerHTML={{ __html: qr.data.qr_svg }}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={handleDownloadQr}
+                    >
+                      <Download className="size-4" aria-hidden="true" />
+                      Descargar QR
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Configura DEMO_TELEGRAM_BOT_USERNAME para generar el enlace y el
+                QR; de momento solo hay código.
+              </p>
+            )}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
 export function DemoInvitesPage() {
+  const [onlyActive, setOnlyActive] = useState(false);
+  const [selectedInvite, setSelectedInvite] = useState<Invite | null>(null);
   const query = useInfiniteQuery({
     queryKey: qk.demoInvites(),
     ...LIVE_FIRST_PAGE,
@@ -226,6 +299,7 @@ export function DemoInvitesPage() {
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   });
   const invites = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const visibleInvites = onlyActive ? invites.filter(isActive) : invites;
   return (
     <div className="space-y-6">
       <PageHeader
@@ -233,7 +307,7 @@ export function DemoInvitesPage() {
         help="procedimientos/demo/"
         description="Acceso a la demo por código, sin tocar el .env del servidor."
       />
-      <CreateInviteForm />
+      <CreateInviteForm onCreated={(invite) => setSelectedInvite(invite)} />
       {query.isPending ? (
         <p>Cargando invitaciones…</p>
       ) : query.isError && !query.data ? (
@@ -251,55 +325,75 @@ export function DemoInvitesPage() {
           {query.isError && (
             <RefreshWarning onRetry={() => void query.refetch()} />
           )}
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {[
-                  "Nota",
-                  "Usos",
-                  "Caduca",
-                  "Estado",
-                  "Creada",
-                  "Código",
-                  "Acciones",
-                ].map((label) => (
-                  <TableHead key={label}>{label}</TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {invites.map((invite) => {
-                const s = status(invite);
-                return (
-                  <TableRow key={invite.id}>
-                    <TableCell>{invite.note || "—"}</TableCell>
-                    <TableCell>
-                      {invite.uses}/{invite.max_uses}
-                    </TableCell>
-                    <TableCell>
-                      {invite.expires_at ? (
-                        <TimeAgo date={invite.expires_at} />
-                      ) : (
-                        "Nunca"
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={s.variant}>{s.label}</Badge>
-                    </TableCell>
-                    <TableCell>
-                      <TimeAgo date={invite.created_at} />
-                    </TableCell>
-                    <TableCell>
-                      <InviteQr invite={invite} />
-                    </TableCell>
-                    <TableCell>
-                      <RevokeAction invite={invite} />
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+          <div className="flex items-center justify-between gap-4">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={onlyActive}
+                onChange={(event) => setOnlyActive(event.target.checked)}
+              />
+              Solo activas
+            </label>
+          </div>
+          {visibleInvites.length === 0 ? (
+            <EmptyState message="No hay invitaciones activas." />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {[
+                    "Nota",
+                    "Usos",
+                    "Caduca",
+                    "Estado",
+                    "Creada",
+                    "Código",
+                    "Acciones",
+                  ].map((label) => (
+                    <TableHead key={label}>{label}</TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visibleInvites.map((invite) => {
+                  const s = status(invite);
+                  return (
+                    <TableRow key={invite.id}>
+                      <TableCell>{invite.note || "—"}</TableCell>
+                      <TableCell>
+                        {invite.uses}/{invite.max_uses}
+                      </TableCell>
+                      <TableCell>
+                        {invite.expires_at ? (
+                          <TimeAgo date={invite.expires_at} />
+                        ) : (
+                          "Nunca"
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={s.variant}>{s.label}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        <TimeAgo date={invite.created_at} />
+                      </TableCell>
+                      <TableCell>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setSelectedInvite(invite)}
+                        >
+                          Ver código
+                        </Button>
+                      </TableCell>
+                      <TableCell>
+                        <RevokeAction invite={invite} />
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
         </>
       )}
       {query.hasNextPage && (
@@ -311,6 +405,10 @@ export function DemoInvitesPage() {
           Cargar más
         </Button>
       )}
+      <InviteQrDialog
+        invite={selectedInvite}
+        onOpenChange={(open) => !open && setSelectedInvite(null)}
+      />
     </div>
   );
 }

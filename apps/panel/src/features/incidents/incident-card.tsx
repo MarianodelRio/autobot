@@ -86,6 +86,7 @@ function DiscardAllButton({ incident }: { incident: Incident }) {
         title="Descartar todos"
         description={`Se descartarán ${incident.case_count} envíos ambiguos: no se reenviarán.`}
         confirmLabel="Descartar todos"
+        variant="destructive"
         onConfirm={() => mutation.mutate()}
       />
       {mutation.isError && (
@@ -169,14 +170,23 @@ function showText(incident: Incident): boolean {
   return !text.includes(incident.title) && !incident.title.includes(text);
 }
 
+const SEVERITY_BORDER: Record<string, string> = {
+  critical: "border-l-status-critical",
+  warning: "border-l-status-warning",
+  notice: "border-l-status-notice",
+  info: "border-l-status-notice",
+};
+
 export function IncidentCard({ incident }: { incident: Incident }) {
   // The only way to close an ambiguous-sends incident is acting on them.
   const [open, setOpen] = useState(incident.kind === "outbound_ambiguous");
   const delivery = DELIVERY_HINT[incident.delivery];
   const count = newSinceReview(incident.new_since_review);
   const withCases = incident.has_cases && incident.case_count > 0;
+  const severityBorder =
+    SEVERITY_BORDER[incident.severity] ?? "border-l-status-unknown";
   return (
-    <Card>
+    <Card className={`border-l-4 ${severityBorder}`}>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">

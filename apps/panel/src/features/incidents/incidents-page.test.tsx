@@ -197,19 +197,21 @@ function stubFetch({
 
 let lastClient: QueryClient | undefined;
 
-function renderPage() {
+function renderPage(initialEntry = "/incidencias") {
   const queryClient = new QueryClient();
   lastClient = queryClient;
+  const history = createMemoryHistory({ initialEntries: [initialEntry] });
   const router = createRouter({
     routeTree,
     context: { queryClient },
-    history: createMemoryHistory({ initialEntries: ["/incidencias"] }),
+    history,
   });
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return { router, history };
 }
 
 function reviewPath() {
@@ -767,4 +769,139 @@ test("the history shows how each one closed, handles info and unknown severities
   await user.click(screen.getByRole("button", { name: "Cargar más" }));
   expect(await screen.findByText("Cerrada h4", {}, WAIT)).toBeInTheDocument();
   expect(screen.getByText("Desconocido")).toBeInTheDocument();
+}, 10_000);
+
+test("paints a severity-colored left border on each incident card", async () => {
+  vi.stubGlobal(
+    "fetch",
+    stubFetch({
+      items: [
+        { ...incidents[0], id: "c1", severity: "critical", title: "Critica 1" },
+        { ...incidents[0], id: "w1", severity: "warning", title: "Alerta 1" },
+        { ...incidents[1], id: "n1", severity: "notice", title: "Aviso 1" },
+      ],
+    }),
+  );
+  renderPage();
+
+  const crit = (await screen.findByText("Critica 1", {}, WAIT)).closest(
+    '[data-slot="card"]',
+  );
+  const warn = screen.getByText("Alerta 1").closest('[data-slot="card"]');
+  const notice = screen.getByText("Aviso 1").closest('[data-slot="card"]');
+  expect(crit?.className).toContain("border-l-status-critical");
+  expect(warn?.className).toContain("border-l-status-warning");
+  expect(notice?.className).toContain("border-l-status-notice");
+}, 10_000);
+
+test("filters incidents by severity and tenant, syncing with URL search params", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    "fetch",
+    stubFetch({
+      items: [
+        {
+          ...incidents[0],
+          id: "i-crit",
+          severity: "critical",
+          tenant: "demo",
+          title: "Fallo critico demo",
+        },
+        {
+          ...incidents[1],
+          id: "i-warn",
+          severity: "warning",
+          tenant: null,
+          title: "Alerta plataforma",
+        },
+      ],
+    }),
+  );
+  const { history } = renderPage();
+
+  expect(
+    await screen.findByText("Fallo critico demo", {}, WAIT),
+  ).toBeInTheDocument();
+  expect(screen.getByText("Alerta plataforma")).toBeInTheDocument();
+
+  // Filter by severity
+  await user.click(screen.getByRole("button", { name: "Crítico" }));
+  await waitFor(() =>
+    expect(screen.queryByText("Alerta plataforma")).not.toBeInTheDocument(),
+  );
+  expect(screen.getByText("Fallo critico demo")).toBeInTheDocument();
+  expect(history.location.search).toContain("severity=critical");
+
+  // Filter by tenant (platform -> empty with severity=critical)
+  await user.selectOptions(screen.getByLabelText("Cliente"), "_platform");
+  expect(
+    await screen.findByText(/No hay incidencias que coincidan/),
+  ).toBeInTheDocument();
+  expect(history.location.search).toContain("tenant=_platform");
+
+  // Clear filters
+  const clearBtn = screen.getAllByRole("button", {
+    name: "Limpiar filtros",
+  })[0];
+  expect(clearBtn).toBeDefined();
+  await user.click(clearBtn as HTMLElement);
+  expect(await screen.findByText("Fallo critico demo")).toBeInTheDocument();
+  expect(screen.getByText("Alerta plataforma")).toBeInTheDocument();
+  expect(history.location.search).toBe("");
+}, 10_000);
+
+test("initializes filters from URL search params", async () => {
+  vi.stubGlobal(
+    "fetch",
+    stubFetch({
+      items: [
+        {
+          ...incidents[0],
+          id: "i-demo",
+          severity: "warning",
+          tenant: "demo",
+          title: "Incidencia demo",
+        },
+        {
+          ...incidents[1],
+          id: "i-other",
+          severity: "warning",
+          tenant: "otro",
+          title: "Incidencia otro",
+        },
+      ],
+    }),
+  );
+  renderPage("/incidencias?tenant=demo");
+
+  expect(
+    await screen.findByText("Incidencia demo", {}, WAIT),
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Incidencia otro")).not.toBeInTheDocument();
+}, 10_000);
+
+test("uses destructive confirmation dialogs for discard and discard-all", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    "fetch",
+    stubFetch({
+      items: [{ ...incidents[0], can_discard_all: true, case_count: 2 }],
+    }),
+  );
+  renderPage();
+
+  await user.click(
+    await screen.findByRole("button", { name: "Descartar todos" }, WAIT),
+  );
+  let dialog = await screen.findByRole("alertdialog");
+  expect(
+    within(dialog).getByRole("button", { name: "Descartar todos" }).className,
+  ).toContain("bg-destructive");
+  await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+
+  await user.click(screen.getByRole("button", { name: "Descartar" }));
+  dialog = await screen.findByRole("alertdialog");
+  expect(
+    within(dialog).getByRole("button", { name: "Descartar" }).className,
+  ).toContain("bg-destructive");
 }, 10_000);
