@@ -12,17 +12,57 @@ export type Status =
   | "onboarding"
   | "offboarded";
 
-const STATUS: Record<Status, { label: string; color: string }> = {
-  ok: { label: "Ok", color: "bg-status-ok" },
-  notice: { label: "Aviso", color: "bg-status-notice" },
-  warning: { label: "Alerta", color: "bg-status-warning" },
-  critical: { label: "Crítico", color: "bg-status-critical" },
-  unknown: { label: "Desconocido", color: "bg-status-unknown" },
-  info: { label: "Informativa", color: "bg-status-ok" },
-  active: { label: "Activo", color: "bg-status-ok" },
-  paused: { label: "Pausado", color: "bg-status-unknown" },
-  onboarding: { label: "En alta", color: "bg-status-notice" },
-  offboarded: { label: "De baja", color: "bg-status-unknown" },
+const STATUS: Record<Status, { label: string; color: string; tint: string }> = {
+  ok: {
+    label: "Ok",
+    color: "bg-status-ok",
+    tint: "bg-status-ok/10 border-status-ok/30",
+  },
+  notice: {
+    label: "Aviso",
+    color: "bg-status-notice",
+    tint: "bg-status-notice/10 border-status-notice/30",
+  },
+  warning: {
+    label: "Alerta",
+    color: "bg-status-warning",
+    tint: "bg-status-warning/10 border-status-warning/30",
+  },
+  critical: {
+    label: "Crítico",
+    color: "bg-status-critical",
+    tint: "bg-status-critical/10 border-status-critical/30",
+  },
+  unknown: {
+    label: "Desconocido",
+    color: "bg-status-unknown",
+    tint: "bg-status-unknown/10 border-status-unknown/30",
+  },
+  info: {
+    label: "Informativa",
+    color: "bg-status-notice",
+    tint: "bg-status-notice/10 border-status-notice/30",
+  },
+  active: {
+    label: "Activo",
+    color: "bg-status-ok",
+    tint: "bg-status-ok/10 border-status-ok/30",
+  },
+  paused: {
+    label: "Pausado",
+    color: "bg-status-unknown",
+    tint: "bg-status-unknown/10 border-status-unknown/30",
+  },
+  onboarding: {
+    label: "En alta",
+    color: "bg-status-notice",
+    tint: "bg-status-notice/10 border-status-notice/30",
+  },
+  offboarded: {
+    label: "De baja",
+    color: "bg-status-unknown",
+    tint: "bg-status-unknown/10 border-status-unknown/30",
+  },
 };
 
 export function StatusBadge({
@@ -33,11 +73,12 @@ export function StatusBadge({
   status: Status | (string & {});
   className?: string;
 }) {
-  const { label, color } = STATUS[status as Status] ?? STATUS.unknown;
+  const { label, color, tint } = STATUS[status as Status] ?? STATUS.unknown;
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs text-foreground",
+        "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium text-foreground",
+        tint,
         className,
       )}
     >

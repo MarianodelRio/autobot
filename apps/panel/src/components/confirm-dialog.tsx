@@ -19,6 +19,7 @@ export function ConfirmDialog({
   description,
   confirmLabel = "Confirmar",
   confirmText,
+  variant = "default",
   onConfirm,
 }: {
   open: boolean;
@@ -28,6 +29,7 @@ export function ConfirmDialog({
   confirmLabel?: string;
   /** If given, the action stays disabled until this exact text is typed. */
   confirmText?: string;
+  variant?: "default" | "destructive";
   onConfirm: () => void;
 }) {
   const [typed, setTyped] = useState("");
@@ -64,6 +66,7 @@ export function ConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel>Cancelar</AlertDialogCancel>
           <AlertDialogAction
+            variant={variant}
             disabled={confirmText !== undefined && typed !== confirmText}
             onClick={onConfirm}
           >
