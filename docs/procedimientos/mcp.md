@@ -61,6 +61,8 @@ conexión:
 claude mcp add-json --scope local autobot-prod '{"type":"http","url":"http://127.0.0.1:18000/api/panel/mcp","headersHelper":"echo \"{\\\"Authorization\\\": \\\"Bearer $(cat ~/.config/autobot/mcp-prod.token)\\\"}\"","alwaysLoad":true}'
 ```
 
+Claude Code solo ejecuta un `headersHelper` en un proyecto en el que ya has aceptado el diálogo
+de confianza: abre `claude` una vez ahí y acéptalo; si no, el servidor sale como no conectado.
 Cuando el token caduque basta con sustituir el fichero. Para que Claude no pueda leer el fichero
 del token, añade a tu `settings.json` de usuario:
 
