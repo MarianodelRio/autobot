@@ -34,6 +34,21 @@ describe("QueryState", () => {
     expect(screen.getByText("Cargando clientes…")).toBeInTheDocument();
   });
 
+  it("usa loadingFallback cuando se proporciona mientras está pendiente", () => {
+    render(
+      <QueryState
+        query={makeQuery({ isPending: true })}
+        loading="Cargando clientes…"
+        loadingFallback={<div data-testid="esqueleto">Esqueleto</div>}
+        error="Error"
+      >
+        {() => <div>contenido</div>}
+      </QueryState>,
+    );
+    expect(screen.getByTestId("esqueleto")).toBeInTheDocument();
+    expect(screen.queryByText("Cargando clientes…")).not.toBeInTheDocument();
+  });
+
   it("muestra ErrorState con reintento cuando falla sin datos", async () => {
     const refetch = vi.fn().mockResolvedValue(undefined);
     render(

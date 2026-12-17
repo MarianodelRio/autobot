@@ -17,6 +17,7 @@ export interface QueryLike<T> {
 export function QueryState<T>({
   query,
   loading,
+  loadingFallback,
   error,
   exactError,
   loadingClassName,
@@ -26,6 +27,7 @@ export function QueryState<T>({
 }: {
   query: QueryLike<T>;
   loading: string;
+  loadingFallback?: ReactNode;
   error: string;
   exactError?: boolean;
   loadingClassName?: string;
@@ -34,7 +36,7 @@ export function QueryState<T>({
   children: (data: T) => ReactNode;
 }) {
   if (query.isPending) {
-    return <p className={loadingClassName}>{loading}</p>;
+    return loadingFallback ?? <p className={loadingClassName}>{loading}</p>;
   }
   if (!query.data) {
     return (

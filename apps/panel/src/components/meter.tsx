@@ -28,11 +28,14 @@ export function Meter({
         aria-valuenow={value ?? undefined}
         aria-valuemin={0}
         aria-valuemax={100}
-        className="h-1 flex-1 rounded-full bg-muted"
+        className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"
       >
         {value !== null && (
           <div
-            className={cn("h-1 rounded-full", colorFor(value))}
+            className={cn(
+              "h-full rounded-full transition-[width]",
+              colorFor(value),
+            )}
             style={{ width: `${percent}%` }}
           />
         )}

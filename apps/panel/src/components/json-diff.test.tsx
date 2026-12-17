@@ -47,3 +47,16 @@ test("an array value that changed is compared as a whole, not element by element
   expect(screen.getByText('["09:00-13:00"]')).toBeInTheDocument();
   expect(screen.getByText('["09:00-14:00"]')).toBeInTheDocument();
 });
+
+test("usa tipografía monoespaciada y prefijos -/+ en los valores cambiados", () => {
+  const { container } = render(
+    <JsonDiff before={{ name: "A" }} after={{ name: "B" }} />,
+  );
+  const beforeEl = screen.getByText("A").closest("p");
+  const afterEl = screen.getByText("B").closest("p");
+  expect(beforeEl?.className).toContain("font-mono");
+  expect(beforeEl?.textContent).toBe("- A");
+  expect(afterEl?.className).toContain("font-mono");
+  expect(afterEl?.textContent).toBe("+ B");
+  expect(container.querySelector("code, .font-mono")).not.toBeNull();
+});

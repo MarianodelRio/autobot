@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { tenantsQueryOptions } from "@/lib/queries";
+import { cn } from "@/lib/utils";
 
 export function TenantSelect({
   value,
@@ -13,9 +14,10 @@ export function TenantSelect({
   const tenants = useQuery(tenantsQueryOptions());
   return (
     <select
-      className={
-        className ?? "rounded-md border bg-background px-3 py-2 text-sm"
-      }
+      className={cn(
+        "h-9 rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        className,
+      )}
       aria-label="Cliente"
       value={value}
       onChange={(event) => onChange(event.target.value)}

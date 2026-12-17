@@ -15,3 +15,18 @@ test("renders a dash and no fill when value is null", () => {
   expect(meter).not.toHaveAttribute("aria-valuenow");
   expect(screen.getByText("—")).toBeInTheDocument();
 });
+
+test("aplica colores de umbral ok, warning y critical sobre la pista muted", () => {
+  const { rerender } = render(<Meter label="CPU" value={50} />);
+  let meter = screen.getByRole("meter", { name: "CPU" });
+  expect(meter.className).toContain("bg-muted");
+  expect(meter.firstElementChild?.className).toContain("bg-status-ok");
+
+  rerender(<Meter label="CPU" value={75} />);
+  meter = screen.getByRole("meter", { name: "CPU" });
+  expect(meter.firstElementChild?.className).toContain("bg-status-warning");
+
+  rerender(<Meter label="CPU" value={90} />);
+  meter = screen.getByRole("meter", { name: "CPU" });
+  expect(meter.firstElementChild?.className).toContain("bg-status-critical");
+});

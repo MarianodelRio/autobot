@@ -41,3 +41,33 @@ test("without confirmText, the action is enabled right away", () => {
   );
   expect(screen.getByRole("button", { name: "Confirmar" })).toBeEnabled();
 });
+
+test("aplica la variante destructive al botón de confirmación cuando se solicita", () => {
+  const { rerender } = render(
+    <ConfirmDialog
+      open={true}
+      onOpenChange={vi.fn()}
+      title="Pausar"
+      onConfirm={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Confirmar" })).toHaveAttribute(
+    "data-variant",
+    "default",
+  );
+
+  rerender(
+    <ConfirmDialog
+      open={true}
+      onOpenChange={vi.fn()}
+      title="Revocar invitación"
+      variant="destructive"
+      confirmLabel="Revocar"
+      onConfirm={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Revocar" })).toHaveAttribute(
+    "data-variant",
+    "destructive",
+  );
+});
