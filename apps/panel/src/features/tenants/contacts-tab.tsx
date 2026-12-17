@@ -1,4 +1,8 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+} from "@tanstack/react-query";
 import { useState } from "react";
 import { api, unwrap } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -16,13 +20,29 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { STATUS_LABEL } from "@/features/activity/components/timeline";
+import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 import { downloadJson } from "@/lib/download";
 import { errorMessage } from "@/lib/errors";
-import { LIVE_FIRST_PAGE, qk } from "@/lib/queries";
+import { qk } from "@/lib/queries";
 import { useApiMutation } from "@/lib/use-api-mutation";
 
+function totalLabel(page: { total: number; term: string } | undefined) {
+  if (!page) return null;
+  const noun = page.term ? "resultado" : "contacto";
+  return `${page.total} ${noun}${page.total === 1 ? "" : "s"}`;
+}
+
 export function ContactsTab({ slug }: { slug: string }) {
+  // Another tenant is another list: no search, pending keystroke, open contact
+  // or previous page is carried over.
+  return <ContactList key={slug} slug={slug} />;
+}
+
+function ContactList({ slug }: { slug: string }) {
   const [search, setSearch] = useState("");
+  // What is asked for: the text of the field, once the typing stops.
+  const [term, setTerm] = useState("");
+  const debouncedTerm = useDebouncedCallback(setTerm, 300);
   const [selected, setSelected] = useState<string | null>(null);
   const [forgetOpen, setForgetOpen] = useState(false);
   const exportContact = useApiMutation({
@@ -44,16 +64,31 @@ export function ContactsTab({ slug }: { slug: string }) {
     },
   });
   const list = useInfiniteQuery({
-    queryKey: qk.contactsSearch(slug, search),
-    ...LIVE_FIRST_PAGE,
+    queryKey: qk.contactsSearch(slug, term),
+    // Every read of this list is audited: only when the operator asks for it
+    // (opening the tab, searching, «Cargar más»), never on a timer or on focus.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchOnMount: "always",
+    // Nothing kept after leaving: coming back reads (and audits) one page, not
+    // every page loaded before.
+    gcTime: 0,
     initialPageParam: "",
-    queryFn: ({ pageParam }) =>
-      unwrap(
+    queryFn: async ({ pageParam }) => {
+      const page = await unwrap(
         api.GET("/tenants/{slug}/contacts", {
-          params: { path: { slug }, query: { search, cursor: pageParam } },
+          params: {
+            path: { slug },
+            query: { search: term, cursor: pageParam },
+          },
         }),
-      ),
+      );
+      // The label of the total belongs to the list shown, not to the field.
+      return { ...page, term };
+    },
     getNextPageParam: (page) => page.next_cursor ?? undefined,
+    // The previous list stays while the next one loads.
+    placeholderData: keepPreviousData,
   });
   const detail = useQuery({
     queryKey: qk.contact(selected),
@@ -71,7 +106,10 @@ export function ContactsTab({ slug }: { slug: string }) {
         aria-label="Buscar contactos"
         placeholder="Buscar contactos"
         value={search}
-        onChange={(event) => setSearch(event.target.value)}
+        onChange={(event) => {
+          setSearch(event.target.value);
+          debouncedTerm(event.target.value);
+        }}
       />
       <QueryState
         query={list}
@@ -81,28 +119,42 @@ export function ContactsTab({ slug }: { slug: string }) {
         empty={<EmptyState message="No hay contactos." />}
       >
         {(data) => (
-          <ul>
-            {data.pages
-              .flatMap((page) => page.items)
-              .map((contact) => (
-                <li key={contact.id} className="border-b py-3">
-                  <button
-                    className="underline"
-                    type="button"
-                    onClick={() => setSelected(contact.id)}
-                  >
-                    {contact.display_name || contact.external_id}
-                  </button>{" "}
-                  · {contact.phone_e164 ?? contact.external_id}
-                </li>
-              ))}
-          </ul>
+          <>
+            <p className="text-sm text-muted-foreground">
+              {totalLabel(data.pages.at(-1))}
+            </p>
+            <ul>
+              {data.pages
+                .flatMap((page) => page.items)
+                .map((contact) => (
+                  <li key={contact.id} className="border-b py-3">
+                    <button
+                      className="underline"
+                      type="button"
+                      onClick={() => setSelected(contact.id)}
+                    >
+                      {contact.display_name || contact.external_id}
+                    </button>{" "}
+                    · {contact.phone_e164 ?? contact.external_id} ·{" "}
+                    {contact.last_activity_at ? (
+                      <>
+                        Última actividad{" "}
+                        <TimeAgo date={contact.last_activity_at} />
+                      </>
+                    ) : (
+                      "Sin actividad"
+                    )}
+                  </li>
+                ))}
+            </ul>
+          </>
         )}
       </QueryState>
-      {list.hasNextPage && (
+      {/* Not `hasNextPage`: it is false while the previous list is on screen. */}
+      {list.data?.pages.at(-1)?.next_cursor && (
         <Button
           variant="outline"
-          disabled={list.isFetchingNextPage}
+          disabled={list.isFetchingNextPage || list.isPlaceholderData}
           onClick={() => void list.fetchNextPage()}
         >
           Cargar más

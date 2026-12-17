@@ -1373,6 +1373,8 @@ export interface components {
             items: components["schemas"]["ContactOut"][];
             /** Next Cursor */
             next_cursor: string | null;
+            /** Total */
+            total: number;
         };
         /** ContainerOut */
         ContainerOut: {

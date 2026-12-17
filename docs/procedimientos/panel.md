@@ -30,8 +30,12 @@ en el menú «⋯» (ver [retencion-rgpd.md](retencion-rgpd.md)).
   abiertas. El resumen del dueño se carga a petición, porque puede consultar Calendar.
 - **Actividad:** las conversaciones de este cliente. «Envíos con error» la reduce a lo
   rechazado, sin confirmar o descartado: ahí siguen los envíos ya revisados en Incidencias.
-- **Contactos:** cada consulta queda auditada; desde aquí se exportan los datos de un
-  contacto o se le olvida (borrado irreversible).
+- **Contactos:** los más nuevos primero, de 50 en 50 («Cargar más»), con el total (de
+  resultados, al buscar) y la última actividad de cada uno. El buscador pregunta al dejar de
+  escribir. Cada consulta queda auditada, así que la lista no se refresca sola: se vuelve a pedir
+  al entrar en la pestaña (solo la primera página), al buscar, con «Recargar» y tras un cambio en
+  el cliente (olvidar un contacto, pausarlo…). Desde aquí se exportan los
+  datos de un contacto o se le olvida (borrado irreversible).
 
 ### Configuración del cliente
 
@@ -149,7 +153,7 @@ recuperación por email; todo se hace desde el portátil, por SSH:
 
 - **Recargar** (barra superior) vuelve a pedir los datos sin perder lo que estés
   escribiendo. Además, la mayoría de pantallas se refrescan solas cada 30 s con la pestaña
-  visible.
+  visible (la lista de contactos de un cliente, no).
 - Si un refresco falla, se quedan los últimos datos con el aviso «No se pudo actualizar».
 - Los resultados de «Comprobar» se conservan mientras la configuración siga en la misma
   versión; desaparecen al guardar un cambio.

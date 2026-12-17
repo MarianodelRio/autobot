@@ -58,6 +58,8 @@ def contact_out(contact: Contact) -> ContactOut:
 class ContactPage(Schema):
     items: list[ContactOut]
     next_cursor: str | None
+    # Contacts of the tenant (matches, with a search), whatever the page.
+    total: int
 
 
 class Exchange(Schema):
@@ -113,6 +115,7 @@ def contacts(
             | Q(phone_e164__icontains=search)
             | Q(external_id__icontains=search)
         )
+    total = qs.count()
     if cursor:
         at, rank, id = decode_cursor(cursor)
         if rank != 0:
@@ -125,6 +128,7 @@ def contacts(
         next_cursor=encode_cursor(page[-1].created_at, 0, str(page[-1].id))
         if len(rows) > limit
         else None,
+        total=total,
     )
 
 
