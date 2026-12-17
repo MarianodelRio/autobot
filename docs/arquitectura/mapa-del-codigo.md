@@ -83,7 +83,7 @@ El único paquete que importa Django.
 
 ## Panel: `apps/panel/`
 
-Contiene `Caddyfile`, `Dockerfile`, `openapi.json`, `package.json` y el código en `src/`.
+Contiene `Caddyfile`, `Dockerfile`, `openapi.json`, `package.json`, el módulo Go con el que se compila el Caddy de su imagen (`caddy/`) y el código en `src/`.
 
 - `src/routes/`: rutas (TanStack Router): `_app/` con las pantallas, `login.tsx`, `__root.tsx`.
 - `src/features/`: una carpeta por pantalla (`overview`, `tenants`, `onboarding`, `activity`, `data`, `demo-invites`, `incidents`, `logs`, `system`, `auth`).
