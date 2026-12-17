@@ -23,6 +23,7 @@ test("copies the value and confirms it", async () => {
 
   await user.click(button);
   expect(writeText).toHaveBeenCalledWith("hola");
+  expect(button).toHaveAttribute("title", "Copiado");
   expect(toast.success).toHaveBeenCalledWith("Copiado.");
 });
 

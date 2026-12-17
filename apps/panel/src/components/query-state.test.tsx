@@ -60,9 +60,9 @@ describe("QueryState", () => {
         {() => <div>contenido</div>}
       </QueryState>,
     );
-    expect(
-      screen.getByText("No se pudieron cargar los datos."),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "No se pudieron cargar los datos.",
+    );
     await userEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(refetch).toHaveBeenCalledTimes(1);
   });
