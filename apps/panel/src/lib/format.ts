@@ -12,10 +12,20 @@ const dateTimeFmt = dtf({
   minute: "2-digit",
   hourCycle: "h23",
 });
+const dateTimeSecondsFmt = dtf({
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
 const dateFmt = dtf({});
 
 export function formatDateTime(date: string | Date): string {
   return dateTimeFmt.format(new Date(date)).replace(", ", " ");
+}
+
+export function formatDateTimeSeconds(date: string | Date): string {
+  return dateTimeSecondsFmt.format(new Date(date)).replace(", ", " ");
 }
 
 export function formatDate(date: string | Date): string {

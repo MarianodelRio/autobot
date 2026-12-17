@@ -7,7 +7,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTimeSeconds } from "@/lib/format";
 
 function field(item: Record<string, unknown>, ...keys: string[]): string {
   for (const key of keys) {
@@ -33,7 +33,7 @@ export function LogDetailSheet({
             <SheetHeader>
               <SheetTitle>{field(item, "level") || "—"}</SheetTitle>
               <SheetDescription>
-                {formatDateTime(
+                {formatDateTimeSeconds(
                   field(item, "_time", "ts") || new Date().toISOString(),
                 )}{" "}
                 · {field(item, "service") || "—"}
