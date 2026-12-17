@@ -8,22 +8,19 @@ import pytest
 from django.test import Client
 
 from autobot.mcp import tokens
-from tests.platform.panel.conftest import (  # noqa: F401 (fixtures reexportadas)
-    HOST,
-    authed_client,
-    get,
-    next_otp,
-    post,
-    reauthed_client,
-    step_up,
-    user,
-)
+from tests.platform.panel import conftest as panel
+from tests.platform.panel.conftest import HOST
+
+# Las fixtures del panel no se ven desde este directorio: se reexportan.
+user = panel.user
+authed_client = panel.authed_client
+reauthed_client = panel.reauthed_client
 
 URL = "/api/panel/mcp"
 PROTOCOL = "2025-11-25"
 
 
-def new_token(user: Any, ttl: str = "12h", name: str = "portátil") -> tuple[Any, str]:
+def new_token(user: Any, ttl: tokens.Ttl = "12h", name: str = "portátil") -> tuple[Any, str]:
     return tokens.create(user_id=user.pk, name=name, ttl=ttl)
 
 
@@ -37,13 +34,8 @@ class McpClient:
         self.headers = {} if token is None else bearer(token)
 
     def raw(self, body: str, **headers: str) -> Any:
-        return self.client.post(
-            URL,
-            data=body,
-            content_type="application/json",
-            HTTP_HOST=HOST,
-            **{**self.headers, **headers},
-        )
+        extra: dict[str, Any] = {"HTTP_HOST": HOST, **self.headers, **headers}
+        return self.client.post(URL, data=body, content_type="application/json", **extra)
 
     def rpc(self, method: str, params: Any = None, id: Any = 1, **headers: str) -> Any:
         message: dict[str, Any] = {"jsonrpc": "2.0", "method": method}

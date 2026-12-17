@@ -59,8 +59,10 @@ def list_tokens(request: HttpRequest) -> list[McpTokenOut]:
 def create_token(
     request: HttpRequest, response: HttpResponse, payload: McpTokenIn
 ) -> McpTokenCreatedOut:
+    user_id = request.user.pk
+    assert user_id is not None  # PanelAuth
     username = request.user.get_username()
-    row, token = tokens.create(user_id=request.user.pk, name=payload.name, ttl=payload.ttl)
+    row, token = tokens.create(user_id=user_id, name=payload.name, ttl=payload.ttl)
     audit.record(
         actor=username,
         action="mcp_token.create",
@@ -70,7 +72,7 @@ def create_token(
         details={"ttl": payload.ttl},
     )
     response["Cache-Control"] = "no-store"
-    return McpTokenCreatedOut(**_out(row, username).dict(), token=token)
+    return McpTokenCreatedOut(**_out(row, username).model_dump(), token=token)
 
 
 @router.post("/mcp-tokens/{token_id}/revoke")

@@ -15,7 +15,7 @@ flowchart LR
     SRC --> CORE["core/<br/>contratos"]
     SRC --> INT["integrations/<br/>Google Calendar"]
     SRC --> PK["packs/<br/>salon · bus"]
-    SRC --> AB["autobot/<br/>Django: tenancy · runtime · channels<br/>owner · ops · panel · db"]
+    SRC --> AB["autobot/<br/>Django: tenancy · runtime · channels<br/>owner · ops · panel · mcp · db"]
     SRC --> CFG["config/ · tools/"]
 ```
 
@@ -68,6 +68,7 @@ El único paquete que importa Django.
 - `ops/`: observabilidad y operación: `/health`, logs, alertas, auditoría, el estado para el operador y su resumen diario, comprobaciones de workers, contenedores y estado del host.
 - `db/`: `router.py` (enrutado a `owner` de las tablas de auth) y `grants.py` (permisos de BD).
 - `panel/`: API del panel: `api.py`, `auth.py`, `routers/` (HTTP) y `services/` (lógica).
+- `mcp/`: MCP de solo lectura para el operador (ADR-034): `entry.py` (la ruta, lo único que carga `config/urls.py`), `server.py` (JSON-RPC), `auth.py` y `tokens.py`, `limits.py`, `output.py` y `tools/` (un módulo por herramienta, con su lista `TOOLS`).
 - `management/commands/`: comandos de `manage.py` (`tenant_config`, `apply_grants`, `owner_invite`, `telegram_set_webhook`, `dataset_library`…).
 - `migrations/`: `0001_squashed_0026_dataset_library.py` (las 26 primeras fusionadas, con las políticas RLS y las claves compuestas) y las siguientes desde `0027`; las aplicadas en producción no se editan.
 

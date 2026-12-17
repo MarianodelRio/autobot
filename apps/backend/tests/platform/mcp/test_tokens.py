@@ -14,7 +14,8 @@ from autobot.management.commands import panel_user
 from autobot.mcp import tokens
 from autobot.ops.logging import redact
 from autobot.ops.models import AuditEvent, McpToken
-from tests.platform.mcp.conftest import get, new_token, post
+from tests.platform.mcp.conftest import new_token
+from tests.platform.panel.conftest import get, post
 
 pytestmark = [pytest.mark.django_db(transaction=True, databases=["default", "owner"])]
 
@@ -125,7 +126,8 @@ def test_last_used_is_written_at_most_once_a_minute(user: Any) -> None:
         last_used_at=first - timedelta(seconds=61)
     )
     tokens.authenticate(plain)
-    assert McpToken.objects.using("owner").get(pk=row.pk).last_used_at > first
+    renewed = McpToken.objects.using("owner").get(pk=row.pk).last_used_at
+    assert renewed is not None and renewed > first
 
 
 def test_application_roles_cannot_read_the_table() -> None:
@@ -134,9 +136,7 @@ def test_application_roles_cannot_read_the_table() -> None:
     with connections["owner"].cursor() as cursor:
         for role in ("fp_app", "fp_readonly"):
             for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE"):
-                cursor.execute(
-                    "SELECT has_table_privilege(%s, 'mcp_token', %s)", [role, privilege]
-                )
+                cursor.execute("SELECT has_table_privilege(%s, 'mcp_token', %s)", [role, privilege])
                 assert cursor.fetchone() == (False,), (role, privilege)
 
 

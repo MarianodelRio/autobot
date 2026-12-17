@@ -35,6 +35,13 @@ def revoke_sessions(user: AbstractUser) -> int:
     return len(doomed)
 
 
+def revoked_details(sessions: int, mcp_tokens: int) -> dict[str, int]:
+    details = {"sessions_revoked": sessions}
+    if mcp_tokens:
+        details["mcp_tokens_revoked"] = mcp_tokens
+    return details
+
+
 def read_new_password() -> str:
     while True:
         password = getpass.getpass("Contraseña: ")
@@ -125,7 +132,7 @@ class Command(BaseCommand):
             summary=f"TOTP del usuario del panel restablecido: {username}",
             target_type="user",
             target_id=str(user.pk),
-            details={"sessions_revoked": revoked, "mcp_tokens_revoked": mcp_revoked},
+            details=revoked_details(revoked, mcp_revoked),
         )
         self._show_device_once(device)
 
@@ -141,5 +148,5 @@ class Command(BaseCommand):
             summary=f"Contraseña del usuario del panel cambiada: {username}",
             target_type="user",
             target_id=str(user.pk),
-            details={"sessions_revoked": revoked, "mcp_tokens_revoked": mcp_revoked},
+            details=revoked_details(revoked, mcp_revoked),
         )

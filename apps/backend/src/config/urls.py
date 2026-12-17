@@ -11,6 +11,7 @@ from django.urls import URLPattern, URLResolver, path
 
 from autobot.channels import views as webhooks
 from autobot.channels.demo.views import telegram_demo, whatsapp_demo
+from autobot.mcp.entry import mcp
 from autobot.ops.views import health, health_internal
 from autobot.owner.views import telegram_notify
 from autobot.panel.api import api
@@ -27,5 +28,7 @@ public: list[URLPattern | URLResolver] = [
 urlpatterns = (
     public
     + [path("health/internal", health_internal, name="health-internal")]
+    # Antes que la API: su último router recoge todo lo demás.
+    + [path("api/panel/mcp", mcp, name="mcp")]
     + [path("api/panel/", api.urls)]
 )
