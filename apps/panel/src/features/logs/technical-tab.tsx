@@ -86,12 +86,17 @@ export function TechnicalTab({
   const parentRef = useRef<HTMLDivElement>(null);
   const serviceEpochRef = useRef(0);
   const queryEpochRef = useRef(0);
+  const latestServiceFilterRef = useRef(filters.service);
+  const latestQueryFilterRef = useRef(filters.q);
+  latestServiceFilterRef.current = filters.service;
+  latestQueryFilterRef.current = filters.q;
   const lastDebouncedServiceRef = useRef<string | null>(null);
   const lastDebouncedQueryRef = useRef<string | null>(null);
 
   const debouncedService = useDebouncedCallback(
     (value: string, epoch: number) => {
       if (epoch !== serviceEpochRef.current) return;
+      if (value === latestServiceFilterRef.current) return;
       lastDebouncedServiceRef.current = value;
       onFilterChange({ service: value });
     },
@@ -100,6 +105,7 @@ export function TechnicalTab({
   const debouncedQuery = useDebouncedCallback(
     (value: string, epoch: number) => {
       if (epoch !== queryEpochRef.current) return;
+      if (value === latestQueryFilterRef.current) return;
       lastDebouncedQueryRef.current = value;
       onFilterChange({ q: value });
     },
@@ -111,6 +117,7 @@ export function TechnicalTab({
       lastDebouncedServiceRef.current = null;
       return;
     }
+    lastDebouncedServiceRef.current = null;
     serviceEpochRef.current += 1;
     setServiceText(filters.service);
   }, [filters.service]);
@@ -120,6 +127,7 @@ export function TechnicalTab({
       lastDebouncedQueryRef.current = null;
       return;
     }
+    lastDebouncedQueryRef.current = null;
     queryEpochRef.current += 1;
     setQueryText(filters.q);
   }, [filters.q]);

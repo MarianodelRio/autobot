@@ -215,3 +215,21 @@ test("synchronizes service and query inputs when URL filters change externally",
     expect(screen.getByLabelText("Texto")).toHaveValue("nuevo-error");
   });
 });
+
+test("shows empty state when there are no logs and applies quick range on click", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", stubFetch([]));
+  const { onFilterChange } = renderTab();
+
+  expect(
+    await screen.findByText("No hay logs en este rango."),
+  ).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "15 min" }));
+  expect(onFilterChange).toHaveBeenCalledOnce();
+  const arg = onFilterChange.mock.calls[0]?.[0] as Partial<TechnicalFilters>;
+  expect(arg.start).toBeTruthy();
+  expect(arg.end).toBeTruthy();
+  const diffMs = Date.parse(arg.end ?? "") - Date.parse(arg.start ?? "");
+  expect(Math.abs(diffMs - 15 * 60_000)).toBeLessThan(2_000);
+});

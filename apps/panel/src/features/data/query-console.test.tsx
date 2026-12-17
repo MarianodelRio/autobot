@@ -181,6 +181,22 @@ test("persists executed queries in history (max 15, deduplicated) and loads sele
   const historySelect = screen.getByLabelText("Historial de consultas");
   await user.selectOptions(historySelect, "SELECT 2");
   expect(screen.getByLabelText("sql")).toHaveValue("SELECT 2");
+
+  // Re-running an existing query moves it to the top without duplicating
+  await user.click(screen.getByRole("button", { name: /Ejecutar/ }));
+  await screen.findByText("0 filas");
+  const deduped = JSON.parse(localStorage.getItem(SQL_HISTORY_KEY) ?? "[]");
+  expect(deduped).toHaveLength(15);
+  expect(deduped[0]).toBe("SELECT 2");
+  expect(deduped.filter((item: string) => item === "SELECT 2")).toHaveLength(1);
+});
+
+test("tolerates corrupt localStorage history without crashing", () => {
+  localStorage.setItem(SQL_HISTORY_KEY, "{no-json");
+  vi.stubGlobal("fetch", stubFetch());
+  renderControlledConsole("SELECT 1");
+
+  expect(screen.getByLabelText("Historial de consultas")).toBeDisabled();
 });
 
 test("loads a read-only snippet into the editor without executing it", async () => {
@@ -212,15 +228,18 @@ test("keeps result table header sticky and opens cell viewer for JSON and long t
     stubFetch({
       columns: [
         { name: "meta", type: "jsonb" },
+        { name: "json_texto", type: "text" },
         { name: "detalle", type: "text" },
         { name: "corto", type: "text" },
       ],
-      rows: [[{ ok: true, nested: [1, 2] }, longText, "hola"]],
+      rows: [[{ ok: true, nested: [1, 2] }, '{"k":"v"}', longText, "hola"]],
       truncated: false,
       duration_ms: 4,
     }),
   );
-  renderControlledConsole("SELECT meta, detalle, corto FROM ejemplo");
+  renderControlledConsole(
+    "SELECT meta, json_texto, detalle, corto FROM ejemplo",
+  );
 
   await user.click(screen.getByRole("button", { name: /Ejecutar/ }));
   await screen.findByText("1 filas");
@@ -232,7 +251,7 @@ test("keeps result table header sticky and opens cell viewer for JSON and long t
   // Short text is not a viewer button
   expect(screen.getByText("hola").closest("button")).toBeNull();
 
-  // JSON cell opens dialog with pretty-printed JSON and CopyButton
+  // JSON object cell opens dialog with pretty-printed JSON and CopyButton
   await user.click(
     screen.getByRole("button", { name: /Ver contenido completo de meta/i }),
   );
@@ -243,6 +262,19 @@ test("keeps result table header sticky and opens cell viewer for JSON and long t
   ).toBeInTheDocument();
   expect(dialog.querySelector("pre")?.textContent).toBe(
     JSON.stringify({ ok: true, nested: [1, 2] }, null, 2),
+  );
+
+  await user.keyboard("{Escape}");
+
+  // JSON string cell also pretty-prints in the viewer
+  await user.click(
+    screen.getByRole("button", {
+      name: /Ver contenido completo de json_texto/i,
+    }),
+  );
+  const jsonStrDialog = await screen.findByRole("dialog");
+  expect(jsonStrDialog.querySelector("pre")?.textContent).toBe(
+    JSON.stringify({ k: "v" }, null, 2),
   );
 
   await user.keyboard("{Escape}");

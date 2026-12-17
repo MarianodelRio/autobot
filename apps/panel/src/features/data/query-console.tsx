@@ -25,7 +25,7 @@ const LONG_CELL_THRESHOLD = 120;
 export const SQL_SNIPPETS: readonly { label: string; sql: string }[] = [
   {
     label: "Negocios activos",
-    sql: "SELECT slug, name, pack, status FROM tenant ORDER BY slug LIMIT 50",
+    sql: "SELECT slug, name, pack, status FROM tenant WHERE status = 'active' ORDER BY slug LIMIT 50",
   },
   {
     label: "Últimos eventos recibidos",
@@ -83,12 +83,17 @@ function readSqlHistory(): string[] {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(
-        (item): item is string =>
-          typeof item === "string" && item.trim().length > 0,
-      )
-      .slice(0, MAX_SQL_HISTORY);
+    const seen = new Set<string>();
+    const unique: string[] = [];
+    for (const item of parsed) {
+      if (typeof item !== "string") continue;
+      const trimmed = item.trim();
+      if (!trimmed || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      unique.push(trimmed);
+      if (unique.length >= MAX_SQL_HISTORY) break;
+    }
+    return unique;
   } catch {
     return [];
   }
@@ -178,7 +183,7 @@ export function QueryConsole({
   });
   const result = run.data;
   const selectClass =
-    "max-w-xs rounded-md border bg-background px-2.5 py-1.5 text-sm";
+    "h-9 max-w-xs rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50";
 
   return (
     <div className="space-y-3">
