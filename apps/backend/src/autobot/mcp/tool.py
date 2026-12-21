@@ -23,6 +23,10 @@ class QuotingError(Exception):
     """Un error de herramienta cuyo mensaje puede citar datos (lo escrito por terceros):
     el servidor lo entrega dentro del bloque de datos."""
 
+    def __init__(self, message: str) -> None:
+        self.message = message
+        super().__init__(message)
+
 
 @dataclass(frozen=True)
 class Tool:

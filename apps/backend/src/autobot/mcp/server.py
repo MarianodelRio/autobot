@@ -187,9 +187,9 @@ def _run(tool: Tool, raw: Any) -> tuple[str, bool]:
                 data = tool.run(arguments)
         return output.render(data, output.header(now, note)), False
     except QuotingError as error:
-        return output.render({"error": str(error)}, output.header(timezone.now())), True
+        return output.render({"error": error.message}, output.header(timezone.now())), True
     except limits.Refused as error:
-        return str(error), True
+        return error.message, True
     except StoreError as error:
         return error.message[: output.MAX_CHARS], True
     except Http404:

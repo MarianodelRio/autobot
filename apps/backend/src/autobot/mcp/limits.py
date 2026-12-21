@@ -27,6 +27,10 @@ _slots = threading.BoundedSemaphore(MAX_CONCURRENT)
 class Refused(Exception):
     """La herramienta no se ejecuta; el mensaje se enseña al agente."""
 
+    def __init__(self, message: str) -> None:
+        self.message = message
+        super().__init__(message)
+
 
 def check_maintenance(now: datetime) -> str | None:
     """Se niega si `containers.json` vigente marca mantenimiento. Devuelve un aviso para
