@@ -1,0 +1,113 @@
+change: CHG-8
+design_digest: sha256:75b32634e4a6a71b167d4eeaff15b8d23b09fc148df2c7fc82c7788a21f1cf54
+tasks:
+- id: CHG-8.1
+  title: Horario del evento especial unido al horario normal en la reserva, con sus
+    tests
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/packs/salon/config.py
+  - apps/backend/tests/packs/salon/test_config.py
+  brief: 'Cambia SalonConfig.spans() (config.py:242) para que, con event=False, el
+    resultado sea la unión
+
+    de las franjas normales del día (tras el cierre por festivo) con special_event.days.get(day,
+    [])
+
+    cuando special_event.active es verdadero; si el evento tiene franjas ese día,
+    ignora el cierre
+
+    por festivo. event=True no cambia. Lee primero config.py (SpecialEvent, HolidaysConfig)
+    y
+
+    slots.py (compute_slots, para confirmar que no hace falta tocarlo). Añade los
+    tests en
+
+    test_config.py (unidad sobre spans()). Lee (sin modificar; están fuera del scope
+    de esta tarea)
+
+    test_salon_hardening.py y test_sweep.py por si ya tocan special_event y sus fixtures
+    sirven de
+
+    referencia. Evita cambiar la firma de spans() o el contrato de event=True.
+
+    '
+  integrate: pr
+  acceptance:
+    AC-01: bash -c 'cd apps/backend && uv run pytest tests/packs/salon/test_config.py
+      -k test_spans_event_opens_closed_day'
+    AC-02: bash -c 'cd apps/backend && uv run pytest tests/packs/salon/test_config.py
+      -k test_spans_event_extends_open_day'
+    AC-03: bash -c 'cd apps/backend && uv run pytest tests/packs/salon/test_config.py
+      -k test_spans_event_overrides_holiday'
+    AC-04: bash -c 'cd apps/backend && uv run pytest tests/packs/salon/test_config.py
+      -k test_spans_inactive_no_change'
+    AC-05: bash -c 'cd apps/backend && uv run pytest tests/packs/salon/test_config.py
+      -k test_spans_event_mode_unchanged'
+- id: CHG-8.2
+  title: Caché TTL de disponibilidad en booking.py, con invalidación en escritura
+    y sus tests
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/packs/salon/booking.py
+  - apps/backend/src/packs/salon/conversation.py
+  - apps/backend/tests/packs/salon/test_booking.py
+  - apps/backend/tests/packs/salon/conftest.py
+  brief: 'Añade una TTLCache en memoria (get/set/invalidate, con lock) en booking.py,
+    clave
+
+    (calendar_id, day), que envuelve solo la lectura de availability() (línea 46,
+    cuando busy es
+
+    None). available_days() (línea 88) y reserve() (línea 139) siguen llamando a list_events
+
+    directamente, sin caché — no las toques. El TTL se mide con ctx.clock.now(), nunca
+    con
+
+    time.time()/monotonic(), para que el test de expiración use FixedClock.advance()
+    sin sleep
+
+    real. Añade invalidate_day(ctx, day) y llámala tras insert_event en reserve()
+    (línea 171) y,
+
+    desde conversation.py, tras los dos cancel_event (líneas 211 y 290, con la fecha
+    que esas
+
+    funciones ya tienen disponible). Añade en tests/packs/salon/conftest.py una fixture
+    autouse
+
+    que sustituya la caché de booking.py por una nueva antes de cada test — mismo
+    patrón que
+
+    WindowLimiter en tests/conftest.py:187,225 — para que no se filtren entradas entre
+    tests que
+
+    comparten el calendar_id fijo de fixtures/config_original.yaml. Lee primero booking.py
+
+    completo, las líneas de conversation.py alrededor de cancel() y create(), y cómo
+
+    tests/conftest.py resetea WindowLimiter. Añade los tests en test_booking.py (hits/misses
+    con
+
+    un cliente simulado que cuenta llamadas, invalidación tras escritura, expiración
+    por TTL con
+
+    FixedClock). No toques integrations/google_calendar/ ni test_salon_concurrency.py:
+    solo
+
+    ejecútalo para confirmar que sigue en verde.
+
+    '
+  integrate: pr
+  acceptance:
+    AC-06: bash -c 'cd apps/backend && uv run pytest tests/packs/salon/test_booking.py
+      -k test_availability_cache_hit'
+    AC-07: bash -c 'cd apps/backend && uv run pytest tests/packs/salon/test_booking.py
+      -k test_availability_cache_invalidated_on_write'
+    AC-08: bash -c 'cd apps/backend && uv run pytest tests/packs/salon/test_booking.py
+      -k test_availability_cache_expires_after_ttl'
+    AC-09: bash -c 'cd apps/backend && uv run pytest tests/packs/salon/test_salon_concurrency.py'
