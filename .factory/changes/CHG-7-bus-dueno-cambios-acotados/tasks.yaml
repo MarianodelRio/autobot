@@ -1,0 +1,268 @@
+change: CHG-7
+design_digest: sha256:b7772364bcd096f9505ec21274d342fe009cb19bcbea8a6765b27c4a10f37493
+tasks:
+- id: CHG-7.1
+  title: Mecanismo no_festivo en el motor de bus
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/packs/bus/modelo.py
+  - apps/backend/src/packs/bus/formato/especiales.py
+  - apps/backend/src/packs/bus/calendario.py
+  - apps/backend/src/packs/bus/loader.py
+  - apps/backend/src/packs/bus/query.py
+  - apps/backend/tests/packs/bus/**
+  brief: 'Añade el campo `no_festivo` (líneas) a un especial: para esas líneas, esas
+    fechas, la clase
+
+    de día es la del día de la semana real aunque sea festivo general. Solo válido
+    para una línea
+
+    cuyo estado efectivo en ese especial sea `habitual` (ausente de `lineas`, o declarada
+
+    `habitual`); combinarlo con otro estado es error de validación. Lee ADR-032,
+
+    `formato/especiales.py` (validación de `lineas`), `calendario.clase_dia_linea`
+    y cómo
+
+    `loader.py` calcula `festivos_por_linea`/`calcular_festivos_por_linea` para construir
+    el
+
+    índice simétrico (`no_festivo_por_linea`), consumido en `query.py` donde hoy llama
+    a
+
+    `clase_dia_linea` (línea ~398). Toca el motor puro, no el bot: tests unitarios
+    del motor, no
+
+    escenario. No depende de nada: es la pieza de motor, independiente del resto del
+    cambio.
+
+    '
+  acceptance:
+    AC-02: uv run --project apps/backend pytest apps/backend/tests/packs/bus -k no_festivo
+    AC-03: uv run --project apps/backend pytest apps/backend/tests/packs/bus -k especial
+- id: CHG-7.2
+  title: Catálogo de acciones acotadas en el contrato Pack, y las dos de bus
+  depends_on:
+  - CHG-7.1
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/core/pack.py
+  - apps/backend/src/packs/bus/owner_actions.py
+  - apps/backend/src/packs/bus/pack.py
+  - apps/backend/tests/packs/bus/**
+  brief: 'Añade a `Pack` el campo opcional `owner_actions` (tupla vacía por defecto)
+    con los tipos de
+
+    paso genéricos (objetivo, fecha, texto_corto, confirmar), copiando el estilo de
+
+    `SummaryHook`/`PackContext` (no importar Django aquí). Implementa en `packs/bus`
+    las dos
+
+    acciones (anular por pueblo, festivo→normal por pueblo) como funciones puras que
+    resuelven
+
+    pueblo→líneas con `Horarios.lineas_pueblos` y devuelven el texto YAML de
+
+    `especiales/<id>.yaml` a escribir, con id determinista `dueno-<accion>-<pueblo_id>-<fecha>`
+
+    (nunca aleatorio: lo necesita la idempotencia de AC-08). Lee `formato/especiales.py`
+    para los
+
+    límites y el formato exactos. No toca `autobot/owner/` todavía: se prueba con
+    tests de pack
+
+    normales (construir el YAML y validarlo con `formato.validar`), sin bot ni base
+    de datos.
+
+    '
+  acceptance:
+    AC-01: uv run --project apps/backend pytest apps/backend/tests/packs/bus -k owner_actions
+    AC-06:
+      check: test
+- id: CHG-7.3
+  title: Registro y escritura de cambios acotados del dueño
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/autobot/tenancy/models.py
+  - apps/backend/src/autobot/owner/actions.py
+  - apps/backend/src/autobot/db/grants.py
+  - apps/backend/src/autobot/migrations/**
+  - apps/backend/tests/platform/tenancy/**
+  brief: 'Modelo `OwnerBoundedChange` (`owner_bounded_change`, sin RLS, mismo motivo
+    que
+
+    `tenant_dataset_version`: tenant, pack, acción, pueblo, fecha, motivo, id de especial,
+
+    versión de dataset, `reverted_at` nulo) y el servicio que, dado el texto YAML
+    de un especial a
+
+    añadir o quitar, reconstruye los ficheros del dataset vigente
+
+    (`store/datasets.py:latest_version`) y llama a `import_dataset` con un `actor`
+    que identifica
+
+    al dueño sin su teléfono ni nombre. Incluye revertir (reconstruye sin el especial,
+    nueva
+
+    versión, marca `reverted_at`). No depende de CHG-7.1/7.2: es un servicio de escritura
+
+    genérico que recibe YAML ya construido, no conoce `no_festivo` ni las acciones
+    de `bus`.
+
+    Migración en `apps/backend/src/autobot/migrations/` (una sola carpeta para toda
+    la app).
+
+    Añade la tabla a `SENSITIVE_TABLES`/`AGENTS.md` y pasa `apply_grants`. Requiere
+    aprobación
+
+    humana explícita de la migración (categoría RLS/roles) antes de `task finish`.
+
+    '
+  verification:
+    owner_bounded_change: uv run --project apps/backend pytest apps/backend/tests/platform/tenancy
+      -k owner_bounded_change
+  acceptance:
+    AC-04:
+      verification: owner_bounded_change
+    AC-07:
+      verification: owner_bounded_change
+    AC-08:
+      verification: owner_bounded_change
+- id: CHG-7.4
+  title: Motor de diálogo guiado con estado en el bot de dueños
+  depends_on:
+  - CHG-7.2
+  - CHG-7.3
+  complexity: complex
+  review: true
+  scope:
+  - apps/backend/src/autobot/owner/dialog.py
+  - apps/backend/src/autobot/owner/inbox.py
+  - apps/backend/src/autobot/owner/menu.py
+  - apps/backend/src/autobot/runtime/models.py
+  - apps/backend/src/autobot/db/grants.py
+  - apps/backend/src/autobot/migrations/**
+  - apps/backend/tests/platform/owner/**
+  brief: 'Modelo `OwnerDialogState` (`owner_dialog_state`, sin RLS, estilo `OwnerLink`/`OwnerEvent`:
+
+    `chat_id`, `tenant_id` nulo hasta elegido, `pack`, `action_id`, `step`, `collected`
+    JSON,
+
+    `expires_at`) y migración en `apps/backend/src/autobot/migrations/`. El motor
+    es genérico
+
+    sobre los tipos de paso que define CHG-7.2 (no sabe qué es un pueblo); si el chat
+    sigue a más
+
+    de un tenant, el primer paso es elegir negocio (AC-09). Modifica `owner/inbox.py:_process`
+
+    para mirar primero si hay un diálogo abierto antes de tratar el mensaje como payload
+    de menú;
+
+    `owner/menu.py` añade las acciones del catálogo de los tenants del chat (igual
+    que ya combina
+
+    `OPERATOR_MENU`/`MENU`). Cubre cancelar a medias y expiración. Lee `inbox.py`
+    entero antes de
+
+    tocarlo: el orden de "marcar el evento antes de responder" no se puede romper
+    (retries). Añade
+
+    la tabla a `SENSITIVE_TABLES`/`AGENTS.md`, pasa `apply_grants` y requiere la misma
+    aprobación
+
+    humana explícita de RLS/roles que CHG-7.3.
+
+    '
+  verification:
+    dialog: uv run --project apps/backend pytest apps/backend/tests/platform/owner
+      -k dialog
+  acceptance:
+    AC-05:
+      verification: dialog
+    AC-09:
+      verification: dialog
+- id: CHG-7.5
+  title: 'Mis cambios: listar y revertir en el menú del dueño'
+  depends_on:
+  - CHG-7.3
+  - CHG-7.4
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/autobot/owner/menu.py
+  - apps/backend/src/autobot/owner/actions.py
+  - apps/backend/tests/platform/owner/**
+  brief: 'Opción de menú de una sola pantalla (sin pasos ni estado): lista (hasta
+    `MAX_LIST_ROWS`) los
+
+    cambios acotados vigentes (`reverted_at` nulo, fecha futura) del negocio del chat;
+    el payload
+
+    de cada fila lleva el id del cambio y revierte directo al pulsarla, usando el
+    servicio de
+
+    CHG-7.3; no es un diálogo guiado, no necesita el motor de CHG-7.4. Depende de
+    CHG-7.4 solo
+
+    por orden (ambas tocan `owner/menu.py`: añade la opción "Mis cambios" después
+    de que CHG-7.4
+
+    haya añadido las acciones del catálogo, para no pisarse). Sigue el patrón de
+
+    `menu.py:MENU`/`MenuOption` para la opción nueva.
+
+    '
+  acceptance:
+    AC-04: uv run --project apps/backend pytest apps/backend/tests/platform/owner
+      -k mis_cambios
+- id: CHG-7.6
+  title: Escenario de conversación y documentación
+  depends_on:
+  - CHG-7.4
+  - CHG-7.5
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/tests/platform/owner/**
+  - apps/backend/tests/packs/bus/**
+  - docs/arquitectura/bot-de-duenos.md
+  - docs/referencia/packs/bus.md
+  - docs/arquitectura/adr/**
+  - AGENTS.md
+  brief: 'Dos escenarios: el flujo del dueño de extremo a extremo (ambas acciones,
+    revertir, cancelar a
+
+    medias) en `apps/backend/tests/platform/owner/`, extendiendo `test_owner_bot.py`
+    o un fichero
+
+    hermano con el mismo arnés de webhook real; y, en `apps/backend/tests/packs/bus/
+
+    test_escenarios.py` (arnés `Conversation`, canal de cliente, obligatorio para
+    todo cambio de
+
+    flujo de un pack), que un cliente ve `sin_servicio` o el horario normal tras un
+    cambio
+
+    acotado. Documenta en `bot-de-duenos.md` y en la referencia de `bus.md`; registra
+    el ADR del
+
+    diálogo con estado + `no_festivo`; añade `owner_dialog_state` y `owner_bounded_change`
+    a la
+
+    lista de tablas sin RLS de `AGENTS.md`.
+
+    '
+  verification:
+    escenario_dueno: uv run --project apps/backend pytest apps/backend/tests/packs/bus
+      -k escenario_dueno
+  acceptance:
+    AC-01:
+      verification: escenario_dueno
+    AC-02:
+      verification: escenario_dueno
