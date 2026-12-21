@@ -396,7 +396,9 @@ def _tramos_normales(
         return None
 
     clase, festivo_local = calendario_servicio.clase_dia_linea(
-        info, horarios.festivos_por_linea.get(linea.id, {})
+        info,
+        horarios.festivos_por_linea.get(linea.id, {}),
+        horarios.no_festivo_por_linea.get(linea.id, frozenset()),
     )
 
     estado = linea.dias.get(temporada.nombre, {}).get(clase)

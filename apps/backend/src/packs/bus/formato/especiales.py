@@ -32,7 +32,7 @@ ESTADOS_LINEA = {"horario", "refuerzo", "sin_servicio", "sin_datos", "habitual"}
 ESTADOS_CON_TABLA = {"horario", "refuerzo"}
 
 CAMPOS_ESPECIAL_OBLIGATORIOS = {"nombre", "fechas", "resto", "lineas"}
-CAMPOS_ESPECIAL_PERMITIDOS = CAMPOS_ESPECIAL_OBLIGATORIOS | {"horarios"}
+CAMPOS_ESPECIAL_PERMITIDOS = CAMPOS_ESPECIAL_OBLIGATORIOS | {"horarios", "no_festivo"}
 CAMPOS_TABLA_ESPECIAL_OBLIGATORIOS = {"linea", "tabla"}
 
 
@@ -143,6 +143,48 @@ def _validar_lineas(
             continue
         estados[lid] = estado
     return estados, invalidas
+
+
+def _validar_no_festivo(
+    datos: dict[str, Any],
+    path: Path,
+    ids_lineas: set[str],
+    estados_linea: dict[str, str],
+    invalidas: set[str],
+    resto: str,
+    errores: list[str],
+) -> frozenset[str]:
+    """Líneas que en las fechas del especial usan la clase del día de la semana
+    real aunque sea festivo. Solo válido cuando el estado efectivo de la línea
+    en este especial es `habitual`."""
+    if "no_festivo" not in datos or datos["no_festivo"] is None:
+        return frozenset()
+    raw = datos["no_festivo"]
+    if not isinstance(raw, list):
+        errores.append(f"{path}: 'no_festivo' debe ser una lista de líneas")
+        return frozenset()
+    resultado: set[str] = set()
+    for entrada in raw:
+        if not isinstance(entrada, str):
+            errores.append(f"{path}: 'no_festivo' contiene un id de línea inválido '{entrada}'")
+            continue
+        if entrada not in ids_lineas:
+            errores.append(f"{path}: 'no_festivo' referencia una línea desconocida '{entrada}'")
+            continue
+        if entrada in resultado:
+            errores.append(f"{path}: 'no_festivo' repite la línea '{entrada}'")
+            continue
+        if entrada in invalidas:
+            continue  # ya tiene su error en 'lineas'; no arrastrar uno secundario
+        estado_efectivo = estados_linea.get(entrada, resto)
+        if estado_efectivo != "habitual":
+            errores.append(
+                f"{path}: 'no_festivo' incluye la línea '{entrada}' cuyo estado efectivo "
+                f"es '{estado_efectivo}', no 'habitual'"
+            )
+            continue
+        resultado.add(entrada)
+    return frozenset(resultado)
 
 
 def _etiqueta_tabla(path: Path, lid: str, indice: int, total: int) -> str:
@@ -368,6 +410,16 @@ def _validar_especial(
         avisos,
     )
 
+    no_festivo = _validar_no_festivo(
+        datos,
+        path,
+        ids_lineas,
+        estados_linea,
+        invalidas,
+        resto,
+        errores,
+    )
+
     especial = Especial(
         id=eid,
         nombre=nombre,
@@ -376,6 +428,7 @@ def _validar_especial(
         lineas=estados_linea,
         tablas=tuple(tablas_resultado.tablas),
         viajes=tuple(tablas_resultado.viajes),
+        no_festivo=no_festivo,
     )
     return especial, invalidas
 
@@ -422,7 +475,7 @@ def validar_especiales(
             continue
         for fecha in especial.fechas:
             for lid in ids_lineas - invalidas:
-                if especial.estado(lid) == "habitual":
+                if not especial.afecta(lid):
                     continue
                 clave = (lid, fecha)
                 previo = ocupacion.get(clave)

@@ -367,6 +367,38 @@ def test_clase_dia_linea_con_festivo_general_y_local_devuelve_ambos() -> None:
     assert calendario.clase_dia_linea(info, {}) == ("festivos", None)
 
 
+def test_clase_dia_linea_no_festivo_en_festivo_general_usa_dia_semana() -> None:
+    # 12/10/2026 es lunes festivo general; 01/05/2027 es sábado festivo general.
+    lunes_festivo = date(2026, 10, 12)
+    sabado_festivo = date(2027, 5, 1)
+    info_lunes = calendario.info_dia(CAL_REAL, lunes_festivo)
+    info_sabado = calendario.info_dia(CAL_REAL, sabado_festivo)
+    assert info_lunes.es_festivo is True and info_lunes.dia_semana == "lunes"
+    assert info_sabado.es_festivo is True and info_sabado.dia_semana == "sabado"
+
+    assert calendario.clase_dia_linea(info_lunes, {}, frozenset({lunes_festivo})) == ("lunes", None)
+    assert calendario.clase_dia_linea(info_sabado, {}, frozenset({sabado_festivo})) == (
+        "sabado",
+        None,
+    )
+
+
+def test_clase_dia_linea_no_festivo_en_festivo_local_usa_dia_semana() -> None:
+    fecha = date(2026, 10, 24)  # sábado
+    info = calendario.info_dia(CAL_REAL, fecha)
+    locales = {fecha: ("San Rafael", "riomayor")}
+    assert calendario.clase_dia_linea(info, locales, frozenset({fecha})) == ("sabado", None)
+
+
+def test_clase_dia_linea_no_festivo_otra_fecha_no_afecta() -> None:
+    fecha = date(2026, 10, 12)  # lunes festivo general
+    info = calendario.info_dia(CAL_REAL, fecha)
+    assert calendario.clase_dia_linea(info, {}, frozenset({date(2026, 11, 1)})) == (
+        "festivos",
+        None,
+    )
+
+
 FESTIVOS_LOCALES_BASE = (
     CALENDARIO_VALIDO + "festivos_locales:\n  pueblo-a:\n    10/10/2026: Fiesta de A\n"
 )
