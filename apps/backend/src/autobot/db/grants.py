@@ -35,6 +35,9 @@ SENSITIVE_TABLES: tuple[str, ...] = (
     # The suppression ledger (ADR-019): ids and keyed hashes only, but a record of whose
     # data was erased; not for the SQL console.
     "privacy_suppression",
+    # `reason` carries whatever the owner typed as a free-text motive for their change;
+    # not for the SQL console, same reasoning as `audit_event`.
+    "owner_bounded_change",
 )
 # Config tables (ADR-009): fp_app keeps SELECT, but only fp_owner (the panel, the
 # commands) writes.
@@ -43,6 +46,7 @@ CONFIG_TABLES: tuple[str, ...] = (
     "tenant_dataset_version",
     "tenant_secret",
     "config_revision",
+    "owner_bounded_change",
 )
 # `config_follower` (ADR-030) is deliberately NOT in CONFIG_TABLES: every booted process
 # writes its own row as fp_app (the base grant above gives SELECT, INSERT, UPDATE and DELETE;
