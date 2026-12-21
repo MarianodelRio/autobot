@@ -4,6 +4,7 @@ representa el fichero ni qué pack lo ha generado (eso es de `core/pack.py`/`pac
 CHG-7.1/7.2): aquí se prueba con el pack `toy` y un dataset cualquiera."""
 
 from datetime import date
+from typing import Any
 
 import pytest
 
@@ -29,12 +30,14 @@ def seed() -> Tenant:
 
 
 def latest(tenant: Tenant, name: str = "horarios") -> TenantDatasetVersion:
-    return (
+    version = (
         TenantDatasetVersion.objects.using("owner")
         .filter(tenant=tenant, name=name)
         .order_by("-version")
         .first()
     )
+    assert version is not None
+    return version
 
 
 def test_apply_writes_file_over_the_current_dataset_and_registers_the_change() -> None:
@@ -71,7 +74,7 @@ def test_apply_writes_file_over_the_current_dataset_and_registers_the_change() -
 
 def test_apply_retried_with_the_same_special_id_does_not_duplicate_anything() -> None:
     tenant = seed()
-    kwargs = dict(
+    kwargs: dict[str, Any] = dict(
         pack="toy",
         action="anular_pueblo",
         target="Villanueva",
@@ -118,7 +121,7 @@ def test_revert_removes_the_file_marks_reverted_at_and_is_idempotent() -> None:
 
 def test_a_reverted_change_can_be_applied_again_as_a_new_change() -> None:
     tenant = seed()
-    kwargs = dict(
+    kwargs: dict[str, Any] = dict(
         pack="toy",
         action="anular_pueblo",
         target="Villanueva",

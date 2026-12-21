@@ -219,6 +219,14 @@ CATALOG: dict[str, TableDoc] = {
         False,
         {"invite_hash": "Huella de invitación, oculta."},
     ),
+    "owner_bounded_change": TableDoc(
+        DEMO,
+        "Cambios acotados que el dueño ha aplicado a su propio dataset desde el bot.",
+        "autobot.owner.actions",
+        "Hasta la purga del negocio",
+        False,
+        {"reason": "Motivo escrito por el dueño, oculto."},
+    ),
     "procrastinate_jobs": TableDoc(
         QUEUE,
         "Trabajos y estado de la cola.",
@@ -362,6 +370,7 @@ HIDDEN_COLUMNS = frozenset(
         ("demo_event", "payload"),
         ("owner_event", "payload"),
         ("audit_event", "details"),
+        ("owner_bounded_change", "reason"),
     }
 )
 UNKNOWN = TableDoc("Sin catalogar", "Tabla sin documentar.", "Desconocido", "Desconocida", False)
