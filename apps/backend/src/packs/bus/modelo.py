@@ -145,11 +145,18 @@ class Especial:
     lineas: dict[str, str]  # id de línea -> estado declarado explícitamente
     tablas: tuple[Tabla, ...] = ()
     viajes: tuple[Viaje, ...] = ()
+    # Líneas tratadas con la clase de día de la semana real aunque sea festivo.
+    no_festivo: frozenset[str] = frozenset()
 
     def estado(self, linea_id: str) -> str:
         """Estado efectivo de `linea_id` en este especial: el declarado, o
         `resto` si la línea no se nombra."""
         return self.lineas.get(linea_id, self.resto)
+
+    def afecta(self, linea_id: str) -> bool:
+        """True si el especial cambia el comportamiento de `linea_id`
+        (estado efectivo distinto de `habitual`, o marcada en `no_festivo`)."""
+        return self.estado(linea_id) != "habitual" or linea_id in self.no_festivo
 
 
 @dataclass
