@@ -209,6 +209,7 @@ class Turn:
             # Record verified ownership before deletion, in a separate short transaction.
             self.ctx.effects.put(key, authorization)
             booking.calendar(self.ctx).cancel_event(gcal_id)
+            booking.invalidate_day(self.ctx, event.start.date())
         elif previous != authorization:
             return self.result(ui.back(self.cfg.texts.missing), reset=True)
         result = self.result(ui.back(self.cfg.texts.cancelled), reset=True)
@@ -291,6 +292,9 @@ class Turn:
             except PermanentError, TransientError:
                 cancel_failed = True
                 self.ctx.log.warning("Move created; source cancellation failed")
+            else:
+                if source is not None:
+                    booking.invalidate_day(self.ctx, source.start.date())
         svc = self.cfg.services[self.state["service"]]
         when = f"{event.start:%d/%m %H:%M}"
         if moving and source is not None:
