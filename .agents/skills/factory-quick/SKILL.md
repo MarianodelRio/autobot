@@ -2,7 +2,7 @@
 name: factory-quick
 description: Make a quick, small change without the Software Factory's design, approval and task workspace — a fix, a rename, a doc or config tweak — in this session, with the project checks, a commit and a push with PR or merge. Use for "/factory-quick <what>", "quick fix …" / "cambio rápido …", or when the person wants something small done fast without a design.
 ---
-<!-- factory-template: skills/factory-quick@6 -->
+<!-- factory-template: skills/factory-quick@8 -->
 
 # /factory-quick
 
@@ -26,7 +26,8 @@ stop and propose the same.
    uncommitted changes that are not yours, ask before going on (they would end up in the commit).
 2. **Where**: by default a new branch from the base branch, `quick/<2-4-kebab-words>`
    (`git switch -c quick/<slug>`). Only if the person asks ("directly on main", "en main") work on
-   the base branch itself. Then start the record: `swfactory quick start "<what>" --json` (keep its `id`).
+   the base branch itself. Then start the record: `swfactory quick start "<what>" --json` (keep its `id`;
+   add `--idea I-N` when it comes from a board idea).
 3. **Change**: read the code around it and the project rules (`AGENTS.md`, `docs/conventions.md`),
    make the smallest change that does it, and add or update a test when behavior changes.
    For a bug: write the test first, run `swfactory quick proof <id> --fails "<command>" --json` and
@@ -43,14 +44,7 @@ stop and propose the same.
 7. **Integrate**: ask once, suggesting `git.integrate` from `.factory/config.toml`:
    - **PR**: `git push -u origin <branch>`, then `gh pr create --base <base> --fill`. The person
      merges it.
-   - **Merge**: the same. If `git fetch origin` shows commits the branch lacks (`git rev-list --count
-     HEAD..origin/<base>`), `git merge origin/<base>`, run step 4 again and push: its green checks were
-     for the old base. Then wait for the PR's checks (`gh pr checks <number> --watch`, at most
-     about 30 minutes) and stop, leaving the PR open, if any fails or they are still running; else
-     `gh pr merge <number>` with the repository's merge method (add the flag only if `gh` asks
-     for one); then `git switch <base>`,
-     `swfactory sync --json` and delete the local branch (`git branch -d <branch>`) and the remote
-     one (`git push origin --delete <branch>`).
+   - **Merge**: read `references/merge.md` (only if the person chooses merging).
    - **On the base branch**: `git push origin <base>`, only if the person's own unpushed commits are
      not mixed in (`git log origin/<base>..<base>`); otherwise ask.
    Without `gh`, push the branch and leave the PR to the person. Never force push.
