@@ -24,6 +24,7 @@ base = "main"
 pr_on_done = "always"  # lanzar /factory-build ya cuenta como petición de PR (working-agreements)
 integrate = "pr"       # integra la persona, con merge commit y la CI en verde
 cleanup = "always"     # tras el merge: worktree, rama y BD de test (hook archive de orca.yaml)
+code_scanning = "block" # una alerta nueva de CodeQL en el PR de una tarea para el merge (como la de CHG-5.1)
 
 [language]
 artifacts = "es"
@@ -35,13 +36,14 @@ idle_minutes = 30
 [agents]
 lead = "claude"
 reviewer = "antigravity"  # revisiones con Gemini para cuidar la cuota de Claude
+mcp = "none"              # las tareas no usan MCP; el de producción (ADR-034) es solo para la persona
 
 [models.claude]
 advisor = "claude-opus-5-5"
 advisor_effort = "high"
-lead = "claude-sonnet-5-5"
+lead = "claude-sonnet-5"  # Sonnet 5 a propósito, no 5.5
 lead_effort = "medium"
-reviewer = "claude-sonnet-5-5"
+reviewer = "claude-sonnet-5"
 reviewer_effort = "medium"
 worker = "claude-haiku-5-5"
 worker_effort = "low"
@@ -94,6 +96,17 @@ paths = [
 # Sin `secret` a secas: casaría con `secrets` (módulo de Python, WhatsAppSecrets…) en casi todo channels/.
 content_patterns = ["(?i)signature|hmac|encrypt|decrypt|fernet|app_secret|webhook_secret|secret_token|secret_header|get_secret_value"]
 
+[approvals.categories.autenticacion_operador]
+description = "Autenticación del operador: usuarios, login y TOTP del panel, tokens del MCP de producción (ADR-034)"
+paths = [
+  "apps/backend/src/autobot/panel/auth.py",
+  "apps/backend/src/autobot/panel/stepup.py",
+  "apps/backend/src/autobot/panel/routers/mcp_tokens.py",
+  "apps/backend/src/autobot/mcp/auth.py",
+  "apps/backend/src/autobot/mcp/tokens.py",
+  "apps/backend/src/autobot/management/commands/panel_user.py",  # crea usuarios del panel y su TOTP
+]
+
 [approvals.categories.infra]
 description = "Infraestructura del servidor, despliegue o CI"
 paths = [
@@ -127,83 +140,86 @@ ci_checks = "defer"
 
 [init]
 agent_settings = "applied"
-swfactory_version = "4.0.0"
+swfactory_version = "4.2.0"
 
 [templates]
-".agents/skills/factory-board/SKILL.md" = "sha256:989a4b46651cffa703ada0918f5a9f1d09c1c6816cf0c99960b559b0b835657d"
-".agents/skills/factory-build/SKILL.md" = "sha256:3cb1c520d17c019522d9cf79a2352cc0fd20b15cdfd60484011bfed28eac2123"
+".agents/skills/factory-board/SKILL.md" = "sha256:260bedc185f02287e3bb09a64688bec85d9dad2557483e278b139f8e0d325db8"
+".agents/skills/factory-build/SKILL.md" = "sha256:46e1511b5d266c0269de6f44be303c6dfa73a4369d470804c7abca0c192e8f8f"
 ".agents/skills/factory-build/references/adr-template.md" = "sha256:c8a713fcf7417c1aebf2665331993569cdc8d59e1ae5204ba43fa1c210b93319"
 ".agents/skills/factory-build/references/environments.md" = "sha256:dd5e2115ad353de931a8614bfcd5a2a423b21efaeabd588393b06d37b4b6df4a"
-".agents/skills/factory-build/references/lead.md" = "sha256:54e00350d19bbb569fc853418dab2bd335c3fe163075b3f9a92e94aeadaf8cb2"
+".agents/skills/factory-build/references/lead.md" = "sha256:7d4e179202fc8cb80335f2830f9c0e449d4d06dafd72900ce048bd2769b3cec3"
 ".agents/skills/factory-build/references/main.md" = "sha256:36c8d1b5a3574df96886d9ab3da9814e0240a3c2e1cf216cbcedcb1371a435f3"
 ".agents/skills/factory-build/references/manual.md" = "sha256:b6fb3d6a998284d01b3c953be3cb5cc0cfaa604964d367f75d334a0337d45807"
-".agents/skills/factory-build/references/memory.md" = "sha256:aa689c4c6e67623c322dcce44214ddf2e019b718d6e665a556a7cb21d08c8472"
+".agents/skills/factory-build/references/memory.md" = "sha256:251b8c78316a69e06878232243654a5068fe01cb95817cc321f52a14023d44e8"
 ".agents/skills/factory-build/references/publish.md" = "sha256:66be4d540a61c328abb7fb5c8703259b034d9d51cf5e74327f526c4d65611eed"
 ".agents/skills/factory-build/references/resume.md" = "sha256:4e733a4331fb272959d61645ec760bac9b05bde0cfcc44d7d38db0d4c59caaa8"
-".agents/skills/factory-build/references/review-stuck.md" = "sha256:a75dcb75b01aeb53c04ab80f89fea397f104229da519cb9c399d099c3313d8aa"
+".agents/skills/factory-build/references/review-stuck.md" = "sha256:91de4ae15748dd11b5337168d41e8e2060fcc61745e92494530f85345cbe5713"
 ".agents/skills/factory-build/references/roles/lead.md" = "sha256:d773f0400e5c1d2332de91005e37c23168dd30886c7dcda062c18220ccc0a0a0"
 ".agents/skills/factory-build/references/roles/planner.md" = "sha256:afa906f066f6139e0cb1d3dfc1d597828135b6b0a440387c9893a85d4c813405"
 ".agents/skills/factory-build/references/verify.md" = "sha256:b7b8cbe2511d877da284d099489ecd0c7adeb0256ffc5ac81b3f7490671ee967"
 ".agents/skills/factory-deploy/SKILL.md" = "sha256:c6b6a237e79d4a69ecfe263396b888a1b405be31c7c78216acb6e964611ea2e4"
 ".agents/skills/factory-deploy/references/workflow.md" = "sha256:f70943e59025e02e09af2718c4ed88b7cc9c4455e249588ad7d02a1afbe0216a"
-".agents/skills/factory-design/SKILL.md" = "sha256:be0417eef493428e3f209deb920d0fb91b9e9d149a20bfefc9da0e46c359b3d5"
-".agents/skills/factory-design/references/approval.md" = "sha256:ccadc0af8c8974f58500df8c42cd293b3fe7b30eb5ae16bc618fe31af53e65e9"
+".agents/skills/factory-design/SKILL.md" = "sha256:fddc16ce5982a2f29d10d793a509030506d014874dc1706f192da461d7a027a1"
+".agents/skills/factory-design/references/approval.md" = "sha256:4ce202fcfd2557893611510db6a6579765f59048459c80b636d864e030ff9104"
 ".agents/skills/factory-design/references/approved-edits.md" = "sha256:fa4568951339e737ec01d7adcda7cd823132fb1e05861d4f507d89ca909052ca"
-".agents/skills/factory-design/references/design-template.md" = "sha256:704242c97effd1ab9ab64a0153ae5ab0cbf8e0af60bd563fc6aa710088a64c99"
+".agents/skills/factory-design/references/design-template.md" = "sha256:8a0a01a6c85e4457855542ded174994e14777e1076a02a6512bcd499e1e2a1dc"
 ".agents/skills/factory-design/references/reviews.md" = "sha256:1cf930b9951e6a0c3124a69694963eac11d574d999eb04d54ee00ba3eaa953f3"
-".agents/skills/factory-design/references/roles/design_critic.md" = "sha256:b9361e16089f39da4601d43e9753890578bab642913ee202482a9dfe588ba917"
-".agents/skills/factory-design/references/roles/designer.md" = "sha256:702016a53bab145814acfae23dc0802946b7dda01c667d9f80b1d89fb90983de"
+".agents/skills/factory-design/references/roles/design_critic.md" = "sha256:a453a35efee3c6af7f006b5e16fecfbb87419b958962f0f8a26a07cae67069ae"
+".agents/skills/factory-design/references/roles/designer.md" = "sha256:0f8a3d972b527873ba4ae5362e86620cc327b2a884fce8dc0a11406d23f5ca08"
 ".agents/skills/factory-help/SKILL.md" = "sha256:b594b4a4d3c82edbaf91bca05594ceac146609faa47fb0805b53b89d83a30177"
 ".agents/skills/factory-help/references/overview.md" = "sha256:540f6ae47174931200bc869c545d8950b41f1992c4f41ec24cdc5768769dcdc5"
-".agents/skills/factory-improve/SKILL.md" = "sha256:801ea3e0411b3f10ca756b3283e163693b8983af898f83cb1311737d0c691862"
+".agents/skills/factory-improve/SKILL.md" = "sha256:45d4dbc787537f6714360069726f16d7793f837776e07d3180f8097cd6814faa"
 ".agents/skills/factory-improve/references/areas.md" = "sha256:99458ac19090861a2b654a3b84fda7f4dba16597419e1227da7795f80fba5a57"
 ".agents/skills/factory-improve/references/improve-design-template.md" = "sha256:a200114809ea29c8a9e362f9c4ccb29357e6ee3c11cbdcf48e04ab0b5919f8c6"
-".agents/skills/factory-init/SKILL.md" = "sha256:3303e7b2af88cb13a9873c05ac239ed2d344f839ed65adb9627ea73c108d5b85"
+".agents/skills/factory-init/SKILL.md" = "sha256:1c29ad4ac0a58ba287a57aaf0faf3f876b098265431d17a3294bbda54f3c9f42"
 ".agents/skills/factory-init/references/areas.md" = "sha256:84c3c9f769324551cad5d7b1168430d83cbb3d8b32f34306cfc1de2b97551474"
-".agents/skills/factory-init/references/decisions.md" = "sha256:2bdc2131acf36e9950f114736183c7b93cbaaf5237c9c30ebe524a5e7a57dd50"
-".agents/skills/factory-init/references/plan.md" = "sha256:c5a2842064de1e2066e7e65b9cc60df2e3964da355635b2390b0904e03163321"
-".agents/skills/factory-quick/SKILL.md" = "sha256:d97cf85d0468230ccd0c2a7592be274e1bc01a68f75c971def5fc8cdbc6f64d1"
-".agents/skills/factory-quick/references/roles/reviewer.md" = "sha256:92f743f77970b3c842d1dde4c69ec3981e85920879e3b420168c4b1dab95c1e4"
+".agents/skills/factory-init/references/decisions.md" = "sha256:ec9b50c8a1c9b3366c177e1005a35591784bd3dc17bbd71c036ba37e7cb47667"
+".agents/skills/factory-init/references/plan.md" = "sha256:496d4dc717c31d9685864ebf0d7f4c615e70067da4518e413af9e334cbc091bf"
+".agents/skills/factory-quick/SKILL.md" = "sha256:c24c0db90c813d730eb0397c027afda94bceb20e3c539666f0b414325d561ff6"
+".agents/skills/factory-quick/references/merge.md" = "sha256:3669f64a3271dfb1a673c890805b1ac5965d69b91893a57acb063ff92b97a2cd"
+".agents/skills/factory-quick/references/roles/reviewer.md" = "sha256:43eb43fc4edbdf3c10ea418abb5827693f35792c9458eea9fa58458f60b8a23e"
 ".agents/skills/factory-status/SKILL.md" = "sha256:527e8aab1f8017c4c20dacb05431e40375d1c0fb43055b6b40d996a528eb9c1f"
 ".agents/skills/factory-status/references/limits.md" = "sha256:40aaac253d405eba14fbad408a8672281c63bdf3b4a41d1bbbe9c726dcdc00ce"
 ".agents/skills/factory-status/references/recover.md" = "sha256:0e410d644eafd8078d25b2a184ea76f4953d5dc93ce81fbcd851f0609fb7265d"
 ".agents/skills/factory-swarm/SKILL.md" = "sha256:5cd8a08acfff055fa06802b503b521cb579786e5d728a54438c8f5aa1f7d8e44"
-".claude/skills/factory-board/SKILL.md" = "sha256:989a4b46651cffa703ada0918f5a9f1d09c1c6816cf0c99960b559b0b835657d"
-".claude/skills/factory-build/SKILL.md" = "sha256:3cb1c520d17c019522d9cf79a2352cc0fd20b15cdfd60484011bfed28eac2123"
+".claude/skills/factory-board/SKILL.md" = "sha256:260bedc185f02287e3bb09a64688bec85d9dad2557483e278b139f8e0d325db8"
+".claude/skills/factory-build/SKILL.md" = "sha256:46e1511b5d266c0269de6f44be303c6dfa73a4369d470804c7abca0c192e8f8f"
 ".claude/skills/factory-build/references/adr-template.md" = "sha256:c8a713fcf7417c1aebf2665331993569cdc8d59e1ae5204ba43fa1c210b93319"
 ".claude/skills/factory-build/references/environments.md" = "sha256:dd5e2115ad353de931a8614bfcd5a2a423b21efaeabd588393b06d37b4b6df4a"
-".claude/skills/factory-build/references/lead.md" = "sha256:54e00350d19bbb569fc853418dab2bd335c3fe163075b3f9a92e94aeadaf8cb2"
+".claude/skills/factory-build/references/lead.md" = "sha256:7d4e179202fc8cb80335f2830f9c0e449d4d06dafd72900ce048bd2769b3cec3"
 ".claude/skills/factory-build/references/main.md" = "sha256:36c8d1b5a3574df96886d9ab3da9814e0240a3c2e1cf216cbcedcb1371a435f3"
 ".claude/skills/factory-build/references/manual.md" = "sha256:b6fb3d6a998284d01b3c953be3cb5cc0cfaa604964d367f75d334a0337d45807"
-".claude/skills/factory-build/references/memory.md" = "sha256:aa689c4c6e67623c322dcce44214ddf2e019b718d6e665a556a7cb21d08c8472"
+".claude/skills/factory-build/references/memory.md" = "sha256:251b8c78316a69e06878232243654a5068fe01cb95817cc321f52a14023d44e8"
 ".claude/skills/factory-build/references/publish.md" = "sha256:66be4d540a61c328abb7fb5c8703259b034d9d51cf5e74327f526c4d65611eed"
 ".claude/skills/factory-build/references/resume.md" = "sha256:4e733a4331fb272959d61645ec760bac9b05bde0cfcc44d7d38db0d4c59caaa8"
-".claude/skills/factory-build/references/review-stuck.md" = "sha256:a75dcb75b01aeb53c04ab80f89fea397f104229da519cb9c399d099c3313d8aa"
+".claude/skills/factory-build/references/review-stuck.md" = "sha256:91de4ae15748dd11b5337168d41e8e2060fcc61745e92494530f85345cbe5713"
 ".claude/skills/factory-build/references/roles/lead.md" = "sha256:d773f0400e5c1d2332de91005e37c23168dd30886c7dcda062c18220ccc0a0a0"
 ".claude/skills/factory-build/references/roles/planner.md" = "sha256:afa906f066f6139e0cb1d3dfc1d597828135b6b0a440387c9893a85d4c813405"
 ".claude/skills/factory-build/references/verify.md" = "sha256:b7b8cbe2511d877da284d099489ecd0c7adeb0256ffc5ac81b3f7490671ee967"
 ".claude/skills/factory-deploy/SKILL.md" = "sha256:c6b6a237e79d4a69ecfe263396b888a1b405be31c7c78216acb6e964611ea2e4"
 ".claude/skills/factory-deploy/references/workflow.md" = "sha256:f70943e59025e02e09af2718c4ed88b7cc9c4455e249588ad7d02a1afbe0216a"
-".claude/skills/factory-design/SKILL.md" = "sha256:be0417eef493428e3f209deb920d0fb91b9e9d149a20bfefc9da0e46c359b3d5"
-".claude/skills/factory-design/references/approval.md" = "sha256:ccadc0af8c8974f58500df8c42cd293b3fe7b30eb5ae16bc618fe31af53e65e9"
+".claude/skills/factory-design/SKILL.md" = "sha256:fddc16ce5982a2f29d10d793a509030506d014874dc1706f192da461d7a027a1"
+".claude/skills/factory-design/references/approval.md" = "sha256:4ce202fcfd2557893611510db6a6579765f59048459c80b636d864e030ff9104"
 ".claude/skills/factory-design/references/approved-edits.md" = "sha256:fa4568951339e737ec01d7adcda7cd823132fb1e05861d4f507d89ca909052ca"
-".claude/skills/factory-design/references/design-template.md" = "sha256:704242c97effd1ab9ab64a0153ae5ab0cbf8e0af60bd563fc6aa710088a64c99"
+".claude/skills/factory-design/references/design-template.md" = "sha256:8a0a01a6c85e4457855542ded174994e14777e1076a02a6512bcd499e1e2a1dc"
 ".claude/skills/factory-design/references/reviews.md" = "sha256:1cf930b9951e6a0c3124a69694963eac11d574d999eb04d54ee00ba3eaa953f3"
-".claude/skills/factory-design/references/roles/design_critic.md" = "sha256:b9361e16089f39da4601d43e9753890578bab642913ee202482a9dfe588ba917"
-".claude/skills/factory-design/references/roles/designer.md" = "sha256:702016a53bab145814acfae23dc0802946b7dda01c667d9f80b1d89fb90983de"
+".claude/skills/factory-design/references/roles/design_critic.md" = "sha256:a453a35efee3c6af7f006b5e16fecfbb87419b958962f0f8a26a07cae67069ae"
+".claude/skills/factory-design/references/roles/designer.md" = "sha256:0f8a3d972b527873ba4ae5362e86620cc327b2a884fce8dc0a11406d23f5ca08"
 ".claude/skills/factory-help/SKILL.md" = "sha256:b594b4a4d3c82edbaf91bca05594ceac146609faa47fb0805b53b89d83a30177"
 ".claude/skills/factory-help/references/overview.md" = "sha256:540f6ae47174931200bc869c545d8950b41f1992c4f41ec24cdc5768769dcdc5"
-".claude/skills/factory-improve/SKILL.md" = "sha256:801ea3e0411b3f10ca756b3283e163693b8983af898f83cb1311737d0c691862"
+".claude/skills/factory-improve/SKILL.md" = "sha256:45d4dbc787537f6714360069726f16d7793f837776e07d3180f8097cd6814faa"
 ".claude/skills/factory-improve/references/areas.md" = "sha256:99458ac19090861a2b654a3b84fda7f4dba16597419e1227da7795f80fba5a57"
 ".claude/skills/factory-improve/references/improve-design-template.md" = "sha256:a200114809ea29c8a9e362f9c4ccb29357e6ee3c11cbdcf48e04ab0b5919f8c6"
-".claude/skills/factory-init/SKILL.md" = "sha256:3303e7b2af88cb13a9873c05ac239ed2d344f839ed65adb9627ea73c108d5b85"
+".claude/skills/factory-init/SKILL.md" = "sha256:1c29ad4ac0a58ba287a57aaf0faf3f876b098265431d17a3294bbda54f3c9f42"
 ".claude/skills/factory-init/references/areas.md" = "sha256:84c3c9f769324551cad5d7b1168430d83cbb3d8b32f34306cfc1de2b97551474"
-".claude/skills/factory-init/references/decisions.md" = "sha256:2bdc2131acf36e9950f114736183c7b93cbaaf5237c9c30ebe524a5e7a57dd50"
-".claude/skills/factory-init/references/plan.md" = "sha256:c5a2842064de1e2066e7e65b9cc60df2e3964da355635b2390b0904e03163321"
-".claude/skills/factory-quick/SKILL.md" = "sha256:d97cf85d0468230ccd0c2a7592be274e1bc01a68f75c971def5fc8cdbc6f64d1"
-".claude/skills/factory-quick/references/roles/reviewer.md" = "sha256:92f743f77970b3c842d1dde4c69ec3981e85920879e3b420168c4b1dab95c1e4"
+".claude/skills/factory-init/references/decisions.md" = "sha256:ec9b50c8a1c9b3366c177e1005a35591784bd3dc17bbd71c036ba37e7cb47667"
+".claude/skills/factory-init/references/plan.md" = "sha256:496d4dc717c31d9685864ebf0d7f4c615e70067da4518e413af9e334cbc091bf"
+".claude/skills/factory-quick/SKILL.md" = "sha256:c24c0db90c813d730eb0397c027afda94bceb20e3c539666f0b414325d561ff6"
+".claude/skills/factory-quick/references/merge.md" = "sha256:3669f64a3271dfb1a673c890805b1ac5965d69b91893a57acb063ff92b97a2cd"
+".claude/skills/factory-quick/references/roles/reviewer.md" = "sha256:43eb43fc4edbdf3c10ea418abb5827693f35792c9458eea9fa58458f60b8a23e"
 ".claude/skills/factory-status/SKILL.md" = "sha256:527e8aab1f8017c4c20dacb05431e40375d1c0fb43055b6b40d996a528eb9c1f"
 ".claude/skills/factory-status/references/limits.md" = "sha256:40aaac253d405eba14fbad408a8672281c63bdf3b4a41d1bbbe9c726dcdc00ce"
 ".claude/skills/factory-status/references/recover.md" = "sha256:0e410d644eafd8078d25b2a184ea76f4953d5dc93ce81fbcd851f0609fb7265d"
 ".claude/skills/factory-swarm/SKILL.md" = "sha256:5cd8a08acfff055fa06802b503b521cb579786e5d728a54438c8f5aa1f7d8e44"
 ".codex/rules/factory.rules" = "sha256:fc06476d4cc6186f059db160bab75884953fb4365a3c21c56818aed17478b5b2"
+"AGENTS.md#software-factory" = "sha256:3635105a17b801f4686d971b30ccfe7167fbd19bfd771e544ccc824534a88cf2"

@@ -1,30 +1,38 @@
 # Lead agent flow
 
-Role: `roles/lead.md`. Follow each answer's `next_step` or `next`.
+Role: `references/roles/lead.md`. Follow each answer's `next_step` or `next`.
 
 ## Start
 
 1. `swfactory task show <task> --json --full` (once; if "Which mode" already read it, do not repeat). Continue from the last checkpoint and read unread
-   notes. Read the design at `design_path` (the main checkout's copy; yours may be older),
-   `docs/conventions.md`, `docs/working-agreements.md` and the cited decisions.
+   notes. Start from its `brief` (starting points, not orders: code may have changed) and
+   `design_sections`; open the whole design at `design_path` (the main checkout's copy; yours may be older)
+   only if they are not enough. Read `docs/conventions.md`, `docs/working-agreements.md` and the cited decisions.
 2. If the task is `blocked`, a recovered attempt, has `record.rework`, or you were resumed or
    relaunched (then check `git status` first; do not start over): read `resume.md`.
-3. With your provider session id:
+3. If `$SWFACTORY_RUN` is set, read `run.session_id` from `swfactory agent status "$SWFACTORY_RUN" --json`;
+   if present, attach it:
    `swfactory task session-attach <task> --provider <claude|codex|antigravity> --session <id> --role lead --json`
-   (never invent one; separate validation sessions use `--role validation`, with `--parent`).
+   (separate validation sessions use `--role validation`, with `--parent`). Otherwise skip this
+   step; never invent an id.
+
+In Antigravity, run `swfactory`, `git commit` and `gh` outside the sandbox (`BypassSandbox: true`) from the
+start. `state_unreachable` means a command ran inside it: run it again outside.
 
 If you or a reviewer stop at a usage limit, do nothing: no retry, cancel, relaunch or waiting. The
 person resumes the task.
 
+When you need the person's answer, ask it with your question tool if you have one, so the board shows it.
+
 ## Work
 
 - `trivial`: implement, verify. `normal`: short plan, tests first, implement, verify, review.
-  `complex`: plan with a Planner subagent (`roles/planner.md`), small steps, verify, review.
+  `complex`: plan with a Planner subagent (`references/roles/planner.md`), small steps, verify, review.
 - Before coding, name for each AC the test that would fail on the old behaviour; write it first.
-- **Advisor**: a read-only subagent with `models.advisor` (`task show`). Consult it after drafting
-  the plan, when the same problem has failed twice and before requesting the review; give it the
-  question, files and what you tried. You decide. Skip it for trivial tasks. If you cannot choose
-  its model, use a subagent anyway and say so.
+- **Advisor**: a read-only subagent with `models.advisor` (`task show`). Consult it on the plan
+  only in `complex` tasks, and in any task when the same problem has failed twice or you have a
+  real doubt you cannot settle with the code; give it the question, files and what you tried. You
+  decide. If you cannot choose its model, use a subagent anyway and say so.
 - After each significant step, commit and
   `swfactory task checkpoint <task> --done "..." --next "..." --json`. Read `notes`; whenever an
   answer has `paused` true, stop and say so.
@@ -37,11 +45,18 @@ person resumes the task.
 
 1. Write project memory as `memory.md` says and commit it.
 2. If `behind` (`task show`) is not 0, commit and `swfactory task update <task> --json`. If
-   you cannot resolve its `conflicts` with what the task knows, stop and tell the person.
+   you cannot resolve its `conflicts` with what the task knows, stop and tell the person. Read the
+   `freshness` of its answer to know what to repeat: `verify` is `repeat` when code came in (then run
+   `task verify` again), and `review` is `repeat_incoming` when what came in touches the task
+   (dependencies, configuration, migrations, files it changed): then `task review` again, which looks
+   only at the incoming files and the change since the last review. With `keep` for both, repeat nothing.
+   Its `reasons` say which files and why.
 3. Commit everything; keep evidence files outside the repo. While coding run only the tests you
    touch. When done run `swfactory task verify <task> --json` once, and again after a fix (it
-   re-runs only what changed). Never run the whole suite yourself nor repeat a pass. Run a long one
-   in your client's background and wait for its single result without polling.
+   re-runs only what changed). Never run the whole suite yourself nor repeat a pass. In Claude Code,
+   run a long verify in the background and end your turn with no polling until its single
+   notification arrives (its output is the result); in Codex and Antigravity, give the shell tool
+   its longest timeout.
    For `manual` ACs read `manual.md`; for `ci = true` checks or `environment_not_ready`,
    `verify.md`.
 4. Re-read your whole diff (`git diff origin/<base>...HEAD`).
@@ -54,10 +69,13 @@ the current code and design. Do not change code while it runs.
 
 1. `swfactory task review <task> --json`; never launch the reviewer or relay its report yourself. With a
    `command` in the answer no terminal was opened: ask the person to run it in one, then wait.
-2. `swfactory task wait <task> --review <id> --json` (up to 300 s: give your shell longer). While
-   `pending`, wait on the same id (no relaunch or scheduled wakeups); silence or a timeout is never
+2. Wait once for the whole review: `swfactory task wait <task> --review <id> --timeout 1800 --json`
+   (returns early on a result, usage limit, cancellation or stalled reviewer). In Claude Code, run
+   it in the background and end your turn with no polling or sleeps until its notification arrives.
+   In Codex and Antigravity, give the shell tool its longest timeout and run the same command again
+   while `pending`. Never relaunch the reviewer or schedule wakeups; silence or a timeout is never
    a verdict. Read `review-stuck.md` when:
-   - it is `limited`;
+   - it is `limited` or `stalled`, or `review_status` is `reviewer_ended`;
    - the launch fails;
    - 30 minutes pass, or the task blocks as not converging.
 3. Fix the blocker and major findings in `open` (id, problem, file, line) of the answer, commit, verify and review again; use `task show --full` only for details or the minor ones,
@@ -68,6 +86,11 @@ For extra angles (security, performance) use `factory-swarm`; they are not recor
 
 ## Finish and publish
 
+0. If `sensitive` (`task show`) has a category not `approved` (`needed`, or `outdated` because a file it
+   covers changed), tell the person now, naming it and its files: only they approve it (board or
+   `approve-category`); never approve it yourself. Wait with `swfactory task wait <task> --approval
+   --timeout 1800 --json` (as for the review; run it again while `pending`); after changing an approved
+   file, ask again.
 1. Check `behind` again (after an update, verify and review again), then `swfactory task finish <task> --memory "<summary>" --json` (or
    `--memory none`). Tell the person any "changed outside the task scope" warning.
 2. `git.pr_on_done` decides: `offer` (default) ask first, `always` do it, `never` do not. With
