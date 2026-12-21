@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import threading
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from typing import cast
@@ -17,6 +18,51 @@ from packs.salon.slots import compute_slots
 
 class SlotTaken(Exception):
     pass
+
+
+AVAILABILITY_CACHE_TTL = timedelta(seconds=60)
+
+
+class TTLCache:
+    """Caché en memoria por proceso con expiración por TTL medida con el reloj del contexto."""
+
+    def __init__(self, ttl: timedelta = AVAILABILITY_CACHE_TTL) -> None:
+        self._ttl = ttl
+        self._lock = threading.Lock()
+        self._entries: dict[tuple[str, date], tuple[tuple[CalEvent, ...], datetime]] = {}
+
+    def get(self, key: tuple[str, date], now: datetime) -> tuple[CalEvent, ...] | None:
+        now_utc = now.astimezone(UTC)
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is None:
+                return None
+            value, expires_at = entry
+            if now_utc >= expires_at:
+                self._entries.pop(key, None)
+                return None
+            return value
+
+    def set(self, key: tuple[str, date], value: Sequence[CalEvent], now: datetime) -> None:
+        now_utc = now.astimezone(UTC)
+        expires_at = now_utc + self._ttl
+        with self._lock:
+            expired = [k for k, (_, exp) in self._entries.items() if now_utc >= exp]
+            for k in expired:
+                del self._entries[k]
+            self._entries[key] = (tuple(value), expires_at)
+
+    def invalidate(self, key: tuple[str, date]) -> None:
+        with self._lock:
+            self._entries.pop(key, None)
+
+
+availability_cache = TTLCache()
+
+
+def invalidate_day(ctx: PackContext, day: date) -> None:
+    """Invalida la caché de disponibilidad de un día concreto tras una escritura."""
+    availability_cache.invalidate((configuration(ctx).calendar_id, day))
 
 
 def calendar(ctx: PackContext) -> CalendarPort:
@@ -43,7 +89,15 @@ def availability(
     now = ctx.clock.now()
     start = datetime.combine(day, time(), now.tzinfo)
     end = datetime.combine(day + timedelta(days=1), time(), now.tzinfo)
-    events = calendar(ctx).list_events(start, end) if busy is None else busy
+    if busy is None:
+        key = (cfg.calendar_id, day)
+        cached = availability_cache.get(key, now)
+        if cached is None:
+            cached = tuple(calendar(ctx).list_events(start, end))
+            availability_cache.set(key, cached, now)
+        events: Sequence[CalEvent] = cached
+    else:
+        events = busy
     if exclude is not None:
         events = [e for e in events if e.gcal_id != exclude]
     ranges = cfg.spans(day, event=event)
@@ -148,6 +202,7 @@ def reserve(
                 raise PermanentError("Calendar id collision")
             return existing
         if slot not in day_slots(ctx, day, service_key, event=event, busy=events, exclude=exclude):
+            invalidate_day(ctx, day)
             raise SlotTaken()
         start = datetime.combine(day, slot, ctx.clock.now().tzinfo)
         end = start + timedelta(minutes=svc.duration_min)
@@ -169,6 +224,7 @@ def reserve(
             },
         }
         result = calendar(ctx).insert_event(raw, gcal_id)
+        invalidate_day(ctx, day)
         if (
             result.gcal_id != gcal_id
             # Compared as UTC instants: `==` between two zones is always False for a wall

@@ -1,13 +1,19 @@
 """Booking scenarios through the production conversation harness and both renderers."""
 
-from datetime import datetime, timedelta
+import logging
+from contextlib import nullcontext
+from datetime import date, datetime, time, timedelta
+from uuid import uuid7
 
 import pytest
 
 from core.conversation import DEGRADED_TEXT
 from core.errors import PermanentError, TransientError
+from core.idem import IdemKeys
+from core.pack import PackContext
 from core.replies import List
 from core.testing.harness import Conversation
+from packs.salon import booking
 from packs.salon.testing import CalendarEvent
 from tests.packs.salon.test_config import configuration
 
@@ -381,3 +387,149 @@ def test_manual_calendar_booking_emits_no_metric(salon: Conversation) -> None:
         )
     )
     assert salon.metrics == []
+
+
+def _booking_ctx(salon: Conversation) -> PackContext:
+    return PackContext(
+        tenant=salon.tenant,
+        config=salon.config,
+        data=salon.data,
+        contact=salon.contact,
+        state={},
+        clock=salon.clock,
+        calendar=salon.calendar,
+        lock=lambda _key: nullcontext(),
+        idem=IdemKeys(uuid7()),
+        log=logging.getLogger("test.salon.booking"),
+    )
+
+
+def test_availability_cache_hit(salon: Conversation) -> None:
+    """Dos lecturas seguidas del mismo día dentro del TTL solo llaman una vez a list_events."""
+    ctx = _booking_ctx(salon)
+    day = date(2026, 3, 24)
+
+    first = booking.availability(ctx, day, "corte")
+    salon.clock.advance(seconds=10)
+    second = booking.availability(ctx, day, "corte")
+
+    assert first == second
+    assert salon.calendar.calls.count("list_events") == 1
+
+    # Otro día es un fallo de caché independiente.
+    booking.availability(ctx, date(2026, 3, 25), "corte")
+    assert salon.calendar.calls.count("list_events") == 2
+
+    # Otro calendar_id en el mismo día no reutiliza la entrada del anterior.
+    other_ctx = PackContext(
+        tenant=salon.tenant,
+        config=configuration(calendar_id="otro@group.calendar.google.com"),
+        data=salon.data,
+        contact=salon.contact,
+        state={},
+        clock=salon.clock,
+        calendar=salon.calendar,
+        lock=lambda _key: nullcontext(),
+        idem=IdemKeys(uuid7()),
+        log=logging.getLogger("test.salon.booking"),
+    )
+    booking.availability(other_ctx, day, "corte")
+    assert salon.calendar.calls.count("list_events") == 3
+
+    # Con busy explícito no consulta list_events ni altera la caché.
+    booking.availability(ctx, day, "corte", busy=[])
+    assert salon.calendar.calls.count("list_events") == 3
+
+
+def test_availability_cache_invalidated_on_write(salon: Conversation) -> None:
+    """Reservar, cancelar o mover invalida inmediatamente la caché del día afectado."""
+    day = date(2026, 3, 24)
+    other_day = date(2026, 3, 25)
+
+    # 1. Invalidación tras reserve().
+    ctx = _booking_ctx(salon)
+    slots_before, _ = booking.availability(ctx, day, "corte")
+    assert time(10, 0) in slots_before
+    assert salon.calendar.calls.count("list_events") == 1
+
+    booking.reserve(ctx, day, time(10, 0), "corte", "Lucía")
+    # reserve() lee en vivo (2) e invalida el día; la siguiente lectura vuelve a llamar (3).
+    slots_after_reserve, _ = booking.availability(ctx, day, "corte")
+    assert time(10, 0) not in slots_after_reserve
+    assert salon.calendar.calls.count("list_events") == 3
+
+    # 2. Invalidación tras cancel() en conversation.py.
+    salon.send("hola")
+    salon.press("menu_cancel")
+    salon.press("cancel_appt:0")
+    salon.press("cancel_yes").expect(text_contains="cancelada")
+
+    calls_before_read = salon.calendar.calls.count("list_events")
+    slots_after_cancel, _ = booking.availability(ctx, day, "corte")
+    assert time(10, 0) in slots_after_cancel
+    assert salon.calendar.calls.count("list_events") == calls_before_read + 1
+
+    # 3. Invalidación tras mover cita (origen en cancel_event y destino en reserve).
+    choose(salon, slot="10:00")
+    salon.send("Lucía").expect(text_contains="¡Tu cita está confirmada!")
+
+    # Calentamos caché tanto para el día origen como para el destino.
+    booking.availability(ctx, day, "corte")
+    booking.availability(ctx, other_day, "corte")
+
+    salon.send("hola")
+    salon.press("menu_move")
+    salon.press("move_appt:0")
+    salon.press("service_corte")
+    salon.press(f"day_{other_day.isoformat()}")
+    if salon.state["step"] == "BOOK_PERIOD":
+        salon.press("period_morning")
+    salon.press("hour_11:00").expect(text_contains="movida")
+
+    calls_after_move = salon.calendar.calls.count("list_events")
+    slots_origin, _ = booking.availability(ctx, day, "corte")
+    slots_dest, _ = booking.availability(ctx, other_day, "corte")
+    assert time(10, 0) in slots_origin
+    assert time(11, 0) not in slots_dest
+    assert salon.calendar.calls.count("list_events") == calls_after_move + 2
+
+
+def test_availability_cache_expires_after_ttl(salon: Conversation) -> None:
+    """Pasado el TTL según ctx.clock.now(), availability() vuelve a llamar a list_events."""
+    ctx = _booking_ctx(salon)
+    day = date(2026, 3, 24)
+    ttl_seconds = booking.AVAILABILITY_CACHE_TTL.total_seconds()
+
+    booking.availability(ctx, day, "corte")
+    assert salon.calendar.calls.count("list_events") == 1
+
+    salon.clock.advance(seconds=ttl_seconds - 1)
+    booking.availability(ctx, day, "corte")
+    assert salon.calendar.calls.count("list_events") == 1
+
+    salon.clock.advance(seconds=1)
+    booking.availability(ctx, day, "corte")
+    assert salon.calendar.calls.count("list_events") == 2
+
+
+def test_reserve_bypasses_availability_cache(salon: Conversation) -> None:
+    """reserve() siempre lee en vivo dentro del lock e invalida si el hueco ya se ocupó."""
+    ctx = _booking_ctx(salon)
+    day = date(2026, 3, 24)
+
+    slots_before, _ = booking.availability(ctx, day, "corte")
+    assert time(10, 0) in slots_before
+    assert salon.calendar.calls.count("list_events") == 1
+
+    # Un evento externo ocupa las 10:00 mientras la caché del proceso sigue viva.
+    start = datetime.fromisoformat("2026-03-24T10:00:00+01:00")
+    salon.calendar.add(CalendarEvent("ext", "Ocupado", "", start, start + timedelta(minutes=30)))
+
+    with pytest.raises(booking.SlotTaken):
+        booking.reserve(ctx, day, time(10, 0), "corte", "Lucía")
+    assert salon.calendar.calls.count("list_events") == 2
+
+    # Tras detectar SlotTaken, la caché de ese día queda invalidada para la relectura inmediata.
+    slots_after, _ = booking.availability(ctx, day, "corte")
+    assert time(10, 0) not in slots_after
+    assert salon.calendar.calls.count("list_events") == 3
