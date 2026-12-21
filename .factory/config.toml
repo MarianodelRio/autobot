@@ -36,7 +36,8 @@ idle_minutes = 30
 [agents]
 lead = "claude"
 reviewer = "antigravity"  # revisiones con Gemini para cuidar la cuota de Claude
-mcp = "none"              # las tareas no usan MCP; el de producción (ADR-034) es solo para la persona
+# Sin `mcp`: con cualquier valor que no sea "all", swfactory 4.2 pone el prompt justo detrás de
+# `--mcp-config`, que lo toma como otro fichero, y Claude no arranca. Volver a "none" cuando se arregle.
 
 [models.claude]
 advisor = "claude-opus-5-5"
