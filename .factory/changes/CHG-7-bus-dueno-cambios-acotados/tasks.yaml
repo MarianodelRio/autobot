@@ -1,5 +1,5 @@
 change: CHG-7
-design_digest: sha256:b7772364bcd096f9505ec21274d342fe009cb19bcbea8a6765b27c4a10f37493
+design_digest: sha256:c7e22495efe22828fdf9a4f7cd11759be5590b9520c002c7acba877c67556c4d
 tasks:
 - id: CHG-7.1
   title: Mecanismo no_festivo en el motor de bus
@@ -138,6 +138,7 @@ tasks:
   depends_on:
   - CHG-7.2
   - CHG-7.3
+  - CHG-7.7
   complexity: complex
   review: true
   scope:
@@ -167,16 +168,28 @@ tasks:
     `owner/menu.py` añade las acciones del catálogo de los tenants del chat (igual
     que ya combina
 
-    `OPERATOR_MENU`/`MENU`). Cubre cancelar a medias y expiración. Lee `inbox.py`
-    entero antes de
+    `OPERATOR_MENU`/`MENU`). Al terminar el diálogo (paso `confirmar`), en vez de
+    llamar directo a
 
-    tocarlo: el orden de "marcar el evento antes de responder" no se puede romper
-    (retries). Añade
+    `owner.actions.apply` (CHG-7.3: necesita la conexión `"owner"`, que este proceso
+    no tiene,
 
-    la tabla a `SENSITIVE_TABLES`/`AGENTS.md`, pasa `apply_grants` y requiere la misma
-    aprobación
+    ADR-020/035), escribe una fila `OwnerChangeRequest` (CHG-7.7, como `fp_app`) y
+    encola solo su
 
-    humana explícita de RLS/roles que CHG-7.3.
+    id en `owner_changes`; responde al dueño sin esperar a que `worker-owner` la procese
+    (C-04,
+
+    C-05). Cubre cancelar a medias y expiración. Lee `inbox.py` entero antes de tocarlo:
+    el orden
+
+    de "marcar el evento antes de responder" no se puede romper (retries). Añade la
+    tabla a
+
+    `SENSITIVE_TABLES`/`AGENTS.md`, pasa `apply_grants` y requiere la misma aprobación
+    humana
+
+    explícita de RLS/roles que CHG-7.3.
 
     '
   verification:
@@ -192,6 +205,7 @@ tasks:
   depends_on:
   - CHG-7.3
   - CHG-7.4
+  - CHG-7.7
   complexity: normal
   review: true
   scope:
@@ -201,31 +215,144 @@ tasks:
   brief: 'Opción de menú de una sola pantalla (sin pasos ni estado): lista (hasta
     `MAX_LIST_ROWS`) los
 
-    cambios acotados vigentes (`reverted_at` nulo, fecha futura) del negocio del chat;
-    el payload
+    cambios acotados vigentes del negocio del chat a partir de `OwnerBoundedChange`
 
-    de cada fila lleva el id del cambio y revierte directo al pulsarla, usando el
-    servicio de
+    (`reverted_at` nulo, fecha futura) — esa fila solo existe una vez aplicado el
+    cambio de verdad
 
-    CHG-7.3; no es un diálogo guiado, no necesita el motor de CHG-7.4. Depende de
-    CHG-7.4 solo
+    (la crea `owner.actions.apply`, dentro del job de `worker-owner`, CHG-7.7), así
+    que nunca lista
 
-    por orden (ambas tocan `owner/menu.py`: añade la opción "Mis cambios" después
-    de que CHG-7.4
+    una petición todavía pendiente de procesar (ver Risks). El payload de cada fila
+    lleva el id
 
-    haya añadido las acciones del catálogo, para no pisarse). Sigue el patrón de
+    del cambio y, al pulsarla, escribe una fila `OwnerChangeRequest` (acción "revertir",
+    CHG-7.7,
 
-    `menu.py:MENU`/`MenuOption` para la opción nueva.
+    como `fp_app`) y encola solo su id — no llama directo a `owner.actions.revert`
+    (CHG-7.3) ni
+
+    abre la conexión `"owner"` (C-05); no es un diálogo guiado, no necesita el motor
+    de CHG-7.4.
+
+    Depende de CHG-7.4 también por orden (ambas tocan `owner/menu.py`: añade la opción
+    "Mis
+
+    cambios" después de que CHG-7.4 haya añadido las acciones del catálogo, para no
+    pisarse).
+
+    Sigue el patrón de `menu.py:MENU`/`MenuOption` para la opción nueva.
 
     '
   acceptance:
     AC-04: uv run --project apps/backend pytest apps/backend/tests/platform/owner
       -k mis_cambios
+- id: CHG-7.7
+  title: Cola privilegiada para cambios acotados del dueño (worker-owner)
+  depends_on:
+  - CHG-7.3
+  complexity: complex
+  review: true
+  scope:
+  - apps/backend/src/autobot/runtime/models.py
+  - apps/backend/src/autobot/runtime/jobs.py
+  - apps/backend/src/autobot/owner/**
+  - apps/backend/src/autobot/db/grants.py
+  - apps/backend/src/autobot/migrations/**
+  - deploy/compose/compose.yaml
+  - deploy/compose/compose.prod.yaml
+  - deploy/compose/compose.local.yaml
+  - deploy/scripts/deploy.sh
+  - deploy/scripts/install-local.sh
+  - apps/backend/tests/repo/test_compose_prod.py
+  - docs/arquitectura/adr/**
+  - apps/backend/tests/platform/owner/**
+  brief: 'Registra ADR-035: ningún worker existente puede llamar a `autobot.owner.actions`
+    (CHG-7.3)
+
+    porque necesita la conexión `"owner"`/`fp_owner`, que ADR-020 reserva a `web-panel`
+    y a los
+
+    comandos de operación. Añade un quinto worker, `worker-owner` (`DB_OWNER_URL`
+    como
+
+    `web-panel`; redes `data`+`logs`, sin `egress` ni `edge`; límites de memoria/pids
+    como los
+
+    demás), que consume una cola nueva (`OWNER_CHANGES` en `runtime/jobs.py:QUEUES`,
+    con su propio
+
+    `STALLED_RUNNING_S`), con **concurrencia 1** (o un candado por tenant, p. ej.
+
+    `ownerchange:<tenant_id>`, si se quiere más): el job hace lectura-modificación-escritura
+    del
+
+    dataset vigente (`latest_version` → `import_dataset`) y dos peticiones del mismo
+    negocio
+
+    procesadas en paralelo pueden perder una de las dos (AC-11). Modelo `OwnerChangeRequest`
+    — va
+
+    en `SENSITIVE_TABLES` (lleva `reason`/`content` en claro, igual que `owner_bounded_change`)
+
+    **pero no en `CONFIG_TABLES`**: a diferencia de `owner_bounded_change`, la escribe
+    `fp_app`
+
+    (CHG-7.4/7.5), y `apply_grants` le revocaría el `INSERT` si se mete en `CONFIG_TABLES`
+    por
+
+    error. Campos: tenant, pack, action, target, date, reason, special_id, dataset,
+    path, content,
+
+    status. Quien la use encola solo su id (AGENTS.md: los trabajos solo llevan ids).
+    El job de
+
+    `worker-owner` lee la fila y llama a `owner.actions.apply`/`revert` sin tocar
+    su código.
+
+    Actualiza `compose.yaml`/`compose.prod.yaml`/`compose.local.yaml` **y también**
+
+    `deploy/scripts/deploy.sh` (`refresh_services`, lista de servicios hardcodeada)
+    y
+
+    `deploy/scripts/install-local.sh` (`up -d` y la espera de salud): sin esto el
+    despliegue nunca
+
+    espera a que `worker-owner` esté sano ni comprueba su imagen. Actualiza también
+
+    `apps/backend/tests/repo/test_compose_prod.py` (`test_only_web_panel_holds_owner_and_readonly_urls`
+
+    asume hoy que *ningún* worker tiene `DB_OWNER_URL`; dale a `worker-owner` la misma
+    excepción
+
+    explícita que ya tiene `web-panel`, para que el guardián de ADR-020 lo siga cubriendo).
+
+    Actualiza `AGENTS.md` (tabla nueva sin RLS; revisar el presupuesto de conexiones
+    de ADR-023).
+
+    Lee ADR-020 y ADR-023 antes de tocar nada de `deploy/`. Necesita aprobación humana
+    explícita
+
+    (infraestructura y RLS/roles) antes de `task finish`.
+
+    '
+  verification:
+    worker_owner: uv run --project apps/backend pytest apps/backend/tests/platform/owner
+      -k worker_owner
+    compose: uv run --project apps/backend pytest apps/backend/tests/repo/test_compose_prod.py
+  acceptance:
+    AC-10:
+      verification: worker_owner
+    AC-11:
+      verification: worker_owner
+    AC-12:
+      verification: compose
 - id: CHG-7.6
   title: Escenario de conversación y documentación
   depends_on:
   - CHG-7.4
   - CHG-7.5
+  - CHG-7.7
   complexity: normal
   review: true
   scope:
@@ -238,24 +365,30 @@ tasks:
   brief: 'Dos escenarios: el flujo del dueño de extremo a extremo (ambas acciones,
     revertir, cancelar a
 
-    medias) en `apps/backend/tests/platform/owner/`, extendiendo `test_owner_bot.py`
-    o un fichero
+    medias, y el paso por `worker-owner`) en `apps/backend/tests/platform/owner/`,
+    extendiendo
 
-    hermano con el mismo arnés de webhook real; y, en `apps/backend/tests/packs/bus/
+    `test_owner_bot.py` o un fichero hermano con el mismo arnés de webhook real; y,
+    en
 
-    test_escenarios.py` (arnés `Conversation`, canal de cliente, obligatorio para
-    todo cambio de
+    `apps/backend/tests/packs/bus/test_escenarios.py` (arnés `Conversation`, canal
+    de cliente,
 
-    flujo de un pack), que un cliente ve `sin_servicio` o el horario normal tras un
-    cambio
+    obligatorio para todo cambio de flujo de un pack), que un cliente ve `sin_servicio`
+    o el
 
-    acotado. Documenta en `bot-de-duenos.md` y en la referencia de `bus.md`; registra
-    el ADR del
+    horario normal tras un cambio acotado. Documenta en `bot-de-duenos.md` (incluida
+    la topología
 
-    diálogo con estado + `no_festivo`; añade `owner_dialog_state` y `owner_bounded_change`
-    a la
+    de `worker-owner`/`owner_changes`) y en la referencia de `bus.md`; registra el
+    ADR del diálogo
 
-    lista de tablas sin RLS de `AGENTS.md`.
+    con estado + `no_festivo` (el de la cola privilegiada lo registra CHG-7.7); añade
+
+    `owner_dialog_state`, `owner_bounded_change` y `owner_change_request` a la lista
+    de tablas sin
+
+    RLS de `AGENTS.md`.
 
     '
   verification:
