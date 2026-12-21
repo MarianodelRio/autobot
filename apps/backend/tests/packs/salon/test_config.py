@@ -1,7 +1,9 @@
 """The source business config converted to the pack contract, plus every validation."""
 
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 import yaml
@@ -9,6 +11,7 @@ from pydantic import ValidationError
 
 from packs.salon.config import SalonConfig
 from packs.salon.messages import TEMPLATE_CONFIRMATION, TEMPLATE_REMINDER
+from packs.salon.slots import compute_slots
 
 
 def configuration(**changes: Any) -> SalonConfig:
@@ -116,3 +119,109 @@ def test_holiday_calendar_validates_and_closes_days() -> None:
 
 def test_texts_are_trimmed() -> None:
     assert configuration(texts={"welcome": "  Hola  "}).texts.welcome == "Hola"
+
+
+def test_spans_event_opens_closed_day() -> None:
+    # Lunes 2026-04-06 está cerrado en el horario semanal normal.
+    lunes = date(2026, 4, 6)
+    assert configuration().spans(lunes) == []
+    cfg = configuration(
+        special_event={
+            "active": True,
+            "name": "Boda",
+            "days": {"2026-04-06": ["10:00-14:00"]},
+        }
+    )
+    assert cfg.spans(lunes) == [("10:00", "14:00")]
+
+
+def test_spans_event_extends_open_day() -> None:
+    # Sábado 2026-04-04 abre normalmente 10:00-14:00; el evento añade franjas sin solapar.
+    sabado = date(2026, 4, 4)
+    cfg = configuration(
+        special_event={
+            "active": True,
+            "name": "Boda",
+            "days": {"2026-04-04": ["08:00-09:30", "10:00-14:00", "16:00-19:00"]},
+        }
+    )
+    franjas = cfg.spans(sabado)
+    assert franjas == [("08:00", "09:30"), ("10:00", "14:00"), ("16:00", "19:00")]
+    huecos = compute_slots(
+        sabado,
+        cfg.services["corte"],
+        franjas,
+        [],
+        datetime(2026, 4, 4, 7, 0, tzinfo=ZoneInfo("Europe/Madrid")),
+        cfg,
+    )
+    assert len(huecos) == len(set(huecos))
+    assert any(h.hour == 8 for h in huecos)
+    assert any(h.hour == 10 for h in huecos)
+    assert any(h.hour == 16 for h in huecos)
+
+
+def test_spans_event_overrides_holiday() -> None:
+    # 2026-12-25 es festivo nacional (viernes) y 2026-05-15 es cierre adicional.
+    cfg = configuration(
+        holidays={
+            "country": "ES",
+            "subdivision": "MD",
+            "closed_dates": ["2026-05-15"],
+        },
+        special_event={
+            "active": True,
+            "name": "Navidad",
+            "days": {
+                "2026-12-25": ["10:00-13:00"],
+                "2026-05-15": ["09:00-12:00"],
+            },
+        },
+    )
+    assert cfg.spans(date(2026, 12, 25)) == [("10:00", "13:00")]
+    assert cfg.spans(date(2026, 5, 15)) == [("09:00", "12:00")]
+    # Un festivo fuera del evento sigue cerrado.
+    assert cfg.spans(date(2026, 12, 8)) == []
+
+
+def test_spans_inactive_no_change() -> None:
+    # Con el evento inactivo, los días declarados en special_event no alteran el horario normal.
+    cfg_inactivo = configuration(
+        holidays={"country": "ES", "subdivision": "MD"},
+        special_event={
+            "active": False,
+            "name": "Boda",
+            "days": {
+                "2026-04-06": ["10:00-14:00"],
+                "2026-04-04": ["16:00-19:00"],
+                "2026-12-25": ["10:00-13:00"],
+            },
+        },
+    )
+    assert cfg_inactivo.spans(date(2026, 4, 6)) == []
+    assert cfg_inactivo.spans(date(2026, 4, 4)) == [("10:00", "14:00")]
+    assert cfg_inactivo.spans(date(2026, 12, 25)) == []
+
+    # Con el evento activo, un día fuera de special_event.days tampoco cambia.
+    cfg_activo = configuration(
+        special_event={
+            "active": True,
+            "name": "Boda",
+            "days": {"2026-04-06": ["10:00-14:00"]},
+        }
+    )
+    assert cfg_activo.spans(date(2026, 4, 13)) == []
+    assert cfg_activo.spans(date(2026, 4, 11)) == [("10:00", "14:00")]
+
+
+def test_spans_event_mode_unchanged() -> None:
+    # En modo evento (event=True) solo cuentan las franjas de special_event.days.
+    cfg = configuration(
+        special_event={
+            "active": True,
+            "name": "Boda",
+            "days": {"2026-04-04": ["16:00-19:00"]},
+        }
+    )
+    assert cfg.spans(date(2026, 4, 4), event=True) == [("16:00", "19:00")]
+    assert cfg.spans(date(2026, 4, 11), event=True) == []

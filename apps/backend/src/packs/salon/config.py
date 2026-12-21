@@ -241,9 +241,11 @@ class SalonConfig(BaseModel):
 
     def spans(self, day: date, *, event: bool = False) -> list[tuple[str, str]]:
         if event:
-            ranges = self.special_event.days.get(day, [])
-        elif self.holidays is not None and self.holidays.is_closed(day):
-            ranges = []
+            return [parse_range(r) for r in self.special_event.days.get(day, [])]
+        if self.holidays is not None and self.holidays.is_closed(day):
+            normal: list[str] = []
         else:
-            ranges = self.opening_hours.get(WEEKDAY_KEYS[day.weekday()], [])
+            normal = self.opening_hours.get(WEEKDAY_KEYS[day.weekday()], [])
+        extra = self.special_event.days.get(day, []) if self.special_event.active else []
+        ranges = sorted({*normal, *extra})
         return [parse_range(r) for r in ranges]
