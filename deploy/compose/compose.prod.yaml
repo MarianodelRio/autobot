@@ -65,7 +65,10 @@ x-app: &app
 # Networks (ADR-020): nothing reaches a service it has no reason to talk to.
 #   edge   caddy, web             the public path; caddy reaches nothing else
 #   panel  panel, web-panel       the SSH-tunnelled panel and its API (ADR-008, ADR-020)
-#   egress worker-*               the workers' way out to Meta, Google and Telegram
+#   egress worker-inbound,        the non-privileged workers' way out to Meta, Google
+#          worker-calendar,       and Telegram (`worker-owner` has no egress, ADR-035)
+#          worker-periodic,
+#          worker-outbound
 #   data   db, web, web-panel,    PostgreSQL; `internal`, so db has no way out to the internet
 #          worker-*
 #   logs   victorialogs, web,     VictoriaLogs; `internal` as well
@@ -187,12 +190,13 @@ services:
   # slow, infrequent jobs and reuse buys nothing.
   # Connections in the worst case (max_connections in db, below): web 2x4 threads + one
   # recycling worker = 12, web-panel 24, worker-inbound 8 threads + 8 pool = 16,
-  # worker-calendar 10+10 = 20, worker-periodic 2+6 = 8, worker-outbound 10+10 = 20: 100.
+  # worker-calendar 10+10 = 20, worker-periodic 2+6 = 8, worker-outbound 10+10 = 20,
+  # worker-owner 1+5 = 6 (+1 alias owner = 7): 107.
   # Each process that polls the config revision (ADR-030: every gunicorn worker, including
   # the one recycling, and every queue worker) keeps one more persistent connection for its
-  # refresher thread, whatever DB_CONN_MAX_AGE says: 3 web + 3 web-panel + 4 workers = 10
-  # more, 110 in all. Plus 5 reserved for superusers, pg_dump, migrations and one-off
-  # commands: a bit more than half of 200.
+  # refresher thread, whatever DB_CONN_MAX_AGE says: 3 web + 3 web-panel + 5 workers = 11
+  # more, 118 in all. Plus 5 reserved for superusers, pg_dump, migrations and one-off
+  # commands: 123, well within 200.
   worker-inbound:
     <<: *app
     environment:
@@ -252,6 +256,23 @@ services:
     memswap_limit: 384m  # = mem_limit: no swap, so a leak is OOM-killed and restarted, not a slow swap storm
     pids_limit: 128
     networks: [egress, data, logs]
+
+  # Privileged worker for bounded owner dataset writes (ADR-035): holds DB_OWNER_URL
+  # like web-panel, never DB_READONLY_URL, and has no edge or egress network.
+  worker-owner:
+    <<: *app
+    environment:
+      <<: *app-env
+      DB_OWNER_URL: ${DB_OWNER_URL:?Set DB_OWNER_URL}
+      DB_READONLY_URL: ""
+      SERVICE_NAME: worker-owner
+      DB_CONN_MAX_AGE: "0"  # infrequent writes: nothing to gain from idle connections
+      WORKER_DB_POOL_MAX: "5"
+      PYTHON_CPU_COUNT: "4"
+    mem_limit: 384m
+    memswap_limit: 384m  # = mem_limit: no swap, so a leak is OOM-killed and restarted, not a slow swap storm
+    pids_limit: 128
+    networks: [data, logs]
 
   panel:
     image: ${AUTOBOT_PANEL_IMAGE:?Set AUTOBOT_PANEL_IMAGE}:${SHA:?Set the published image SHA}
@@ -338,8 +359,8 @@ services:
     # Gives PostgreSQL its fast shutdown time before SIGKILL.
     stop_grace_period: 60s
     # shared_buffers 1 GB + connections + maintenance_work_mem + page-cache headroom.
-    # Sum of every mem_limit: caddy 128 + web 640 + web-panel 512 + 4 workers x 384 + panel 64
-    # + db 2560 + victorialogs 320 = 5760 MB, leaving ~2.2 GB of the 8 GB for the kernel,
+    # Sum of every mem_limit: caddy 128 + web 640 + web-panel 512 + 5 workers x 384 + panel 64
+    # + db 2560 + victorialogs 320 = 6144 MB, leaving ~2.0 GB of the 8 GB for the kernel,
     # the page cache and the swap cushion.
     mem_limit: 2560m
     memswap_limit: 2560m  # = mem_limit: no swap, so a leak is OOM-killed and restarted, not a slow swap storm

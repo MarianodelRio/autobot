@@ -173,4 +173,5 @@ nav:
       - arquitectura/adr/ADR-032-horarios-especiales-por-periodo-en-bus.md
       - arquitectura/adr/ADR-033-seguir-mas-tarde-lo-que-no-se-sabe-si-ocurrio.md
       - arquitectura/adr/ADR-034-mcp-de-solo-lectura.md
+      - arquitectura/adr/ADR-035-worker-owner-y-cola-privilegiada.md
       - arquitectura/adr/plantilla.md

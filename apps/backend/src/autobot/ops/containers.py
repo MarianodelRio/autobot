@@ -14,6 +14,7 @@ EXPECTED_SERVICES = (
     "worker-calendar",
     "worker-periodic",
     "worker-outbound",
+    "worker-owner",
     "panel",
     "db",
     "victorialogs",
@@ -26,6 +27,7 @@ APP_IMAGE_SERVICES = frozenset(
         "worker-calendar",
         "worker-periodic",
         "worker-outbound",
+        "worker-owner",
         "panel",
     }
 )

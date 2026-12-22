@@ -99,6 +99,7 @@ def check_compose_services(services: dict[str, Any]) -> None:
         "worker-calendar",
         "worker-periodic",
         "worker-outbound",
+        "worker-owner",
         "panel",
         "victorialogs",
     ):
@@ -125,6 +126,13 @@ def check_compose_services(services: dict[str, Any]) -> None:
         assert not services[worker]["environment"].get("DB_OWNER_URL")
         assert not services[worker]["environment"].get("DB_READONLY_URL")
         assert not services[worker]["environment"].get("FP_OWNER_PASSWORD")
+    # ADR-035: worker-owner holds DB_OWNER_URL (never DB_READONLY_URL) with no ports or egress.
+    assert services["worker-owner"]["read_only"]
+    assert not services["worker-owner"].get("ports")
+    assert services["worker-owner"]["environment"].get("DB_OWNER_URL")
+    assert not services["worker-owner"]["environment"].get("DB_READONLY_URL")
+    assert not services["worker-owner"]["environment"].get("FP_OWNER_PASSWORD")
+    assert networks["worker-owner"] == {"data", "logs"}
     # The retention periods (docs/procedimientos/retencion-rgpd.md) only hold if the
     # nightly cleanup runs: production has it on unless the host .env says otherwise.
     assert services["worker-periodic"]["environment"].get("RETENTION_CLEANUP_ENABLED") == "true"

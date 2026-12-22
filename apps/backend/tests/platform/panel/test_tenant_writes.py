@@ -20,6 +20,7 @@ from autobot.runtime.models import (
     MetricEvent,
     Notification,
     OutboundMessage,
+    OwnerChangeRequest,
     OwnerLink,
 )
 from autobot.tenancy.models import OwnerBoundedChange, Tenant, TenantDatasetVersion, TenantSecret
@@ -449,6 +450,19 @@ def _seed_everything(tenant_id: Any, other_id: Any) -> None:
             dataset="timetable",
             path="especiales/obc.yaml",
             dataset_version=1,
+        )
+        OwnerChangeRequest.objects.using("owner").create(
+            tenant_id=tid,
+            kind=OwnerChangeRequest.Kind.APPLY,
+            pack="bus",
+            action="anular_pueblo",
+            target="Villanueva",
+            date=NOW.date(),
+            reason="x",
+            special_id=f"ocr-{tid}",
+            dataset="timetable",
+            path="especiales/ocr.yaml",
+            content="resto: sin_servicio\n",
         )
         TenantDatasetVersion.objects.using("owner").create(
             tenant_id=tid,

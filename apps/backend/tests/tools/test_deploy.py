@@ -12,7 +12,10 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
-APP_SERVICES = "web web-panel worker-inbound worker-calendar worker-periodic worker-outbound panel"
+APP_SERVICES = (
+    "web web-panel worker-inbound worker-calendar worker-periodic"
+    " worker-outbound worker-owner panel"
+)
 OLD = "a" * 40
 NEW = "b" * 40
 THIRD = "c" * 40
@@ -59,7 +62,7 @@ def setup(tmp_path: Path, *, previous: bool = True) -> tuple[Path, Path]:
         "  printf 'caddy\\nweb\\nworker-inbound\\nworker-outbound\\npanel\\ndb\\nvictorialogs\\n'\n"
         "  [[ ${LEGACY_COMPOSE:-} == 1 ]] || echo web-panel\n"
         "  [[ ${LEGACY_COMPOSE:-}${TWO_WORKERS:-} == *1* ]] ||"
-        " printf 'worker-calendar\\nworker-periodic\\n'\n"
+        " printf 'worker-calendar\\nworker-periodic\\nworker-owner\\n'\n"
         "fi\n"
         "if [[ $* == *'ps -q worker'* ]]; then echo worker-id; fi\n"
         "if [[ $* == *'ps -q web-panel'* ]]; then echo web-panel-id; fi\n"

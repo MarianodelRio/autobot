@@ -10,7 +10,8 @@ import yaml
 COMPOSE = Path(__file__).resolve().parents[4] / "deploy" / "compose" / "compose.prod.yaml"
 BASE = COMPOSE.with_name("compose.yaml")
 PUBLIC_EDGE = "caddy"  # the only service allowed to publish on every interface (80/443)
-WORKERS = ("worker-inbound", "worker-calendar", "worker-periodic", "worker-outbound")
+UNPRIVILEGED_WORKERS = ("worker-inbound", "worker-calendar", "worker-periodic", "worker-outbound")
+WORKERS = (*UNPRIVILEGED_WORKERS, "worker-owner")
 HARDENED = ("web", "web-panel", *WORKERS, "panel", "victorialogs")
 
 
@@ -41,12 +42,26 @@ def test_database_and_logs_publish_nothing(services: dict[str, Any]) -> None:
 
 
 def test_only_web_panel_holds_owner_and_readonly_urls(services: dict[str, Any]) -> None:
-    for name in ("web", *WORKERS):
+    """ADR-020 y ADR-035: solo `web-panel` y `worker-owner` tienen `DB_OWNER_URL`, y solo
+    `web-panel` tiene `DB_READONLY_URL`; `web` y los cuatro workers que procesan webhooks
+    públicos o tráfico externo mantienen ambas credenciales vacías."""
+    for name in ("web", *UNPRIVILEGED_WORKERS):
         env = services[name]["environment"]
         assert env["DB_OWNER_URL"] == "", name
         assert env["DB_READONLY_URL"] == "", name
-    env = services["web-panel"]["environment"]
-    assert env["DB_OWNER_URL"] and env["DB_READONLY_URL"]
+    panel_env = services["web-panel"]["environment"]
+    assert panel_env["DB_OWNER_URL"] and panel_env["DB_READONLY_URL"]
+    owner_worker_env = services["worker-owner"]["environment"]
+    assert owner_worker_env["DB_OWNER_URL"]
+    assert owner_worker_env["DB_READONLY_URL"] == ""
+
+
+def test_worker_owner_has_only_data_and_logs_networks(services: dict[str, Any]) -> None:
+    """ADR-035: `worker-owner` tiene `fp_owner`, así que nunca se conecta a `edge`, `panel`
+    ni `egress`."""
+    nets = services["worker-owner"]["networks"]
+    assert nets == ["data", "logs"]
+    assert not {"edge", "panel", "egress"} & set(nets)
 
 
 @pytest.mark.parametrize("name", ("web", "web-panel", *WORKERS))

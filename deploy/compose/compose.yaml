@@ -12,14 +12,17 @@ x-app-base: &app-base
 services:
   web: *app-base
 
-  # Four workers, so one slow dependency cannot starve the rest (ADR-023). Google
-  # Calendar is only called from `inbound_ext` (the packs that need it: process_event of
-  # the salon) and `periodic` (the calendar sweep). Each pool of slots is its own process:
+  # Five workers, so one slow dependency cannot starve the rest (ADR-023) and privileged
+  # owner dataset writes stay out of the workers that process public webhooks (ADR-035).
+  # Google Calendar is only called from `inbound_ext` (the packs that need it:
+  # process_event of the salon) and `periodic` (the calendar sweep). Each pool of slots is
+  # its own process:
   #   worker-inbound   inbound            conversation of packs with no external call, demo
   #                                       selector, owner chat, delivery statuses
   #   worker-calendar  inbound_ext        process_event of the packs that need Calendar
   #   worker-periodic  periodic, ops      sweeps, summaries, retry_stalled_jobs, cleanup
   #   worker-outbound  outbound           sends to Meta and Telegram
+  #   worker-owner     owner_changes      bounded owner dataset writes with fp_owner (ADR-035)
   # Only worker-periodic listens to `ops` (ops_check): its health checks call Meta,
   # Telegram and Google one after another and must never hold a slot that sends or answers
   # (the alert of a worker that is down comes from the external heartbeat, not from
@@ -52,6 +55,12 @@ services:
   worker-outbound:
     <<: *app-base
     command: python manage.py procrastinate worker --queues outbound --fetch-job-polling-interval 0.5 --concurrency 8 --shutdown-graceful-timeout 50
+    stop_grace_period: 60s
+    init: true
+
+  worker-owner:
+    <<: *app-base
+    command: python manage.py procrastinate worker --queues owner_changes --fetch-job-polling-interval 0.5 --concurrency 1 --shutdown-graceful-timeout 50
     stop_grace_period: 60s
     init: true
 

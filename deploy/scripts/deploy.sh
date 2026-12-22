@@ -69,7 +69,7 @@ refresh_services() {
     app_svcs=(web worker-inbound worker-outbound panel)
     return
   fi
-  for want in web web-panel worker-inbound worker-calendar worker-periodic worker-outbound panel; do
+  for want in web web-panel worker-inbound worker-calendar worker-periodic worker-outbound worker-owner panel; do
     if grep -qx "$want" <<<"$defined"; then app_svcs+=("$want"); fi
   done
   if grep -qx web-panel <<<"$defined"; then owner_svc=web-panel; fi

@@ -9,7 +9,13 @@ ROOT = Path(__file__).resolve().parents[4]
 BASE = yaml.safe_load((ROOT / "deploy/compose/compose.yaml").read_text())
 PROD = yaml.safe_load((ROOT / "deploy/compose/compose.prod.yaml").read_text())
 LOCAL = yaml.safe_load((ROOT / "deploy/compose/compose.local.yaml").read_text())
-WORKERS = ("worker-inbound", "worker-calendar", "worker-periodic", "worker-outbound")
+WORKERS = (
+    "worker-inbound",
+    "worker-calendar",
+    "worker-periodic",
+    "worker-outbound",
+    "worker-owner",
+)
 
 
 def test_db_image_is_pinned_by_digest() -> None:
@@ -112,6 +118,7 @@ def test_worker_topology_isolates_calendar_and_periodic_work() -> None:
     assert queues_and_concurrency("worker-calendar") == ({"inbound_ext"}, 8)
     assert queues_and_concurrency("worker-periodic") == ({"periodic", "ops"}, 2)
     assert queues_and_concurrency("worker-outbound") == ({"outbound"}, 8)
+    assert queues_and_concurrency("worker-owner") == ({"owner_changes"}, 1)
 
 
 def test_the_workers_that_answer_poll_for_jobs_twice_a_second() -> None:
@@ -119,7 +126,7 @@ def test_the_workers_that_answer_poll_for_jobs_twice_a_second() -> None:
     lock (the NOTIFY came when it was queued, and then it was blocked): it waits for the
     next poll, 5 s by default. Consecutive messages of one contact would each wait that
     much; the periodic worker, with no conversation, keeps the default."""
-    for worker in ("worker-inbound", "worker-calendar", "worker-outbound"):
+    for worker in ("worker-inbound", "worker-calendar", "worker-outbound", "worker-owner"):
         command = BASE["services"][worker]["command"].split()
         assert command[command.index("--fetch-job-polling-interval") + 1] == "0.5", worker
     assert "--fetch-job-polling-interval" not in BASE["services"]["worker-periodic"]["command"]
@@ -139,7 +146,8 @@ def test_workers_have_the_same_hardening_and_a_connection_budget() -> None:
     for name in WORKERS:
         service = PROD["services"][name]
         assert service["mem_limit"] == "384m" and service["pids_limit"] == 128
-        assert service["networks"] == ["egress", "data", "logs"]
+        expected_nets = ["data", "logs"] if name == "worker-owner" else ["egress", "data", "logs"]
+        assert service["networks"] == expected_nets, name
         env = service["environment"]
         pool = int(env["WORKER_DB_POOL_MAX"])
         concurrency = queues_and_concurrency(name)[1]
@@ -172,6 +180,7 @@ def test_the_workers_that_answer_keep_their_connection_between_jobs() -> None:
     for name in ("worker-inbound", "worker-calendar", "worker-outbound"):
         assert PROD["services"][name]["environment"]["DB_CONN_MAX_AGE"] == "60", name
     assert PROD["services"]["worker-periodic"]["environment"]["DB_CONN_MAX_AGE"] == "0"
+    assert PROD["services"]["worker-owner"]["environment"]["DB_CONN_MAX_AGE"] == "0"
 
 
 def test_local_compose_runs_the_same_four_workers() -> None:

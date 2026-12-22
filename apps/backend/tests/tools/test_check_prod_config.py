@@ -66,6 +66,12 @@ def _good_services() -> dict[str, Any]:
         "worker-calendar": deepcopy(worker),
         "worker-periodic": deepcopy(worker),
         "worker-outbound": deepcopy(worker),
+        "worker-owner": {
+            "read_only": True,
+            "environment": {"DB_APP_URL": "x", "DB_OWNER_URL": "postgres://owner"},
+            "networks": {"data": None, "logs": None},
+            **_HARDENING,
+        },
     }
 
 
@@ -103,6 +109,13 @@ def test_good_compose_services_pass() -> None:
         lambda s: s["caddy"]["networks"].update(data=None),
         lambda s: s["db"]["networks"].update(edge=None),
         lambda s: s["worker-periodic"]["environment"].update(RETENTION_CLEANUP_ENABLED="false"),
+        lambda s: s["worker-owner"]["environment"].update(DB_OWNER_URL=""),
+        lambda s: s["worker-owner"]["environment"].update(DB_READONLY_URL="postgres://ro"),
+        lambda s: s["worker-owner"]["environment"].update(FP_OWNER_PASSWORD="x"),
+        lambda s: s["worker-owner"].update(read_only=False),
+        lambda s: s["worker-owner"].update(ports=[{"published": 8000}]),
+        lambda s: s["worker-owner"]["networks"].update(egress=None),
+        lambda s: s["worker-owner"].update(cap_drop=[]),
     ],
 )
 def test_weakened_compose_services_fail(mutate: Any) -> None:

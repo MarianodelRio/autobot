@@ -38,6 +38,9 @@ SENSITIVE_TABLES: tuple[str, ...] = (
     # `reason` carries whatever the owner typed as a free-text motive for their change;
     # not for the SQL console, same reasoning as `audit_event`.
     "owner_bounded_change",
+    # Lleva `reason` y `content` en claro (ADR-035); nunca para la consola SQL. No va en
+    # CONFIG_TABLES porque `fp_app` la inserta desde el bot de dueños.
+    "owner_change_request",
 )
 # Config tables (ADR-009): fp_app keeps SELECT, but only fp_owner (the panel, the
 # commands) writes.
@@ -107,6 +110,8 @@ def statements() -> list[str]:
         # Only the operator commands (fp_owner) write or read the suppression ledger.
         _revoke_if_exists("privacy_suppression", "fp_app"),
         _revoke_if_exists("ops_alert", "fp_app", "DELETE"),
+        # ADR-035: `fp_app` solo inserta peticiones; `worker-owner` (`fp_owner`) las procesa.
+        _revoke_if_exists("owner_change_request", "fp_app", "UPDATE, DELETE"),
         # ADR-034: solo el panel (fp_owner) lee y escribe los tokens del MCP.
         _revoke_if_exists("mcp_token", "fp_app"),
         # ADR-013: the registry never reads this table (only `tenancy.store`, as

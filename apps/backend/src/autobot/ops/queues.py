@@ -20,7 +20,12 @@ from typing import Any
 # Seconds an oldest ready job may wait before ops_check raises `queue_lag:<queue>`.
 # Inbound queues are absent on purpose: `inbound_delay` already covers them (2 min), see
 # `INBOUND_DELAY_S` and docs/referencia/alertas.md.
-LAG_THRESHOLD_S: dict[str, int] = {"outbound": 300, "periodic": 1200, "ops": 600}
+LAG_THRESHOLD_S: dict[str, int] = {
+    "outbound": 300,
+    "periodic": 1200,
+    "ops": 600,
+    "owner_changes": 300,
+}
 INBOUND_DELAY_S = 120
 INBOUND_QUEUES = ("inbound", "inbound_ext")
 # A job `doing` for longer than this is suspected stuck (retry_stalled_jobs only frees

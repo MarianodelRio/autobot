@@ -45,6 +45,12 @@ def owner_chat_lock(chat_id: int) -> str:
     return f"ownerchat:{_hash('ownerchat', str(chat_id))}"
 
 
+def owner_change_lock(tenant_id: UUID) -> str:
+    """`ownerchange:<tenant_id>`: serializa las peticiones de cambios acotados de un
+    negocio (ADR-035) para evitar carreras de lectura-modificación-escritura del dataset."""
+    return f"ownerchange:{tenant_id}"
+
+
 def conversation_lock(tenant_id: UUID, channel: str, external_id: str) -> str:
     """`conv:<h>`: one contact's messages are processed one at a time, in order."""
     return f"conv:{contact_hash(tenant_id, channel, external_id)}"
