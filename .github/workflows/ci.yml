@@ -153,7 +153,9 @@ jobs:
         working-directory: apps/backend
         run: |
           uv export --locked --all-groups --no-emit-project --format requirements.txt -o "$RUNNER_TEMP/requirements.txt"
-          uvx pip-audit==2.10.1 --disable-pip --require-hashes -r "$RUNNER_TEMP/requirements.txt"
+          # CVE-2026-137940 (Pillow): sin versión corregida; solo llega por weasyprint (revision.py) y no usamos PIL.ImageMath.
+          # Revisar en el próximo repaso mensual de dependencias (docs/procedimientos/mantenimiento.md).
+          uvx pip-audit==2.10.1 --disable-pip --require-hashes --ignore-vuln CVE-2026-137940 -r "$RUNNER_TEMP/requirements.txt"
       # Aquí y no en `panel`: `audit` corre siempre, también cuando `changes` salta `panel`.
       # Solo lee pnpm-lock.yaml; no instala dependencias.
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
