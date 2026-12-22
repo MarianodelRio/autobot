@@ -42,7 +42,7 @@ Las auditorías (`pip-audit`, `pnpm audit`, Trivy sobre la imagen) solo se ejecu
 - Si una subida manual ya dejó la dependencia en esa versión o en otra posterior, la PR está obsoleta: se cierra con un comentario (su `audit` en rojo suele venir de la base antigua).
 - Un aviso sin versión corregida (hoy `go-jose/v3`, que llega por `caddypki` dentro del Caddy del panel) no tiene PR. Si el módulo no se usa en esa ruta, se descarta en GitHub («riesgo tolerable») con el motivo escrito y se vuelve a mirar cuando Caddy cambie de dependencia.
 
-- **Backend:** `uv lock --upgrade` en `apps/backend/` (o `--upgrade-package <nombre>`) y `make check`.
+- **Backend:** `uv lock --upgrade` en `apps/backend/` (o `--upgrade-package <nombre>`) y `make check`. En el repaso mensual, comprueba también si las excepciones `--ignore-vuln` de `pip-audit` en `.github/workflows/ci.yml` siguen vigentes (si ya hay versión corregida o si el uso en el repo cambió) y quítalas en cuanto no hagan falta.
 - **Panel:** `pnpm -C apps/panel outdated` y `pnpm -C apps/panel update`, con sus tests.
 - **Imágenes base** (`FROM` de los Dockerfile, imágenes de `compose.prod.yaml`): cambia tag y digest a la vez, resolviendo el digest con `docker buildx imagetools inspect <imagen:tag>`.
 - **Acciones de GitHub:** el SHA real del tag con `git ls-remote` y el comentario con la versión ([seguridad y secretos](../arquitectura/seguridad-y-secretos.md#cadena-de-suministro-y-analisis-en-ci)).
