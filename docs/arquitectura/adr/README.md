@@ -19,6 +19,8 @@ flowchart LR
     A9 --> A30["030 registro siempre al día"]
     A4 --> A24["024 envío por caducidad"] --> A26["026 conciliación de ambiguos"] --> A31["031 incidencias como bandeja"]
     A5 --> A20["020 API del panel aparte"]
+    A20 --> A35["035 worker-owner privilegiado"]
+    A23 --> A35
     A5 --> A21["021 backups resistentes"] --> A22["022 la clave nunca se genera sola"]
     A21 --> A25["025 supresiones vigiladas"]
     A11["011 borrado total"] --> A19["019 libro de supresiones"] --> A25
@@ -48,10 +50,10 @@ flowchart LR
 | [017](ADR-017-instalador-de-la-vm-y-entorno-local.md) | Instalación, acceso y traslado del servidor | vigente | 2026-11-20 | Reúne el antiguo ADR-012 |
 | [018](ADR-018-documentacion-en-el-panel.md) | Documentación como sitio servido por el panel | vigente | 2026-11-21 | |
 | [019](ADR-019-libro-de-supresiones.md) | Libro de supresiones para no resucitar datos olvidados | vigente | 2026-11-22 | Complementa el ADR-011; ADR-025 (exportación automática) |
-| [020](ADR-020-api-del-panel-aparte.md) | La API del panel en un servicio propio, redes separadas y contenedores endurecidos | vigente | 2026-11-22 | Actualiza ADR-005 y ADR-008 |
+| [020](ADR-020-api-del-panel-aparte.md) | La API del panel en un servicio propio, redes separadas y contenedores endurecidos | vigente | 2026-11-22 | Actualiza ADR-005 y ADR-008; ampliado por ADR-035 |
 | [021](ADR-021-backups-resistentes.md) | Backups resistentes a un servidor comprometido y clave de cifrado aparte | vigente | 2026-11-22 | Complementa ADR-011 y ADR-019; ADR-025 (vigilancia de la purga) |
 | [022](ADR-022-la-clave-de-cifrado-nunca-se-genera-sola.md) | La clave de cifrado nunca se genera sola | vigente | 2026-11-23 | Complementa ADR-021 |
-| [023](ADR-023-colas-aisladas-y-degradacion.md) | Colas aisladas y degradación ante servicios externos | vigente | 2026-11-23 | Modifica ADR-005 (workers) |
+| [023](ADR-023-colas-aisladas-y-degradacion.md) | Colas aisladas y degradación ante servicios externos | vigente | 2026-11-23 | Modifica ADR-005 (workers); ampliado por ADR-035 |
 | [024](ADR-024-envio-saliente-por-caducidad.md) | Envío saliente por caducidad | vigente | 2026-11-23 | Complementa ADR-004 |
 | [025](ADR-025-libro-de-supresiones-y-purga-vigilados.md) | Libro de supresiones y purga vigilados automáticamente | vigente; alerta de purga desactivada por defecto | 2026-11-23 | Complementa ADR-019 y ADR-021 |
 | [026](ADR-026-conciliacion-de-envios-ambiguos.md) | Conciliación de envíos ambiguos y recuperación en bloque | vigente; modificado por el ADR-031 | 2026-11-23 | Cambia la regla de `unknown` (ADR-004, ADR-024) |
@@ -63,3 +65,4 @@ flowchart LR
 | [032](ADR-032-horarios-especiales-por-periodo-en-bus.md) | Horarios especiales por periodo en `bus` | vigente | 2026-12-09 | |
 | [033](ADR-033-seguir-mas-tarde-lo-que-no-se-sabe-si-ocurrio.md) | Seguir más tarde lo que no se sabe si ocurrió | vigente | 2026-12-15 | Complementa el ADR-023 y el ADR-026 |
 | [034](ADR-034-mcp-de-solo-lectura.md) | MCP de solo lectura para el operador | vigente | 2026-12-17 | Amplía el ADR-008 y el ADR-020 |
+| [035](ADR-035-worker-owner-y-cola-privilegiada.md) | Cola privilegiada y `worker-owner` para cambios acotados del dueño | vigente | 2026-12-22 | Amplía el ADR-020 y el ADR-023 |

@@ -227,6 +227,18 @@ CATALOG: dict[str, TableDoc] = {
         False,
         {"reason": "Motivo escrito por el dueño, oculto."},
     ),
+    "owner_change_request": TableDoc(
+        DEMO,
+        "Peticiones de cambio acotado encoladas para `worker-owner` (ADR-035).",
+        "Bot del dueño y worker-owner",
+        "Hasta la purga del negocio",
+        False,
+        {
+            "reason": "Motivo escrito por el dueño, oculto.",
+            "content": "Contenido YAML del especial, oculto.",
+            "error": "Último error de procesamiento, oculto.",
+        },
+    ),
     "procrastinate_jobs": TableDoc(
         QUEUE,
         "Trabajos y estado de la cola.",
@@ -371,6 +383,9 @@ HIDDEN_COLUMNS = frozenset(
         ("owner_event", "payload"),
         ("audit_event", "details"),
         ("owner_bounded_change", "reason"),
+        ("owner_change_request", "reason"),
+        ("owner_change_request", "content"),
+        ("owner_change_request", "error"),
     }
 )
 UNKNOWN = TableDoc("Sin catalogar", "Tabla sin documentar.", "Desconocido", "Desconocida", False)

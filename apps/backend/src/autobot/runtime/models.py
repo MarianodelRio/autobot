@@ -11,7 +11,7 @@ import uuid
 from django.db import models
 from django.db.models.functions import Coalesce
 
-from autobot.tenancy.models import Tenant
+from autobot.tenancy.models import OwnerBoundedChange, Tenant
 
 
 class Channel(models.TextChoices):
@@ -480,6 +480,79 @@ class OwnerEvent(models.Model):
 
     def __str__(self) -> str:
         return f"owner_event {self.id}"
+
+
+class OwnerChangeRequest(models.Model):
+    """Petición de cambio acotado (aplicar o revertir) encolada por `worker-inbound`
+    (`fp_app`) para que `worker-owner` (`fp_owner`) la aplique sobre `tenancy.store`
+    (ADR-035). Sin RLS por diseño, como `owner_event` y `owner_bounded_change`; el
+    trabajo de Procrastinate solo lleva su `id`."""
+
+    class Kind(models.TextChoices):
+        APPLY = "apply"
+        REVERT = "revert"
+
+    class Status(models.TextChoices):
+        PENDING = "pending"
+        DONE = "done"
+        FAILED = "failed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="+")
+    kind = models.CharField(max_length=8, choices=Kind)
+    pack = models.CharField(max_length=32, blank=True, default="", db_default="")
+    action = models.CharField(max_length=64, blank=True, default="", db_default="")
+    target = models.CharField(max_length=64, blank=True, default="", db_default="")
+    date = models.DateField(null=True, blank=True)
+    reason = models.TextField(blank=True, default="", db_default="")
+    special_id = models.CharField(max_length=64, blank=True, default="", db_default="")
+    dataset = models.CharField(max_length=64, blank=True, default="", db_default="")
+    path = models.CharField(max_length=200, blank=True, default="", db_default="")
+    content = models.TextField(blank=True, default="", db_default="")
+    bounded_change = models.ForeignKey(
+        OwnerBoundedChange,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    status = models.CharField(
+        max_length=8, choices=Status, default=Status.PENDING, db_default=Status.PENDING
+    )
+    error = models.TextField(blank=True, default="", db_default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "owner_change_request"
+        indexes = [
+            models.Index(fields=["tenant", "created_at"], name="ocr_tenant_created_idx"),
+            models.Index(
+                fields=["tenant", "created_at"],
+                condition=models.Q(status="pending"),
+                name="ocr_pending_idx",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        kind="apply",
+                        date__isnull=False,
+                    )
+                    & ~models.Q(pack="")
+                    & ~models.Q(action="")
+                    & ~models.Q(special_id="")
+                    & ~models.Q(dataset="")
+                    & ~models.Q(path="")
+                )
+                | models.Q(kind="revert", bounded_change__isnull=False),
+                name="ocr_kind_fields_chk",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"owner_change_request {self.id}"
 
 
 class PlatformCache(models.Model):

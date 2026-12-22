@@ -64,6 +64,7 @@ TASK_LABELS: dict[str, str] = {
     "send_owner_summary": "Resumen mensual al dueño",
     "reconcile_unknown": "Conciliar envíos ambiguos",
     "handle_owner_event": "Atender el chat del dueño",
+    "process_owner_change": "Aplicar cambio acotado del dueño",
     "ops_daily_summary": "Resumen diario de operación",
     "ops_check": "Comprobación de operación",
     "retention_cleanup": "Limpieza nocturna",

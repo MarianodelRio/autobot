@@ -54,7 +54,8 @@ INBOUND_EXT = "inbound_ext"
 OUTBOUND = "outbound"  # send_message, send_notification
 PERIODIC = "periodic"  # run_periodic, retention_cleanup
 OPS = "ops"  # ops_check: listened to by worker-periodic only
-QUEUES = (INBOUND, INBOUND_EXT, OUTBOUND, PERIODIC, OPS)
+OWNER_CHANGES = "owner_changes"  # process_owner_change: solo worker-owner (ADR-035)
+QUEUES = (INBOUND, INBOUND_EXT, OUTBOUND, PERIODIC, OPS, OWNER_CHANGES)
 
 # Priority of the housekeeping tasks that share a worker with slow ones (`run_periodic`
 # may hold a slot for minutes): they go first among the ready jobs of their queue.
@@ -85,6 +86,7 @@ STALLED_RUNNING_S = {
     OUTBOUND: 20 * 60,
     OPS: 30 * 60,
     PERIODIC: 2 * 3600,
+    OWNER_CHANGES: 20 * 60,
 }
 
 # Job names: a job is deferred by name, so modules that defer it do not import its task.
@@ -101,6 +103,7 @@ DISPATCH_OWNER_SUMMARIES = "dispatch_owner_summaries"  # (timestamp): hourly, pl
 SEND_OWNER_SUMMARY = "send_owner_summary"  # (tenant_id, year, month), queueing_lock summary:<t>
 RECONCILE_UNKNOWN = "reconcile_unknown"  # (timestamp): every 5 minutes, platform-wide
 HANDLE_OWNER_EVENT = "handle_owner_event"  # (event_id) of owner_event, lock ownerchat:<h>
+PROCESS_OWNER_CHANGE = "process_owner_change"  # (request_id) de owner_change_request, lock ownerchange:<t>
 OPS_DAILY_SUMMARY = "ops_daily_summary"  # (timestamp): hourly, sends once a day from 09:00
 
 # Sends are exempt: their retries (`SendRetry` while a provider is down) pile up attempts
@@ -124,6 +127,7 @@ RETRYABLE: tuple[type[Exception], ...] = (
 )
 
 SUMMARY_RETRY = RetryStrategy(max_attempts=3, wait=300, retry_exceptions=RETRYABLE)
+OWNER_CHANGE_RETRY = RetryStrategy(max_attempts=3, exponential_wait=2, retry_exceptions=RETRYABLE)
 
 # `inbound` jobs are retried 3 times, on `RETRYABLE`, after 2, 4 and 8 s. `inbound_ext`
 # ones, once (after 2 s): the Calendar client already tries twice and has a circuit
@@ -272,6 +276,17 @@ def handle_owner_event(event_id: str) -> None:
     close_old_connections()
     try:
         inbox.handle_owner_event(UUID(event_id))
+    finally:
+        close_old_connections()
+
+
+@app.task(queue=OWNER_CHANGES, name=PROCESS_OWNER_CHANGE, retry=OWNER_CHANGE_RETRY)
+def process_owner_change(request_id: str) -> None:
+    from autobot.owner import worker
+
+    close_old_connections()
+    try:
+        worker.process_request(UUID(request_id))
     finally:
         close_old_connections()
 

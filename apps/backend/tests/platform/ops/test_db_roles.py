@@ -203,3 +203,26 @@ def test_config_follower_is_written_by_fp_app_and_read_by_the_console() -> None:
         ) == (False,)
     assert "config_follower" not in db_grants.SENSITIVE_TABLES
     assert "config_follower" not in db_grants.CONFIG_TABLES
+
+
+def test_owner_change_request_is_append_only_for_fp_app_and_hidden_from_console() -> None:
+    # ADR-035: fp_app inserta peticiones desde el bot de dueños, pero solo worker-owner
+    # (fp_owner) las actualiza al procesarlas; fp_readonly no la lee (reason/content).
+    for privilege in ("SELECT", "INSERT"):
+        assert query(
+            "owner", f"SELECT has_table_privilege('fp_app', 'owner_change_request', '{privilege}')"
+        ) == (True,)
+    for privilege in ("UPDATE", "DELETE"):
+        assert query(
+            "owner", f"SELECT has_table_privilege('fp_app', 'owner_change_request', '{privilege}')"
+        ) == (False,)
+    assert query(
+        "owner", "SELECT has_table_privilege('fp_readonly', 'owner_change_request', 'SELECT')"
+    ) == (False,)
+    for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+        assert query(
+            "owner",
+            f"SELECT has_table_privilege('fp_owner', 'owner_change_request', '{privilege}')",
+        ) == (True,)
+    assert "owner_change_request" in db_grants.SENSITIVE_TABLES
+    assert "owner_change_request" not in db_grants.CONFIG_TABLES
