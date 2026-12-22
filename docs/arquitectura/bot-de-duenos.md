@@ -1,6 +1,6 @@
 # Bot de dueños
 
-El bot de dueños es un bot de Telegram de la plataforma (el «bot de avisos», `NOTIFY_BOT_TOKEN`) con dos funciones: avisar al dueño de un negocio de lo que pasa (una cita nueva, el resumen del mes) y atenderle cuando escribe, con un pequeño menú. Lee esta página para saber cómo se vincula un chat a un negocio, qué responde el bot y cómo se generan y entregan los avisos y resúmenes. La decisión está en [ADR-007](adr/ADR-007-bot-de-duenos.md).
+El bot de dueños es un bot de Telegram de la plataforma (el «bot de avisos», `NOTIFY_BOT_TOKEN`) con tres funciones: avisar al dueño de un negocio de lo que pasa (una cita nueva, el resumen del mes), atenderle cuando escribe con un pequeño menú, y dejarle aplicar él mismo cambios acotados a su negocio (anular un día, un festivo tratado como normal) sin pasar por el operador. Lee esta página para saber cómo se vincula un chat a un negocio, qué responde el bot, cómo se generan y entregan los avisos y resúmenes, y cómo llega un cambio acotado hasta el dataset del negocio. Las decisiones están en [ADR-007](adr/ADR-007-bot-de-duenos.md), [ADR-036](adr/ADR-036-dialogo-con-estado-y-no-festivo.md) y [ADR-035](adr/ADR-035-worker-owner-y-cola-privilegiada.md).
 
 El mismo bot envía las alertas de operación al chat del operador (`OPS_TELEGRAM_CHAT_ID`, ver [Observabilidad](observabilidad.md#avisos-al-operador)) y, en ese chat, ofrece un menú de operador de solo consulta y un resumen diario ([Menú de operador](#menu-de-operador)).
 
@@ -68,6 +68,78 @@ Los logs solo llevan el id del evento, nunca el chat ni el código.
 
 Con tres opciones o menos van como botones; de cuatro a diez, como lista (`menu_reply`, límites de [Packs](packs.md#limites-comunes-de-los-canales)). Un chat con varios negocios (solo demos) ve un bloque por negocio. Un negocio real solo responde si está `active` y sin degradar; uno de demo responde incluso en pausa (`_usable`).
 
+Si el negocio del chat declara un catálogo de acciones acotadas (`Pack.owner_actions`,
+siguiente sección), el menú añade una entrada por acción (id `act:<pack>:<action_id>`) y, si el
+negocio tiene algún cambio vigente, la opción **«🗂️ Mis cambios»** (`menu.CHANGES_PAYLOAD`). Las
+acciones repetidas entre varios negocios del mismo chat (dos `bus` conectados al mismo dueño,
+p. ej.) se deduplican; si no caben con el resto del menú en una sola lista (10 filas), se reparten
+en dos mensajes.
+
+## Cambios acotados del dueño
+
+Un pack puede declarar un **catálogo de acciones acotadas** (`Pack.owner_actions`,
+`core/pack.py`) que el dueño aplica a su propio negocio desde el bot, sin pasar por el
+operador ni por la biblioteca de datasets ([ADR-013](adr/ADR-013-biblioteca-de-conjuntos-de-datos.md)).
+`bus` declara dos (`packs/bus/owner_actions.py`): anular el servicio de un pueblo un día con un
+motivo, y tratar un festivo general como día normal para las líneas de un pueblo
+(`no_festivo`, ver [referencia de `bus`](../referencia/packs/bus.md#horarios-especiales)). La decisión,
+y por qué el bot de dueños pasa a guardar estado entre turnos, está en
+[ADR-036](adr/ADR-036-dialogo-con-estado-y-no-festivo.md).
+
+```mermaid
+flowchart LR
+    subgraph WI["worker-inbound (fp_app, sin DB_OWNER_URL)"]
+        DLG["owner/dialog.py<br/>motor de diálogo"] --> REQ["owner/requests.py<br/>enqueue_apply/enqueue_revert"]
+        MENU["owner/menu.py<br/>«Mis cambios»"] --> REQ
+    end
+    REQ -->|inserta, fp_app| OCR[("owner_change_request<br/>sin RLS")]
+    REQ -->|encola solo el id| Q(("cola owner_changes<br/>candado ownerchange:‹tenant›"))
+    Q --> WO["worker-owner (fp_owner,<br/>sin egress ni edge)"]
+    WO -->|lee por id| OCR
+    WO --> ACT["owner/actions.py<br/>apply / revert"]
+    ACT -->|import_dataset| DS[("dataset vigente del negocio")]
+    ACT -->|registra| OBC[("owner_bounded_change<br/>sin RLS")]
+```
+
+### Acciones del pack y motor de diálogo
+
+Cada `OwnerAction` (id, título, pasos en orden, función `apply` pura) declara sus pasos con los
+tipos de `core/pack.py`: `OwnerActionTargetStep` (elegir un objetivo de una lista que resuelve el
+pack, p. ej. un pueblo), `OwnerActionDateStep` (una fecha, validada en formato, dentro de la
+vigencia del calendario del negocio y nunca pasada, C-02), `OwnerActionTextStep` (un texto libre
+corto, acotado a caracteres, nunca interpretado, C-01) y, siempre al final,
+`OwnerActionConfirmStep`. El pack nunca ve `autobot/owner/` ni `tenancy.store`: solo recibe
+`ctx.data` (lo que carga `load_data`) y devuelve qué escribir (`OwnerActionWrite`).
+
+El motor de diálogo (`autobot/owner/dialog.py`) es genérico sobre esos tipos de paso: no importa
+ningún pack. `owner_dialog_state` (modelo `OwnerDialogState`, sin RLS, una fila por `chat_id`)
+guarda en qué paso va cada chat (`pack`, `action_id`, `step`, `collected`) con una caducidad de
+20 minutos desde la última respuesta; `owner/inbox.py` consulta primero si hay un diálogo abierto
+antes de tratar el mensaje como payload del menú. Cancelar a medias (un botón o escribir
+«cancelar») y la expiración borran la fila y devuelven el menú normal sin error — el bot nunca se
+queda callado en mitad de un paso (regla del bot). Si el chat sigue a más de un negocio, el
+primer paso es elegir cuál.
+
+### De la confirmación al dataset: `owner_changes` y `worker-owner`
+
+Al confirmar (o al pulsar un cambio en «Mis cambios» para revertirlo), ni el motor de diálogo ni
+el menú llaman a `autobot.owner.actions` ni abren la conexión `"owner"`: escriben una fila en
+`owner_change_request` (sin RLS, `OwnerChangeRequest`, como `fp_app`) con los datos ya validados
+y encolan en `owner_changes` un trabajo (`process_owner_change`) **cuyo único argumento es el id
+de la petición** (regla de trabajos solo con ids) con un candado por negocio
+(`ownerchange:<tenant_id>`); responden al dueño sin esperar a que se procese.
+
+`worker-owner` es un quinto worker aislado que consume solo esa cola, con la conexión `"owner"`
+(`fp_owner`) pero **sin red `egress` ni `edge`**: no llama a Meta, Google ni Telegram, y no es
+alcanzable desde Internet. Lee la petición por su id, llama a `owner.actions.apply` o `revert`
+(lectura-modificación-escritura del dataset vigente vía `import_dataset`, con concurrencia 1 y el
+mismo candado por negocio, para que dos peticiones del mismo negocio nunca se pisen) y marca la
+petición como `done` o `failed`. El cambio aplicado queda registrado en `owner_bounded_change`
+(sin RLS, `OwnerBoundedChange`), que es lo que lista y permite revertir **«Mis cambios»** — una
+petición todavía pendiente de `worker-owner` nunca sale listada, solo lo que ya se aplicó de
+verdad. Decisión completa, alternativas y endurecimiento del contenedor en
+[ADR-035](adr/ADR-035-worker-owner-y-cola-privilegiada.md).
+
 ## Menú de operador
 
 En el chat de `OPS_TELEGRAM_CHAT_ID`, el bot responde aunque ese chat no esté vinculado a ningún negocio, con las opciones de `OPERATOR_MENU` (`autobot/owner/operator.py`, ids `ops:<nombre>`). Si el chat también es dueño de algún negocio, ve primero las de operador y después las de dueño (`menu.options`). Otro chat nunca las ve. La decisión está en [ADR-029](adr/ADR-029-menu-de-operador.md).
@@ -111,15 +183,18 @@ Un aviso fallido o caducado, con bot y chat configurados, es un caso de la incid
 
 ## Dónde está el código
 
-- `apps/backend/src/autobot/owner/`: `views.py`, `inbox.py`, `links.py`, `invites.py`, `menu.py`, `texts.py`.
+- `apps/backend/src/autobot/owner/`: `views.py`, `inbox.py`, `links.py`, `invites.py`, `menu.py`, `texts.py`, `options.py`, `dialog.py` (motor de diálogo), `requests.py` (encolado sin privilegios), `actions.py` (escritura y registro, con la conexión `"owner"`), `worker.py` (`process_request`, llamado por `worker-owner`).
+- `apps/backend/src/packs/bus/owner_actions.py`: catálogo de acciones acotadas de `bus`.
 - `apps/backend/src/autobot/runtime/notifications.py` (`send_notification`, `bot_secrets`, `deliver`) y `summary.py`.
-- `apps/backend/src/autobot/runtime/models.py` (`OwnerLink`, `OwnerEvent`, `Notification`).
+- `apps/backend/src/autobot/runtime/models.py` (`OwnerLink`, `OwnerEvent`, `OwnerDialogState`, `OwnerChangeRequest`, `Notification`); `autobot/tenancy/models.py` (`OwnerBoundedChange`).
 - `apps/backend/src/autobot/management/commands/owner_invite.py`, `owner_unlink.py`, `telegram_set_webhook.py`.
-- Tests: `apps/backend/tests/platform/owner/test_owner_bot.py`, `runtime/test_summary.py`, `runtime/test_notifications.py`.
+- `deploy/compose/compose*.yaml` (`worker-owner`); `runtime/jobs.py` (`OWNER_CHANGES`, `PROCESS_OWNER_CHANGE`).
+- Tests: `apps/backend/tests/platform/owner/test_owner_bot.py`, `test_owner_dialog.py`, `test_mis_cambios.py`, `test_worker_owner.py`, `runtime/test_summary.py`, `runtime/test_notifications.py`.
 
 ## Relacionado
 
-- [ADR-007: bot de dueños](adr/ADR-007-bot-de-duenos.md).
-- [Packs](packs.md): `NotifyOwner`, `OwnerNotice`, `SummaryLine`.
+- [ADR-007: bot de dueños](adr/ADR-007-bot-de-duenos.md), [ADR-036: diálogo con estado y `no_festivo`](adr/ADR-036-dialogo-con-estado-y-no-festivo.md) y [ADR-035: `worker-owner` y cola privilegiada](adr/ADR-035-worker-owner-y-cola-privilegiada.md).
+- [Packs](packs.md): `NotifyOwner`, `OwnerNotice`, `SummaryLine`, `OwnerAction`.
+- [Referencia de `bus`](../referencia/packs/bus.md): las dos acciones acotadas del pack y `no_festivo`.
 - [Cola y workers](cola-y-workers.md) y [Efectos e idempotencia](efectos-e-idempotencia.md): por qué se marca antes de enviar.
 - [Rotar secretos](../procedimientos/rotar-secretos.md): secretos del bot de avisos.
