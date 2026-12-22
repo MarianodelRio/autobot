@@ -26,6 +26,7 @@ type ErrorClass = Literal[
     "rate",  # the provider's rate limit
     "marketing_declined",  # WhatsApp 131049
     "spam_limit",  # WhatsApp 131048
+    "country_restricted",  # WhatsApp 130497: the account may not message that country
     "other",
 ]
 
