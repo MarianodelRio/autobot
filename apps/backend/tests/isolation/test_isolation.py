@@ -26,6 +26,7 @@ from autobot.models import (
     Notification,
     OutboundMessage,
     OwnerChangeRequest,
+    OwnerDialogState,
     OwnerLink,
     Tenant,
 )
@@ -49,6 +50,7 @@ PLATFORM_MODELS: set[type[models.Model]] = {
     OwnerLink,
     OwnerBoundedChange,
     OwnerChangeRequest,
+    OwnerDialogState,
     TenantDocumentVersion,
     TenantDatasetVersion,
     TenantSecret,

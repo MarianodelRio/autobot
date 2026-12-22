@@ -218,6 +218,7 @@ def test_rls_is_enabled_and_forced_on_tenant_tables_only() -> None:
                     "owner_link",
                     "owner_event",
                     "owner_change_request",
+                    "owner_dialog_state",
                 ]
             ],
         )
@@ -230,6 +231,7 @@ def test_rls_is_enabled_and_forced_on_tenant_tables_only() -> None:
         "owner_link",
         "owner_event",
         "owner_change_request",
+        "owner_dialog_state",
     }
     assert {t for t, f in flags.items() if f == (True, True)} == set(flags) - platform
     assert all(flags[t] == (False, False) for t in platform)

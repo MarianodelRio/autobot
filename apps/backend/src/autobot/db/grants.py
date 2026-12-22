@@ -41,6 +41,9 @@ SENSITIVE_TABLES: tuple[str, ...] = (
     # Lleva `reason` y `content` en claro (ADR-035); nunca para la consola SQL. No va en
     # CONFIG_TABLES porque `fp_app` la inserta desde el bot de dueños.
     "owner_change_request",
+    # Lleva `chat_id` y `collected` con texto libre del diálogo guiado del dueño; nunca
+    # para la consola SQL. No va en CONFIG_TABLES porque `fp_app` la gestiona al vuelo.
+    "owner_dialog_state",
 )
 # Config tables (ADR-009): fp_app keeps SELECT, but only fp_owner (the panel, the
 # commands) writes.

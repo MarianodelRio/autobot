@@ -163,10 +163,10 @@ def test_worker_owner_apply_and_revert_without_owner_connection_on_enqueue() -> 
 
 
 def test_worker_owner_non_privileged_modules_never_import_actions_or_store() -> None:
-    """C-05: `owner/requests.py`, `owner/inbox.py` y `owner/menu.py` nunca importan
-    `autobot.owner.actions` ni `autobot.tenancy.store`."""
+    """C-05: `owner/requests.py`, `owner/dialog.py`, `owner/inbox.py` y `owner/menu.py`
+    nunca importan `autobot.owner.actions` ni `autobot.tenancy.store`."""
     forbidden = ("autobot.owner.actions", "autobot.tenancy.store")
-    for filename in ("requests.py", "inbox.py", "menu.py"):
+    for filename in ("requests.py", "dialog.py", "inbox.py", "menu.py"):
         tree = ast.parse((OWNER_SRC / filename).read_text())
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):

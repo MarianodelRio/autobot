@@ -226,3 +226,17 @@ def test_owner_change_request_is_append_only_for_fp_app_and_hidden_from_console(
         ) == (True,)
     assert "owner_change_request" in db_grants.SENSITIVE_TABLES
     assert "owner_change_request" not in db_grants.CONFIG_TABLES
+
+
+def test_owner_dialog_state_is_managed_by_fp_app_and_hidden_from_console() -> None:
+    # CHG-7.4: fp_app lee, crea, actualiza y borra el estado del diálogo guiado;
+    # fp_readonly no la lee (lleva chat_id y respuestas en claro).
+    for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+        assert query(
+            "owner", f"SELECT has_table_privilege('fp_app', 'owner_dialog_state', '{privilege}')"
+        ) == (True,)
+    assert query(
+        "owner", "SELECT has_table_privilege('fp_readonly', 'owner_dialog_state', 'SELECT')"
+    ) == (False,)
+    assert "owner_dialog_state" in db_grants.SENSITIVE_TABLES
+    assert "owner_dialog_state" not in db_grants.CONFIG_TABLES

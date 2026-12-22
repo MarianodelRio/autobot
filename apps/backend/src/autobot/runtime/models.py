@@ -555,6 +555,32 @@ class OwnerChangeRequest(models.Model):
         return f"owner_change_request {self.id}"
 
 
+class OwnerDialogState(models.Model):
+    """Estado de un diálogo guiado abierto en el bot de dueños (CHG-7, ADR-035).
+    Sin RLS por diseño, como `owner_link` y `owner_event`: se consulta por `chat_id`
+    antes de resolver el negocio (`tenant` es nulo hasta que un chat multi-tenant elige
+    negocio). Efímera: caduca en `expires_at`."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    chat_id = models.BigIntegerField(unique=True)
+    tenant = models.ForeignKey(
+        Tenant, on_delete=models.CASCADE, null=True, blank=True, related_name="+"
+    )
+    pack = models.CharField(max_length=32)
+    action_id = models.CharField(max_length=64)
+    step = models.SmallIntegerField(default=0, db_default=0)
+    collected = models.JSONField(default=dict, db_default={})
+    expires_at = models.DateTimeField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "owner_dialog_state"
+        indexes = [models.Index(fields=["expires_at"], name="owner_dialog_expires_idx")]
+
+    def __str__(self) -> str:
+        return f"owner_dialog_state {self.id}"  # nunca el chat_id ni collected
+
+
 class PlatformCache(models.Model):
     """Django DatabaseCache's platform table (no customer data or tenant scope)."""
 

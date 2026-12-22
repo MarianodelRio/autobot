@@ -21,6 +21,7 @@ from autobot.runtime.models import (
     Notification,
     OutboundMessage,
     OwnerChangeRequest,
+    OwnerDialogState,
     OwnerLink,
 )
 from autobot.tenancy.models import OwnerBoundedChange, Tenant, TenantDatasetVersion, TenantSecret
@@ -463,6 +464,13 @@ def _seed_everything(tenant_id: Any, other_id: Any) -> None:
             dataset="timetable",
             path="especiales/ocr.yaml",
             content="resto: sin_servicio\n",
+        )
+        OwnerDialogState.objects.using("owner").create(
+            chat_id=10_000 if tid == tenant_id else 20_000,
+            tenant_id=tid,
+            pack="bus",
+            action_id="bus-anular-pueblo",
+            expires_at=NOW,
         )
         TenantDatasetVersion.objects.using("owner").create(
             tenant_id=tid,
