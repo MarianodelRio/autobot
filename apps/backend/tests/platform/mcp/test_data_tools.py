@@ -19,6 +19,10 @@ from tests.platform.mcp.conftest import McpClient, is_error, text_of
 pytestmark = pytest.mark.django_db(transaction=True, databases=["default", "owner", "readonly"])
 
 
+# Never a short hex text: the mark of each response is random hex and could contain it.
+CONTACT_A, CONTACT_B = "contacto-secreto-a", "contacto-secreto-b"
+
+
 def data_of(response: Any) -> Any:
     assert not is_error(response), text_of(response)
     return json.loads(text_of(response).splitlines()[3])
@@ -31,7 +35,7 @@ def run(mcp: McpClient, statement: str, **arguments: Any) -> Any:
 def seed_contacts(tenants: Any) -> None:
     docs = tg_tenant("mcpa"), tg_tenant("mcpb")
     tenants(*docs)
-    for doc, external_id in zip(docs, ("a1", "b1"), strict=True):
+    for doc, external_id in zip(docs, (CONTACT_A, CONTACT_B), strict=True):
         tenant = Tenant.objects.using("owner").get(pk=doc["id"])
         with tenant_tx(tenant.id):
             Contact.objects.create(tenant_id=tenant.id, channel="main", external_id=external_id)
@@ -128,8 +132,8 @@ def test_max_rows_out_of_range(mcp: McpClient, max_rows: int) -> None:
 def test_tenant_scope(mcp: McpClient, tenants: Any) -> None:
     seed_contacts(tenants)
     statement = "SELECT external_id FROM contact ORDER BY external_id"
-    assert run(mcp, statement)["rows"] == [["a1"], ["b1"]]
-    assert run(mcp, statement, tenant="mcpb")["rows"] == [["b1"]]
+    assert run(mcp, statement)["rows"] == [[CONTACT_A], [CONTACT_B]]
+    assert run(mcp, statement, tenant="mcpb")["rows"] == [[CONTACT_B]]
     response = mcp.call("sql", {"query": statement, "tenant": "nadie"})
     assert is_error(response)
     assert "nadie" in text_of(response)
@@ -168,7 +172,7 @@ def test_schema_of_one_table(mcp: McpClient, tenants: Any) -> None:
     assert any(relation["target"] == "tenant" for relation in data["outgoing"])
     assert any(relation["target"] == "contact" for relation in data["incoming"])
     assert "rows" not in data
-    assert "a1" not in text_of(response)
+    assert CONTACT_A not in text_of(response)
 
 
 def test_schema_unknown_table(mcp: McpClient) -> None:
