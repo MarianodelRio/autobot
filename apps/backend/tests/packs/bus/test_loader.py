@@ -157,3 +157,44 @@ def test_lineas_con_pueblos_sigue_el_orden_de_lineas_pueblos() -> None:
     ]
     for linea, pueblos in con_pueblos:
         assert [p.id for p in pueblos] == list(horarios.lineas_pueblos[linea.id])
+
+
+def test_no_festivo_por_linea_indexa_solo_lineas_y_fechas_declaradas(tmp_path: Path) -> None:
+    import shutil
+
+    destino = tmp_path / "horarios"
+    shutil.copytree(HORARIOS_FICTICIOS, destino)
+    (destino / "especiales").mkdir(exist_ok=True)
+    (destino / "especiales" / "octubre-normal.yaml").write_text(
+        """\
+nombre: Octubre normal
+fechas:
+  - 12/10/2026
+resto: habitual
+lineas: {}
+no_festivo:
+  - riomayor-odalla
+""",
+        encoding="utf-8",
+    )
+    (destino / "especiales" / "mayo-normal.yaml").write_text(
+        """\
+nombre: Mayo normal
+fechas:
+  - 01/05/2027
+resto: habitual
+lineas: {}
+no_festivo:
+  - riomayor-odalla
+  - riomayor-ribazo
+""",
+        encoding="utf-8",
+    )
+
+    horarios = loader.cargar(destino)
+    assert horarios.no_festivo_por_linea == {
+        "riomayor-odalla": frozenset({date(2026, 10, 12), date(2027, 5, 1)}),
+        "riomayor-ribazo": frozenset({date(2027, 5, 1)}),
+    }
+    assert loader.calcular_no_festivo_por_linea(horarios.modelo) == horarios.no_festivo_por_linea
+    assert "riomayor-montealto" not in horarios.no_festivo_por_linea

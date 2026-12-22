@@ -520,3 +520,271 @@ horarios:
     assert resultado.errores == []
     assert not any("Paradas definidas que ninguna línea usa" in a for a in resultado.avisos)
     assert not any("Localidades definidas que ninguna línea usa" in a for a in resultado.avisos)
+
+
+# ── no_festivo ────────────────────────────────────────────────────────────────
+
+
+def test_especial_no_festivo_valido_con_resto_habitual(tmp_path: Path) -> None:
+    especial = """\
+nombre: Festivo normal en Pueblo A
+fechas:
+  - 12/10/2026
+resto: habitual
+lineas: {}
+no_festivo:
+  - linea-a
+"""
+    horarios_dir = _build(tmp_path, especiales={"no-festivo-a": especial})
+    resultado = formato.validar(horarios_dir)
+    modelo = modelo_de(resultado)
+    assert resultado.errores == []
+    assert modelo.especiales["no-festivo-a"].no_festivo == frozenset({"linea-a"})
+    assert modelo.especiales["no-festivo-a"].estado("linea-a") == "habitual"
+
+
+def test_especial_no_festivo_valido_con_linea_declarada_habitual(tmp_path: Path) -> None:
+    especial = """\
+nombre: Mixto con no_festivo
+fechas:
+  - 12/10/2026
+resto: sin_servicio
+lineas:
+  linea-a: habitual
+no_festivo:
+  - linea-a
+"""
+    horarios_dir = _build(
+        tmp_path,
+        lineas={
+            "linea-a": LINEA_BASE,
+            "linea-b": LINEA_BASE.replace("Línea de prueba", "Línea B"),
+        },
+        especiales={"mixto": especial},
+    )
+    resultado = formato.validar(horarios_dir)
+    modelo = modelo_de(resultado)
+    assert resultado.errores == []
+    assert modelo.especiales["mixto"].no_festivo == frozenset({"linea-a"})
+    assert modelo.especiales["mixto"].estado("linea-b") == "sin_servicio"
+
+
+@pytest.mark.parametrize(
+    ("especial_yaml", "mensaje_esperado"),
+    [
+        (
+            """\
+nombre: No es lista
+fechas:
+  - 12/10/2026
+resto: habitual
+lineas: {}
+no_festivo: linea-a
+""",
+            "lista",
+        ),
+        (
+            """\
+nombre: Elemento no texto
+fechas:
+  - 12/10/2026
+resto: habitual
+lineas: {}
+no_festivo:
+  - 123
+""",
+            "inválido",
+        ),
+        (
+            """\
+nombre: Línea desconocida
+fechas:
+  - 12/10/2026
+resto: habitual
+lineas: {}
+no_festivo:
+  - linea-z
+""",
+            "desconocida",
+        ),
+        (
+            """\
+nombre: Línea repetida
+fechas:
+  - 12/10/2026
+resto: habitual
+lineas: {}
+no_festivo:
+  - linea-a
+  - linea-a
+""",
+            "repite",
+        ),
+        (
+            """\
+nombre: Resto sin servicio
+fechas:
+  - 12/10/2026
+resto: sin_servicio
+lineas: {}
+no_festivo:
+  - linea-a
+""",
+            "habitual",
+        ),
+        (
+            """\
+nombre: Estado sin servicio
+fechas:
+  - 12/10/2026
+resto: habitual
+lineas:
+  linea-a: sin_servicio
+no_festivo:
+  - linea-a
+""",
+            "habitual",
+        ),
+        (
+            """\
+nombre: Estado sin datos
+fechas:
+  - 12/10/2026
+resto: habitual
+lineas:
+  linea-a: sin_datos
+no_festivo:
+  - linea-a
+""",
+            "habitual",
+        ),
+        (
+            """\
+nombre: Estado horario
+fechas:
+  - 12/10/2026
+resto: habitual
+lineas:
+  linea-a: horario
+no_festivo:
+  - linea-a
+horarios:
+  - linea: linea-a
+    tabla: |
+      AAA    BBB    CCC
+      07:00  07:10  07:20
+""",
+            "habitual",
+        ),
+        (
+            """\
+nombre: Estado refuerzo
+fechas:
+  - 12/10/2026
+resto: habitual
+lineas:
+  linea-a: refuerzo
+no_festivo:
+  - linea-a
+horarios:
+  - linea: linea-a
+    tabla: |
+      AAA    BBB    CCC
+      07:00  07:10  07:20
+""",
+            "habitual",
+        ),
+    ],
+    ids=[
+        "no_es_lista",
+        "elemento_no_texto",
+        "linea_desconocida",
+        "linea_repetida",
+        "resto_sin_servicio",
+        "estado_sin_servicio",
+        "estado_sin_datos",
+        "estado_horario",
+        "estado_refuerzo",
+    ],
+)
+def test_especial_no_festivo_error_de_validacion(
+    tmp_path: Path, especial_yaml: str, mensaje_esperado: str
+) -> None:
+    horarios_dir = _build(tmp_path, especiales={"no-festivo": especial_yaml})
+    resultado = formato.validar(horarios_dir)
+    assert any(mensaje_esperado in e for e in resultado.errores), resultado.errores
+
+
+def test_especial_no_festivo_conflicto_con_otro_especial_en_misma_linea_y_fecha(
+    tmp_path: Path,
+) -> None:
+    esp_no_festivo = """\
+nombre: Día normal
+fechas:
+  - 12/10/2026
+resto: habitual
+lineas: {}
+no_festivo:
+  - linea-a
+"""
+    esp_sin_servicio = """\
+nombre: Corte por obras
+fechas:
+  - 12/10/2026
+resto: habitual
+lineas:
+  linea-a: sin_servicio
+"""
+    horarios_dir = _build(
+        tmp_path,
+        especiales={"dia-normal": esp_no_festivo, "obras": esp_sin_servicio},
+    )
+    resultado = formato.validar(horarios_dir)
+    assert any("ya está afectada por el especial" in e for e in resultado.errores)
+
+
+def test_especial_dos_no_festivo_misma_linea_y_fecha_dan_conflicto(tmp_path: Path) -> None:
+    esp = """\
+nombre: Día normal
+fechas:
+  - 12/10/2026
+resto: habitual
+lineas: {}
+no_festivo:
+  - linea-a
+"""
+    horarios_dir = _build(tmp_path, especiales={"normal-1": esp, "normal-2": esp})
+    resultado = formato.validar(horarios_dir)
+    assert any("ya está afectada por el especial" in e for e in resultado.errores)
+
+
+def test_especial_no_festivo_y_otro_especial_en_distintas_lineas_no_dan_conflicto(
+    tmp_path: Path,
+) -> None:
+    esp_no_festivo = """\
+nombre: Día normal en A
+fechas:
+  - 12/10/2026
+resto: habitual
+lineas: {}
+no_festivo:
+  - linea-a
+"""
+    esp_sin_servicio = """\
+nombre: Corte en B
+fechas:
+  - 12/10/2026
+resto: habitual
+lineas:
+  linea-b: sin_servicio
+"""
+    horarios_dir = _build(
+        tmp_path,
+        lineas={
+            "linea-a": LINEA_BASE,
+            "linea-b": LINEA_BASE.replace("Línea de prueba", "Línea B"),
+        },
+        especiales={"normal-a": esp_no_festivo, "corte-b": esp_sin_servicio},
+    )
+    resultado = formato.validar(horarios_dir)
+    assert resultado.errores == []

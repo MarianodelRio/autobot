@@ -79,14 +79,21 @@ def info_dia(
 
 
 def clase_dia_linea(
-    info: InfoDia, festivos_locales_de_la_linea: dict[date, tuple[str, str]]
+    info: InfoDia,
+    festivos_locales_de_la_linea: dict[date, tuple[str, str]],
+    no_festivo_de_la_linea: frozenset[date] = frozenset(),
 ) -> tuple[str, tuple[str, str] | None]:
-    """Clase de día que aplica una línea concreta en `info.fecha` :
-    "festivos" si el día es festivo general o festivo local de alguna
-    localidad que la línea toca; si no, la clase del día de la semana.
-    Devuelve también el festivo local `(nombre, id de localidad)` que tenga la
+    """Clase de día que aplica una línea concreta en `info.fecha`:
+    - si `info.fecha` está en `no_festivo_de_la_linea`, usa la clase del día de
+      la semana real (`info.dia_semana`) aunque sea festivo general o local;
+    - si no, `"festivos"` si el día es festivo general o festivo local de alguna
+      localidad que la línea toca;
+    - en otro caso, la clase del día de la semana.
+    Devuelve también el festivo local `(nombre, id de localidad)` que aplicó la
     línea ese día (aunque además sea festivo general), o None. `InfoDia` y
-    `es_lectivo` no cambian por un festivo local ."""
+    `es_lectivo` no cambian por un festivo local ni por `no_festivo`."""
+    if info.fecha in no_festivo_de_la_linea:
+        return info.dia_semana, None
     festivo_local = festivos_locales_de_la_linea.get(info.fecha)
     if info.es_festivo or festivo_local is not None:
         return "festivos", festivo_local

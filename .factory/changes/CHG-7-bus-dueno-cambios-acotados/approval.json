@@ -1,8 +1,8 @@
 {
   "change": "CHG-7",
-  "design_digest": "sha256:b7772364bcd096f9505ec21274d342fe009cb19bcbea8a6765b27c4a10f37493",
+  "design_digest": "sha256:c7e22495efe22828fdf9a4f7cd11759be5590b9520c002c7acba877c67556c4d",
   "approved_by": "marianorio24@gmail.com",
-  "approved_at": "2026-12-21T18:47:10Z",
+  "approved_at": "2026-12-21T21:10:51Z",
   "method": "board",
   "message": "approve CHG-7 (board)"
 }
