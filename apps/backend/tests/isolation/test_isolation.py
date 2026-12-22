@@ -28,7 +28,12 @@ from autobot.models import (
     OwnerLink,
     Tenant,
 )
-from autobot.tenancy.models import TenantDatasetVersion, TenantDocumentVersion, TenantSecret
+from autobot.tenancy.models import (
+    OwnerBoundedChange,
+    TenantDatasetVersion,
+    TenantDocumentVersion,
+    TenantSecret,
+)
 from autobot.tenancy.tx import tenant_tx
 
 pytestmark = pytest.mark.django_db(transaction=True, databases=["default", "owner"])
@@ -41,6 +46,7 @@ NOW = datetime(2026, 10, 5, 10, tzinfo=UTC)
 PLATFORM_MODELS: set[type[models.Model]] = {
     DemoSession,
     OwnerLink,
+    OwnerBoundedChange,
     TenantDocumentVersion,
     TenantDatasetVersion,
     TenantSecret,

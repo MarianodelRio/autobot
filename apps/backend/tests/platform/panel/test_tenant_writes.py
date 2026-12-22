@@ -22,7 +22,7 @@ from autobot.runtime.models import (
     OutboundMessage,
     OwnerLink,
 )
-from autobot.tenancy.models import Tenant, TenantDatasetVersion, TenantSecret
+from autobot.tenancy.models import OwnerBoundedChange, Tenant, TenantDatasetVersion, TenantSecret
 from tests.helpers.integration import demo_tenant, tg_tenant, wa_tenant
 from tests.platform.panel.conftest import HOST, get, post, step_up
 from tests.platform.tenancy.helpers import TG_SECRETS, WA_SECRETS
@@ -438,6 +438,18 @@ def _seed_everything(tenant_id: Any, other_id: Any) -> None:
             channel="demo_tg", external_id=f"demo-{tid}", tenant_id=tid, selected_at=NOW
         )
         OwnerLink.objects.using("owner").create(tenant_id=tid, chat_id=1, linked_at=NOW)
+        OwnerBoundedChange.objects.using("owner").create(
+            tenant_id=tid,
+            pack="bus",
+            action="anular_pueblo",
+            target="Villanueva",
+            date=NOW.date(),
+            reason="x",
+            special_id=f"obc-{tid}",
+            dataset="timetable",
+            path="especiales/obc.yaml",
+            dataset_version=1,
+        )
         TenantDatasetVersion.objects.using("owner").create(
             tenant_id=tid,
             name="timetable",

@@ -79,6 +79,46 @@ class TenantDatasetVersion(models.Model):
         return f"{self.tenant_id} {self.name} v{self.version}"
 
 
+class OwnerBoundedChange(models.Model):
+    """Un cambio acotado que el dueño ha aplicado a su propio dataset desde el bot de
+    dueños (`autobot/owner/actions.py`), para poder listarlo y revertirlo. Sin RLS,
+    mismo motivo que `TenantDatasetVersion`: el panel y los comandos de operación lo
+    leen entre tenants. `action`/`target`/`special_id` son opacos aquí: el catálogo de
+    acciones de cada pack (`core/pack.py`, `packs/<pack>/`) decide qué representan."""
+
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="+")
+    pack = models.CharField(max_length=32)
+    action = models.CharField(max_length=64)  # id de la acción del catálogo del pack
+    target = models.CharField(max_length=64)  # objetivo elegido (p.ej. un pueblo, en bus)
+    date = models.DateField()  # fecha futura elegida por el dueño
+    reason = models.TextField()  # motivo corto, tal cual lo escribió el dueño
+    special_id = models.CharField(max_length=64)  # id determinista del fichero generado
+    dataset = models.CharField(max_length=64)  # dataset modificado, p.ej. "timetable"
+    path = models.CharField(max_length=200)  # fichero dentro del dataset
+    dataset_version = models.IntegerField()  # versión en la que se aplicó (o ya estaba)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reverted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "owner_bounded_change"
+        indexes = [
+            models.Index(fields=["tenant", "date"], name="obc_tenant_date_idx"),
+        ]
+        constraints = [
+            # Un reintento del webhook (mismo special_id) no debe crear un segundo
+            # registro mientras el cambio sigue vigente (AC-08); tras revertirlo, la
+            # misma acción puede volver a aplicarse como un cambio nuevo.
+            models.UniqueConstraint(
+                fields=["tenant", "pack", "special_id"],
+                condition=models.Q(reverted_at__isnull=True),
+                name="obc_active_uniq",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.tenant_id} {self.pack}:{self.action} {self.date}"
+
+
 class DatasetLibraryVersion(models.Model):
     """An immutable version of a named, reusable dataset in the operator's library
     (ADR-013): uploaded once by terminal, independent of any tenant, and copied into
