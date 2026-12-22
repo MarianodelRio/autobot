@@ -4,7 +4,7 @@ import logging
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal
@@ -132,6 +132,104 @@ class Continuation:
     expired: Callable[[PackContext, IncomingMessage], PackResult]
 
 
+@dataclass(frozen=True)
+class OwnerActionOption:
+    """Opción elegible en un paso `objetivo` (ADR-035): el id que el pack recibe
+    sin cambios si el dueño la elige, y el título que ve — ya acotado a los
+    límites comunes de los dos canales (`core.limits`), porque la plataforma
+    nunca interpreta ni retoca lo que el pack decide mostrar aquí."""
+
+    id: str
+    title: str
+
+
+@dataclass(frozen=True)
+class OwnerActionTargetStep:
+    """Paso `objetivo`: el dueño elige una opción de la lista que `options`
+    resuelve para el `PackContext` dado (p. ej. los pueblos servidos de
+    `bus`). La plataforma nunca sabe qué representa el id elegido."""
+
+    label: str
+    options: Callable[[PackContext], list[OwnerActionOption]]
+
+
+@dataclass(frozen=True)
+class OwnerActionDateStep:
+    """Paso `fecha`: el dueño escribe una fecha. El motor de diálogo la valida
+    en formato, dentro de la vigencia del calendario del negocio y que no sea
+    pasada (C-02); nunca llega al pack como texto libre sin validar."""
+
+    label: str
+
+
+@dataclass(frozen=True)
+class OwnerActionTextStep:
+    """Paso `texto_corto`: el dueño escribe un texto libre corto (p. ej. el
+    motivo de una anulación), acotado a `max_length` caracteres (C-01); el
+    motor lo acota, nunca lo interpreta."""
+
+    label: str
+    max_length: int
+
+
+@dataclass(frozen=True)
+class OwnerActionConfirmStep:
+    """Paso `confirmar`: el dueño confirma antes de que se aplique la acción."""
+
+    label: str
+
+
+type OwnerActionStep = (
+    OwnerActionTargetStep | OwnerActionDateStep | OwnerActionTextStep | OwnerActionConfirmStep
+)
+
+
+@dataclass(frozen=True)
+class OwnerActionAnswers:
+    """Lo que el dueño ha contestado a los pasos de una acción, ya validado por
+    el motor de diálogo: el id elegido en `objetivo`, la fecha de `fecha` y el
+    texto de `texto_corto` — `None` en el que la acción no declara."""
+
+    target: str | None = None
+    date: date | None = None
+    text: str | None = None
+
+
+@dataclass(frozen=True)
+class OwnerActionWrite:
+    """Lo que escribir para aplicar una acción acotada (ADR-035): el dataset
+    del pack al que pertenece (como lo nombra `load_data`), la ruta dentro de
+    ese dataset y el texto ya en su formato. El id que `path` contiene es
+    determinista a partir de lo contestado — nunca aleatorio: lo necesita la
+    idempotencia de un reintento del webhook (AC-08)."""
+
+    dataset: str
+    path: str
+    content: str
+
+
+class OwnerActionError(Exception):
+    """`apply` no puede aplicar la acción con lo que el dueño ha contestado; el
+    mensaje es el motivo legible que el bot le devuelve, nunca una adivinanza
+    silenciosa (regla del bot)."""
+
+
+# Se llama tras el paso `confirmar`, con lo contestado en los pasos anteriores.
+type OwnerActionApply = Callable[[PackContext, OwnerActionAnswers], OwnerActionWrite]
+
+
+@dataclass(frozen=True)
+class OwnerAction:
+    """Una acción acotada que el catálogo del pack ofrece al dueño desde su
+    bot, sin pasar por el operador (ADR-035): id estable, título visible y
+    los pasos que pide, en ese orden (el último siempre `confirmar`)."""
+
+    id: str
+    title: str
+    steps: tuple[OwnerActionStep, ...]
+    apply: OwnerActionApply
+
+
 @dataclass(frozen=True, kw_only=True)
 class Pack:
     name: str
@@ -163,3 +261,7 @@ class Pack:
     test_calendar: Callable[[], object] | None = None
     """When `needs_calendar`: builds an in-memory double for `manage.py chat`.
     Never used outside that dev tool; the real calendar is wired by the worker."""
+    owner_actions: tuple[OwnerAction, ...] = ()
+    """Catálogo de acciones acotadas que el dueño del negocio puede pedir
+    desde su bot, sin pasar por el operador (ADR-035). Vacío por defecto: un
+    pack que no lo declara (como `salon` hoy) no muestra ninguna."""
