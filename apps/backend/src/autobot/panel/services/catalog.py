@@ -239,6 +239,14 @@ CATALOG: dict[str, TableDoc] = {
             "error": "Último error de procesamiento, oculto.",
         },
     ),
+    "owner_dialog_state": TableDoc(
+        DEMO,
+        "Estado efímero del diálogo guiado abierto en el bot de dueños.",
+        "Bot del dueño",
+        "Expira tras inactividad",
+        False,
+        {"collected": "Respuestas recogidas del diálogo, ocultas."},
+    ),
     "procrastinate_jobs": TableDoc(
         QUEUE,
         "Trabajos y estado de la cola.",
@@ -386,6 +394,7 @@ HIDDEN_COLUMNS = frozenset(
         ("owner_change_request", "reason"),
         ("owner_change_request", "content"),
         ("owner_change_request", "error"),
+        ("owner_dialog_state", "collected"),
     }
 )
 UNKNOWN = TableDoc("Sin catalogar", "Tabla sin documentar.", "Desconocido", "Desconocida", False)
