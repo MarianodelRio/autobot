@@ -60,13 +60,16 @@ STATUSES = frozenset({"sent", "delivered", "read", "failed"})
 # - Anything else with HTTP 4xx -> Rejected(other), notably 131047 (outside the 24 h
 #   window: needs a template) and 131049 (Meta chose not to deliver a marketing message):
 #   retrying the same message never helps. 131048 (spam rate limit) is not retried either:
-#   insisting makes the quality rating worse.
+#   insisting makes the quality rating worse. 130497 (the account may not message users in
+#   that country, replies included) is a limit of our account, not of the contact: it does
+#   not mark them unreachable, so sending works again if Meta lifts it.
 AUTH_ERROR = 190
 RECIPIENT_ERRORS = frozenset({131021, 131026, 131030})
 RATE_LIMIT_ERRORS = frozenset({4, 17, 32, 613, 80007, 130429, 131056})
 OUTSIDE_WINDOW_ERROR = 131047
 SPAM_LIMIT_ERROR = 131048
 MARKETING_DECLINED_ERROR = 131049
+COUNTRY_RESTRICTED_ERROR = 130497
 # The two formats `last_error` holds: a synchronous rejection ("HTTP 400, error 131047[/sub]",
 # `_describe`) and an asynchronous `failed` status ("status failed: 131047,…", runtime).
 _SYNC_ERROR = re.compile(r"HTTP (\d{3})(?:, error (\d+))?")
@@ -276,6 +279,8 @@ def _code_class(code: int) -> ErrorClass:
         return "marketing_declined"
     if code == SPAM_LIMIT_ERROR:
         return "spam_limit"
+    if code == COUNTRY_RESTRICTED_ERROR:
+        return "country_restricted"
     if code in RATE_LIMIT_ERRORS:
         return "rate"
     return "other"

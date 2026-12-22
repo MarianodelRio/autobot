@@ -58,6 +58,12 @@ _TEXTS: dict[SendErrorClass, tuple[str, str]] = {
         "Límite por spam",
         "WhatsApp limita los envíos por calidad del número. No insistas: empeora su valoración.",
     ),
+    "country_restricted": (
+        "País no permitido",
+        "Meta no permite a esta cuenta escribir a números de ese país, tampoco para responder."
+        " Reintentar no sirve. Si es un país donde el negocio atiende normalmente, revisa la"
+        " cuenta en Meta.",
+    ),
     "expired_payload": (
         "Contenido caducado",
         "El contenido del mensaje ya no está disponible (se borra a los 30 días).",

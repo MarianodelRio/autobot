@@ -49,6 +49,8 @@ BOOTSTRAP = timedelta(hours=24)
 # `auth` is not one: the `auth` condition already says the credential fails.
 REJECTED_EXCLUDED: frozenset[str] = frozenset({"auth"})
 # Recipient-side classes: nothing to repair on our side, so 🟡 (panel and daily summary).
+# `country_restricted` is not one: it is a limit of our account, and in the business's own
+# country it would leave every customer unanswered.
 REJECTED_NOTICE: frozenset[str] = frozenset({"blocked", "undeliverable", "marketing_declined"})
 
 TASK_LABELS: dict[str, str] = {
