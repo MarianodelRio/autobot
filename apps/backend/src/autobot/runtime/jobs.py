@@ -103,7 +103,8 @@ DISPATCH_OWNER_SUMMARIES = "dispatch_owner_summaries"  # (timestamp): hourly, pl
 SEND_OWNER_SUMMARY = "send_owner_summary"  # (tenant_id, year, month), queueing_lock summary:<t>
 RECONCILE_UNKNOWN = "reconcile_unknown"  # (timestamp): every 5 minutes, platform-wide
 HANDLE_OWNER_EVENT = "handle_owner_event"  # (event_id) of owner_event, lock ownerchat:<h>
-PROCESS_OWNER_CHANGE = "process_owner_change"  # (request_id) de owner_change_request, lock ownerchange:<t>
+# (request_id) de owner_change_request, lock ownerchange:<tenant_id>
+PROCESS_OWNER_CHANGE = "process_owner_change"
 OPS_DAILY_SUMMARY = "ops_daily_summary"  # (timestamp): hourly, sends once a day from 09:00
 
 # Sends are exempt: their retries (`SendRetry` while a provider is down) pile up attempts

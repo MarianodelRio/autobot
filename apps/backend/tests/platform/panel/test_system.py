@@ -77,7 +77,7 @@ def test_system_endpoint(
             "UPDATE procrastinate_events SET at=%s WHERE job_id=%s AND type='deferred'",
             [NOW - timedelta(minutes=3), job],
         )
-        for _ in range(4):  # the four workers
+        for _ in range(5):  # the five workers
             db.execute(
                 "INSERT INTO procrastinate_workers(last_heartbeat) VALUES (%s)",
                 [NOW - timedelta(seconds=61)],

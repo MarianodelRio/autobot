@@ -30,7 +30,13 @@ from autobot.tenancy import followers
 from autobot.tenancy.registry import get_registry
 
 # Compose services that run a `procrastinate worker` (one process each).
-WORKER_SERVICES = ("worker-inbound", "worker-calendar", "worker-periodic", "worker-outbound")
+WORKER_SERVICES = (
+    "worker-inbound",
+    "worker-calendar",
+    "worker-periodic",
+    "worker-outbound",
+    "worker-owner",
+)
 EXPECTED_WORKERS = len(WORKER_SERVICES)
 
 INBOUND_QUEUES = (INBOUND, INBOUND_EXT)

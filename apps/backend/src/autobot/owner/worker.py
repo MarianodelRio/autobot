@@ -62,12 +62,12 @@ def process_request(request_id: UUID) -> None:
                 )
                 req.bounded_change = change
             elif req.kind == OwnerChangeRequest.Kind.REVERT:
-                change = req.bounded_change
-                if change is None:
+                target_change = req.bounded_change
+                if target_change is None:
                     raise ValueError("La petición revert requiere bounded_change")
-                if change.tenant_id != req.tenant_id:
+                if target_change.tenant_id != req.tenant_id:
                     raise ValueError("El cambio acotado no pertenece al negocio de la petición")
-                actions.revert(change)
+                actions.revert(target_change)
             else:
                 raise ValueError(f"Tipo de petición desconocido: {req.kind}")
 

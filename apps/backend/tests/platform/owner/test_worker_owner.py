@@ -116,8 +116,7 @@ def test_worker_owner_apply_and_revert_without_owner_connection_on_enqueue() -> 
     # El trabajo en Procrastinate lleva únicamente request_id (sin motivo ni contenido).
     with connections["owner"].cursor() as cursor:
         cursor.execute(
-            "SELECT task_name, queue_name, args, lock FROM procrastinate_jobs"
-            " WHERE task_name = %s",
+            "SELECT task_name, queue_name, args, lock FROM procrastinate_jobs WHERE task_name = %s",
             [PROCESS_OWNER_CHANGE],
         )
         rows = cursor.fetchall()
@@ -178,9 +177,9 @@ def test_worker_owner_non_privileged_modules_never_import_actions_or_store() -> 
             else:
                 continue
             for name in names:
-                assert not any(
-                    name == bad or name.startswith(f"{bad}.") for bad in forbidden
-                ), f"{filename} importa {name}"
+                assert not any(name == bad or name.startswith(f"{bad}.") for bad in forbidden), (
+                    f"{filename} importa {name}"
+                )
 
 
 def test_worker_owner_serializes_concurrent_requests_for_same_tenant(
