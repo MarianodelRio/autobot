@@ -201,7 +201,7 @@ def test_dialog_menu_splits_when_options_exceed_max_list_rows(
     try:
         tenant = get_registry().by_slug["bus-op"]
         chat = menu.OwnerChat(chat_id=OWNER_CHAT, tenants=[tenant], operator=True)
-        assert len(menu.options(chat)) == 11
+        assert len(menu.options(chat)) == 12
         replies = menu.menu_replies(chat, "Menú completo")
         assert len(replies) == 2
         plan_sends(replies, strict=True)

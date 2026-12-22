@@ -3,17 +3,21 @@ holds the owner's options (ADR-007: "Cómo va el mes", "Contacto", "Mi enlace") 
 `operator.OPERATOR_MENU` the operator's (ADR-029); a chat sees the operator's ones if it
 is the operator's chat, then the owner's ones if it is connected to a business."""
 
+from dataclasses import dataclass
 from datetime import datetime
 
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 
-from autobot.owner import texts
+from autobot.owner import requests, texts
 from autobot.owner.invites import InviteError, create_invite_link
 from autobot.owner.links import OWNER_INVITE_HOURS
 from autobot.owner.operator import OPERATOR_MENU
 from autobot.owner.options import MenuOption, OwnerChat
 from autobot.runtime import summary
+from autobot.runtime.models import OwnerChangeRequest, OwnerEvent
+from autobot.tenancy.models import OwnerBoundedChange
 from autobot.tenancy.registry import LoadedTenant
 from core.limits import (
     MAX_BUTTON_TITLE,
@@ -21,26 +25,63 @@ from core.limits import (
     MAX_ID_BYTES,
     MAX_INTERACTIVE_BODY,
     MAX_LIST_ROWS,
+    MAX_ROW_DESCRIPTION,
+    MAX_ROW_TITLE,
+    MAX_TEXT,
     cut_utf16,
 )
-from core.replies import Reply, Text
+from core.replies import Buttons, List, Reply, Text
+from core.serialization import dump_outbound, load_outbound
 from core.ui import button, buttons_msg, list_msg, row, section
 
 __all__ = [
     "ACTION_PREFIX",
+    "CHANGES_OPTION",
+    "CHANGES_PAYLOAD",
     "MENU",
+    "REVERT_PREFIX",
     "MenuOption",
+    "MenuOutcome",
     "OwnerChat",
     "action_options",
     "action_payload",
     "action_tenants",
     "answer",
+    "cached_outcome",
+    "handle",
     "menu_replies",
     "options",
     "parse_action_payload",
+    "parse_revert_payload",
+    "revert_payload",
 ]
 
 ACTION_PREFIX = "act:"
+CHANGES_PAYLOAD = "owner:changes"
+REVERT_PREFIX = "owner:rev:"
+MENU_REPLIES_KEY = "autobot_menu_replies"
+
+
+@dataclass(frozen=True)
+class MenuOutcome:
+    replies: list[Reply]
+    slug: str | None = None
+
+
+def revert_payload(change_id: int) -> str:
+    """Payload de fila para solicitar la reversión de un cambio acotado."""
+    return f"{REVERT_PREFIX}{change_id}"
+
+
+def parse_revert_payload(payload: str) -> int | None:
+    """Extrae el id entero positivo de `owner:rev:<id>`, o None si no encaja."""
+    if not payload.startswith(REVERT_PREFIX):
+        return None
+    raw = payload[len(REVERT_PREFIX) :]
+    if not raw.isdigit():
+        return None
+    value = int(raw)
+    return value if value > 0 else None
 
 
 def action_payload(pack_name: str, action_id: str) -> str:
@@ -164,14 +205,19 @@ MENU: list[MenuOption] = [
 ]
 
 
+CHANGES_OPTION = MenuOption(CHANGES_PAYLOAD, "📋 Mis cambios", lambda _chat: "")
+
+
 def options(chat: OwnerChat) -> list[MenuOption]:
     """The options this chat sees: the operator's first (only in the operator's chat),
     then the owner's (only with a business connected), followed by the bounded actions
-    of their packs."""
+    of their packs and «Mis cambios» when at least one pack declares bounded actions."""
+    actions = action_options(chat) if chat.tenants else []
     groups = (
         (OPERATOR_MENU, chat.operator),
         (MENU, bool(chat.tenants)),
-        (action_options(chat), bool(chat.tenants)),
+        (actions, bool(actions)),
+        ([CHANGES_OPTION], bool(actions)),
     )
     return [o for group, shown in groups if shown for o in group if o.available(chat)]
 
@@ -211,9 +257,213 @@ def menu_replies(chat: OwnerChat, body: str) -> list[Reply]:
 def answer(chat: OwnerChat, payload: str) -> str | None:
     """The text of the option `payload` names, or `None` if it does not match any
     static option this chat sees."""
-    if payload.startswith(ACTION_PREFIX):
+    if (
+        payload.startswith(ACTION_PREFIX)
+        or payload == CHANGES_PAYLOAD
+        or payload.startswith(REVERT_PREFIX)
+    ):
         return None
     for option in options(chat):
         if option.id == payload:
             return option.answer(chat)
     return None
+
+
+def cached_outcome(event: OwnerEvent) -> MenuOutcome | None:
+    """Si este evento ya encoló una reversión de menú y guardó sus respuestas para
+    proteger un reintento de entrega, las devuelve sin volver a encolar."""
+    if not isinstance(event.payload, dict):
+        return None
+    marker = event.payload.get(MENU_REPLIES_KEY)
+    if not isinstance(marker, dict):
+        return None
+    raw_replies = marker.get("replies")
+    if not isinstance(raw_replies, list) or not raw_replies:
+        return None
+    replies: list[Reply] = []
+    for raw in raw_replies:
+        loaded = load_outbound(raw)
+        if isinstance(loaded, (Text, Buttons, List)):
+            replies.append(loaded)
+    if not replies:
+        return None
+    slug = marker.get("slug")
+    return MenuOutcome(replies=replies, slug=slug if isinstance(slug, str) else None)
+
+
+def handle(
+    chat: OwnerChat,
+    payload: str,
+    *,
+    event: OwnerEvent | None = None,
+    now: datetime | None = None,
+) -> MenuOutcome | None:
+    """Atiende opciones de menú con respuesta interactiva propia («Mis cambios» y
+    revertir un cambio acotado). Nunca abre la conexión `"owner"` (C-05)."""
+    current_time = now or timezone.now()
+    if payload == CHANGES_PAYLOAD:
+        if not action_options(chat):
+            return None
+        return _list_changes(chat, now=current_time)
+    change_id = parse_revert_payload(payload)
+    if change_id is not None:
+        return _revert_change(chat, change_id, event=event, now=current_time)
+    return None
+
+
+def _action_title(tenant: LoadedTenant, action_id: str) -> str:
+    if tenant.pack is not None:
+        for action in tenant.pack.owner_actions:
+            if action.id == action_id:
+                return action.title
+    return action_id
+
+
+def _list_changes(chat: OwnerChat, *, now: datetime) -> MenuOutcome:
+    tenants = action_tenants(chat)
+    by_id = {t.id: t for t in tenants}
+    slug = tenants[0].slug if len(tenants) == 1 else None
+    if not by_id:
+        return MenuOutcome(
+            menu_replies(chat, "ℹ️ No tienes cambios activos ahora mismo."), slug=slug
+        )
+
+    today_by_tenant = {t.id: now.astimezone(t.info.timezone).date() for t in tenants}
+    min_today = min(today_by_tenant.values())
+    rows = (
+        OwnerBoundedChange.objects.using("default")
+        .filter(tenant_id__in=by_id, reverted_at__isnull=True, date__gte=min_today)
+        .order_by("date", "id")
+    )
+    active = [c for c in rows if c.date >= today_by_tenant[c.tenant_id]]
+    if not active:
+        return MenuOutcome(
+            menu_replies(chat, "ℹ️ No tienes cambios activos ahora mismo."), slug=slug
+        )
+
+    has_more = len(active) > MAX_LIST_ROWS
+    shown = active[:MAX_LIST_ROWS]
+    multi = len(tenants) > 1
+
+    lines = ["📋 *Tus cambios activos*"]
+    list_rows = []
+    for change in shown:
+        tenant = by_id[change.tenant_id]
+        title_action = _action_title(tenant, change.action)
+        fecha_str = change.date.strftime("%d/%m/%Y")
+        prefix = f"[{tenant.info.name}] " if multi else ""
+        reason_part = f" — {change.reason}" if change.reason else ""
+        lines.append(f"• {prefix}{fecha_str} · {title_action} ({change.target}){reason_part}")
+
+        row_title = cut_utf16(f"↩️ {change.date:%d/%m} · {change.target}", MAX_ROW_TITLE)
+        desc = f"{tenant.info.name}: {title_action}" if multi else title_action
+        if change.reason:
+            desc = f"{desc} — {change.reason}"
+        list_rows.append(
+            row(revert_payload(change.id), row_title, cut_utf16(desc, MAX_ROW_DESCRIPTION))
+        )
+
+    prompt = (
+        f"Mostrando los {MAX_LIST_ROWS} primeros. Pulsa uno para revertirlo."
+        if has_more
+        else "Pulsa un cambio para revertirlo."
+    )
+    body = "\n".join(lines) + f"\n\n{prompt}"
+    if len(body) > MAX_INTERACTIVE_BODY:
+        replies: list[Reply] = [
+            Text(body[:MAX_TEXT]),
+            list_msg(prompt, "Revertir cambio", [section(None, list_rows)]),
+        ]
+    else:
+        replies = [list_msg(body, "Revertir cambio", [section(None, list_rows)])]
+    return MenuOutcome(replies, slug=slug)
+
+
+def _revert_change(
+    chat: OwnerChat,
+    change_id: int,
+    *,
+    event: OwnerEvent | None,
+    now: datetime,
+) -> MenuOutcome:
+    tenants = action_tenants(chat)
+    by_id = {t.id: t for t in tenants}
+    change = (
+        OwnerBoundedChange.objects.using("default")
+        .filter(pk=change_id, tenant_id__in=by_id)
+        .first()
+    )
+    if change is None:
+        outcome = MenuOutcome(
+            menu_replies(chat, "⚠️ Ese cambio no existe o no pertenece a tu negocio.")
+        )
+        _cache_only(event, outcome)
+        return outcome
+
+    tenant = by_id[change.tenant_id]
+    if change.reverted_at is not None:
+        outcome = MenuOutcome(
+            menu_replies(chat, "ℹ️ Ese cambio ya estaba revertido."), slug=tenant.slug
+        )
+        _cache_only(event, outcome)
+        return outcome
+
+    today = now.astimezone(tenant.info.timezone).date()
+    if change.date < today:
+        outcome = MenuOutcome(
+            menu_replies(chat, "ℹ️ Ese cambio ya pasó y no se puede revertir."), slug=tenant.slug
+        )
+        _cache_only(event, outcome)
+        return outcome
+
+    already_pending = (
+        OwnerChangeRequest.objects.using("default")
+        .filter(
+            tenant_id=tenant.id,
+            kind=OwnerChangeRequest.Kind.REVERT,
+            bounded_change_id=change.id,
+            status=OwnerChangeRequest.Status.PENDING,
+        )
+        .exists()
+    )
+    if already_pending:
+        outcome = MenuOutcome(
+            menu_replies(chat, "ℹ️ La reversión de ese cambio ya está en curso."), slug=tenant.slug
+        )
+        _cache_only(event, outcome)
+        return outcome
+
+    fecha_str = change.date.strftime("%d/%m/%Y")
+    outcome = MenuOutcome(
+        menu_replies(
+            chat,
+            f"✅ Reversión registrada ({fecha_str} · {change.target}). "
+            "Se aplicará en unos segundos.",
+        ),
+        slug=tenant.slug,
+    )
+    with transaction.atomic(using="default"):
+        requests.enqueue_revert(tenant.id, change.id)
+        _save_cached_replies(event, outcome)
+    return outcome
+
+
+def _save_cached_replies(event: OwnerEvent | None, outcome: MenuOutcome) -> None:
+    if event is None or not isinstance(event.payload, dict):
+        return
+    OwnerEvent.objects.filter(id=event.id).update(
+        payload={
+            **event.payload,
+            MENU_REPLIES_KEY: {
+                "replies": [dump_outbound(r) for r in outcome.replies],
+                "slug": outcome.slug,
+            },
+        }
+    )
+
+
+def _cache_only(event: OwnerEvent | None, outcome: MenuOutcome) -> None:
+    if event is None:
+        return
+    with transaction.atomic(using="default"):
+        _save_cached_replies(event, outcome)

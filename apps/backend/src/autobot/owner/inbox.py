@@ -110,7 +110,7 @@ def _process(event: OwnerEvent) -> None:
         _acknowledge(event.payload)
     chat_id = int(item.external_id)
 
-    cached = dialog.cached_outcome(event)
+    cached = dialog.cached_outcome(event) or menu.cached_outcome(event)
     if cached is not None:
         _finish_and_reply(event, chat_id, cached.replies, slug=cached.slug)
         return
@@ -138,6 +138,11 @@ def _process(event: OwnerEvent) -> None:
             _finish_and_reply(event, chat_id, outcome.replies, slug=outcome.slug)
             return
         payload = item.message.payload or ""
+        if payload:
+            menu_outcome = menu.handle(chat, payload, event=event)
+            if menu_outcome is not None:
+                _finish_and_reply(event, chat_id, menu_outcome.replies, slug=menu_outcome.slug)
+                return
         body = (menu.answer(chat, payload) if payload else None) or texts.greeting(
             tenants, operator=operator
         )
