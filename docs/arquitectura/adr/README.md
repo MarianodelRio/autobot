@@ -28,8 +28,9 @@ flowchart LR
     A8["008 panel"] --> A20
     A8 --> A27["027 alta y configuración"]
     A7["007 bot de dueños"] --> A29["029 menú de operador"]
+    A7 --> A36["036 diálogo con estado y no_festivo"]
     A5 --> A17["017 instalación y traslado"]
-    A3 --> A32["032 horarios especiales en bus"]
+    A3 --> A32["032 horarios especiales en bus"] --> A36
 ```
 
 | ADR | Título | Estado | Fecha | Modificado o sustituido por |
@@ -40,7 +41,7 @@ flowchart LR
 | [004](ADR-004-entrada-idempotente.md) | Entrada idempotente y «al menos una vez» | vigente | 2026-10-06 | |
 | [005](ADR-005-vps-docker-compose.md) | Una VPS con Docker Compose | vigente | 2026-10-21 | Ampliado por ADR-020, ADR-021 y ADR-023 |
 | [006](ADR-006-bot-de-demo.md) | Bot de demo con dos puertas y negocios de demostración | vigente | 2026-10-26 | |
-| [007](ADR-007-bot-de-duenos.md) | El bot de avisos se convierte en el asistente del dueño | vigente | 2026-10-29 | |
+| [007](ADR-007-bot-de-duenos.md) | El bot de avisos se convierte en el asistente del dueño | vigente | 2026-10-29 | Ampliado por ADR-029 y ADR-036 |
 | [008](ADR-008-panel.md) | Panel interno: arquitectura, acceso y observabilidad | vigente | 2026-11-03 | Actualizado por ADR-020 |
 | [009](ADR-009-config-en-bd.md) | Config y datasets de los negocios en PostgreSQL, versionados | vigente; datasets y caché modificados | 2026-11-03 | ADR-013 (datasets); ADR-030 (caché del registro) |
 | [010](ADR-010-estructura-del-repo.md) | Estructura del repositorio: apps autocontenidas, compose por entorno y `var/` | vigente | 2026-11-04 | |
@@ -62,7 +63,8 @@ flowchart LR
 | [029](ADR-029-menu-de-operador.md) | Menú de operador en el bot de avisos, solo consulta | vigente | 2026-11-24 | Amplía el ADR-007 |
 | [030](ADR-030-registro-siempre-al-dia.md) | Registro de negocios siempre al día | vigente | 2026-11-25 | Modifica el ADR-009 (caché) |
 | [031](ADR-031-incidencias-como-bandeja.md) | Incidencias como bandeja: condición y evento, «Lo he revisado» y «Descartar» | vigente | 2026-11-25 | Modifica el ADR-026 y el ADR-008 |
-| [032](ADR-032-horarios-especiales-por-periodo-en-bus.md) | Horarios especiales por periodo en `bus` | vigente | 2026-12-09 | |
+| [032](ADR-032-horarios-especiales-por-periodo-en-bus.md) | Horarios especiales por periodo en `bus` | vigente | 2026-12-09 | Ampliado por ADR-036 (`no_festivo`) |
 | [033](ADR-033-seguir-mas-tarde-lo-que-no-se-sabe-si-ocurrio.md) | Seguir más tarde lo que no se sabe si ocurrió | vigente | 2026-12-15 | Complementa el ADR-023 y el ADR-026 |
 | [034](ADR-034-mcp-de-solo-lectura.md) | MCP de solo lectura para el operador | vigente | 2026-12-17 | Amplía el ADR-008 y el ADR-020 |
 | [035](ADR-035-worker-owner-y-cola-privilegiada.md) | Cola privilegiada y `worker-owner` para cambios acotados del dueño | vigente | 2026-12-22 | Amplía el ADR-020 y el ADR-023 |
+| [036](ADR-036-dialogo-con-estado-y-no-festivo.md) | Diálogo guiado con estado en el bot de dueños, y `no_festivo` en `bus` | vigente | 2026-12-22 | Amplía el ADR-007 y el ADR-032 |

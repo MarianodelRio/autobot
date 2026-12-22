@@ -9,17 +9,22 @@ La consulta completa de extremo a extremo (webhook → runtime → envío real) 
 from __future__ import annotations
 
 import logging
-from datetime import date
+import shutil
+from datetime import UTC, date, datetime
 from functools import cache
+from pathlib import Path
 
 import pytest
 import yaml
 
+from core.idem import IdemKeys
+from core.pack import OwnerActionWrite, PackContext
 from core.replies import Button, Buttons, List, Row, Text
 from core.testing import Conversation
-from core.testing.harness import ChannelType, Turn
+from core.testing.clock import FixedClock
+from core.testing.harness import ChannelType, Turn, sample_tenant
 from packs.bus import datos as bus_datos
-from packs.bus import query
+from packs.bus import owner_actions, query
 from packs.bus.config import BusConfig
 from packs.bus.datos import Datos
 from packs.bus.matcher import Coincidencia
@@ -1305,6 +1310,112 @@ def test_dia_de_especial_horario_sustituye_el_horario_de_la_linea(canal: Channel
     for hora in ("07:00 → 07:45", "09:30 → 10:15", "14:00 → 14:45", "18:30 → 19:15"):
         assert hora not in texto
     assert "Servicio especial: Jornadas de Córdoba" in texto
+
+
+# ── Escenario del dueño: cambios acotados vistos por un cliente real ───────────
+# AC-01 y AC-02 (CHG-7.6): el dueño nunca escribe un `especiales/<id>.yaml` a
+# mano. El contenido que aquí se añade al dataset es exactamente el que
+# devuelven `packs.bus.owner_actions.anular_pueblo` y `festivo_normal_pueblo`
+# (CHG-7.2) para esa acción; `worker-owner` lo escribe en el dataset vigente del
+# negocio (CHG-7.7, cubierto en `tests/platform/owner/`). Aquí solo importa el
+# efecto que ve un cliente que consulta horarios después.
+
+
+def _owner_ctx(datos: Datos) -> PackContext:
+    tenant = sample_tenant()
+    return PackContext(
+        tenant=tenant,
+        config=_plantilla()[0],
+        data=datos,
+        contact=None,
+        state={},
+        clock=FixedClock(datetime(2027, 1, 1, tzinfo=UTC), tenant.timezone),
+        calendar=None,
+        lock=lambda key: None,  # type: ignore[arg-type,return-value]
+        idem=IdemKeys(None),
+        log=logging.getLogger("packs.bus"),
+    )
+
+
+def _plantilla_con_cambio_acotado(
+    tmp_path: Path, write: OwnerActionWrite
+) -> tuple[BusConfig, Datos]:
+    """Copia el dataset de la plantilla demo y añade el cambio acotado
+    (`write`), tal y como lo dejaría `worker-owner` en el dataset vigente del
+    negocio."""
+    assert pack.template is not None
+    destino = tmp_path / "timetable"
+    shutil.copytree(pack.template / DATASET_DIR, destino)
+    ruta = destino / write.path
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_text(write.content, encoding="utf-8")
+    config = _plantilla()[0]
+    return config, bus_datos.cargar(destino, config.start_menu_towns)
+
+
+def test_escenario_dueno_anula_pueblo_cliente_ve_sin_servicio(
+    canal: ChannelType, tmp_path: Path
+) -> None:
+    """AC-01: tras anular Posadas para un día concreto, un cliente que
+    consulta ese día ve que no hay servicio; el siguiente día con salidas que
+    el bot ofrece (no anulado) sigue con el horario habitual de la línea."""
+    anulado = date(2027, 6, 15)  # martes laborable, sin festivo
+    write = owner_actions.anular_pueblo(
+        _owner_ctx(_plantilla()[1]), "posadas", anulado, "Feria local"
+    )
+    config, datos = _plantilla_con_cambio_acotado(tmp_path, write)
+
+    chat = Conversation(pack, config=config, data=datos, channel=canal, now=cero("2027-06-14"))
+    chat.send("hola").expect(buttons=MENU)
+    chat.press("menu_horarios")
+    chat.send("Posadas")
+    chat.send("Almodóvar del Río")
+    chat.press("otra_fecha")
+    turn = chat.send("15/06/2027")
+    assert "no hay servicio" in cuerpo(turn).lower()
+
+    siguiente = next(i for i in ids_de(turn) if i.startswith("dia:"))
+    texto_normal = cuerpo(chat.press(siguiente))
+    assert "sin servicio" not in texto_normal.lower()
+    assert "07:00 → 07:15" in texto_normal  # Posadas → Almodóvar del Río, horario habitual
+
+
+def test_escenario_dueno_festivo_normal_pueblo_cliente_ve_horario_normal(
+    canal: ChannelType, tmp_path: Path
+) -> None:
+    """AC-02: en un festivo general (sábado), la línea Posadas–Almodóvar–Córdoba
+    deja de circular como el resto y solo queda el único viaje de la línea que
+    circula todos los días; tras tratar ese día como normal para Posadas, un
+    cliente que consulta ese mismo día recupera también el horario habitual
+    del sábado en esa línea."""
+    festivo = date(2027, 5, 1)  # sábado, festivo general (Fiesta del Trabajo)
+    _, datos_sin_cambio = _plantilla()
+    write = owner_actions.festivo_normal_pueblo(_owner_ctx(datos_sin_cambio), "posadas", festivo)
+    config, datos_con_cambio = _plantilla_con_cambio_acotado(tmp_path, write)
+
+    antes = Conversation(
+        pack, config=config, data=datos_sin_cambio, channel=canal, now=cero("2027-04-30")
+    )
+    antes.send("hola")
+    antes.press("menu_horarios")
+    antes.send("Posadas")
+    antes.send("Almodóvar del Río")
+    antes.press("otra_fecha")
+    texto_antes = cuerpo(antes.send("01/05/2027"))
+    assert "17:20 → 17:35" in texto_antes  # único viaje: la línea de todos los días
+    assert "09:30 → 09:45" not in texto_antes  # la línea con sábado propio no circula
+
+    despues = Conversation(
+        pack, config=config, data=datos_con_cambio, channel=canal, now=cero("2027-04-30")
+    )
+    despues.send("hola")
+    despues.press("menu_horarios")
+    despues.send("Posadas")
+    despues.send("Almodóvar del Río")
+    despues.press("otra_fecha")
+    texto_despues = cuerpo(despues.send("01/05/2027"))
+    assert "09:30 → 09:45" in texto_despues  # horario habitual de sábado, recuperado
+    assert "17:20 → 17:35" in texto_despues  # el viaje de siempre sigue estando
 
 
 # ── Menú de origen con 9 pueblos: sin fila de volver, se sale escribiendo ─────

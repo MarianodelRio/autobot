@@ -265,6 +265,46 @@ especiales pasados. No cuentan para «pueblos por línea» ni para los festivos 
 línea. El resumen del dataset en la biblioteca (`dataset_summary`) añade `especiales`, la lista
 ordenada de sus nombres.
 
+#### `no_festivo`: tratar un festivo como día normal, por línea
+
+Un especial puede añadir `no_festivo` (lista de ids de línea), **solo** válido si el estado
+efectivo de esa línea en ese especial es `habitual` (no tiene sentido combinarlo con `horario`,
+`refuerzo` ni `sin_servicio`):
+
+```yaml
+# especiales/dueno-no-festivo-posadas-20270501.yaml
+nombre: Día normal en Posadas
+fechas: [01/05/2027]
+resto: habitual
+lineas: {}
+no_festivo: [posadas-cordoba, posadas-cordoba-directo]
+```
+
+En esas fechas, las líneas que nombra usan la clase del día de la semana real
+(lunes…domingo), aunque el calendario general marque ese día como festivo — general o local —
+para el resto del negocio. No toca `calendario.yaml` ni afecta a ninguna otra línea. Decisión en
+[ADR-036](../../arquitectura/adr/ADR-036-dialogo-con-estado-y-no-festivo.md), que amplía este
+ADR-032.
+
+### Cambios acotados del dueño
+
+`bus` declara un catálogo de dos acciones acotadas (`Pack.owner_actions`,
+`packs/bus/owner_actions.py`) que el dueño del negocio aplica él mismo desde el bot de Telegram,
+sin pasar por el operador ni por la biblioteca de datasets: el bot de dueños las explica en
+[su propia página](../../arquitectura/bot-de-duenos.md#cambios-acotados-del-dueno).
+
+| Acción | Pide | Escribe |
+|---|---|---|
+| Anular por pueblo | pueblo (de los servidos por alguna línea), fecha futura, motivo (≤ 40 caracteres) | `especiales/dueno-anular-<pueblo>-<fecha>.yaml`: las líneas que pasan por ese pueblo, `sin_servicio` esa fecha; el resto del negocio sigue igual |
+| Festivo → día normal | pueblo, fecha futura | `especiales/dueno-no-festivo-<pueblo>-<fecha>.yaml`: `no_festivo` con las líneas que pasan por ese pueblo |
+
+Ambas resuelven pueblo → líneas con `Horarios.lineas_pueblos` (al revés de como se declaran los
+datos, línea → pueblos) y generan un id de especial determinista a partir de la acción, el
+pueblo y la fecha — nunca aleatorio, para que un reintento del webhook no duplique el cambio. El
+cliente ve el efecto la próxima vez que consulta horarios para ese pueblo y esa fecha, con el
+motor de consulta normal, sin ningún camino aparte: ver los escenarios obligatorios en
+`apps/backend/tests/packs/bus/test_escenarios.py` (`-k escenario_dueno`).
+
 ## Resumen mensual al dueño
 
 El pack declara un único gancho `summary` para el resumen periódico al dueño
