@@ -6,11 +6,12 @@ from typing import Any
 from pydantic import BaseModel
 
 from core.pack import Pack, TenantInfo
-from packs.bus import conversation, datos, loader, summary
+from packs.bus import conversation, datos, loader, owner_actions, summary
 from packs.bus.config import BusConfig
 
 DATASET_DIR = Path("datasets") / "timetable"  # relative to the tenant dataset root
 TIMETABLE_DATASET = "timetable"
+assert owner_actions.DATASET == TIMETABLE_DATASET
 
 
 def load_data(tenant: TenantInfo, config: BaseModel, path: Path) -> datos.Datos:
@@ -53,4 +54,5 @@ pack = Pack(
     load_data=load_data,
     dataset_summary=dataset_summary,
     summary=summary.summarize,
+    owner_actions=owner_actions.CATALOGO,
 )
