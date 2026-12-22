@@ -16,7 +16,7 @@ from autobot.channels.adapters import TELEGRAM
 from autobot.channels.base import InboundItem, RetryLater, Sent
 from autobot.channels.ratelimit import WindowLimiter
 from autobot.ops.logging import bind, contextual
-from autobot.owner import links, menu, texts
+from autobot.owner import dialog, links, menu, texts
 from autobot.owner.operator import is_operator_chat
 from autobot.runtime.event_flow import finish, finish_and_send, finish_limited
 from autobot.runtime.jobs import HANDLE_OWNER_EVENT, INBOUND
@@ -110,6 +110,11 @@ def _process(event: OwnerEvent) -> None:
         _acknowledge(event.payload)
     chat_id = int(item.external_id)
 
+    cached = dialog.cached_outcome(event)
+    if cached is not None:
+        _finish_and_reply(event, chat_id, cached.replies, slug=cached.slug)
+        return
+
     body: str | None = None
     linked_slug: str | None = None
     code = _start_code((item.message.text or "").strip())
@@ -117,6 +122,7 @@ def _process(event: OwnerEvent) -> None:
         started = _handle_start_code(event, chat_id, code)
         if started is None:
             return  # the invite was invalid: already answered (or not, past the limit)
+        dialog.clear(chat_id)
         body, linked_slug = started
 
     tenants = links.tenants_of_chat(chat_id)
@@ -127,6 +133,10 @@ def _process(event: OwnerEvent) -> None:
 
     chat = menu.OwnerChat(chat_id=chat_id, tenants=tenants, operator=operator)
     if body is None:
+        outcome = dialog.handle(chat, item.message, event=event)
+        if outcome is not None:
+            _finish_and_reply(event, chat_id, outcome.replies, slug=outcome.slug)
+            return
         payload = item.message.payload or ""
         body = (menu.answer(chat, payload) if payload else None) or texts.greeting(
             tenants, operator=operator
