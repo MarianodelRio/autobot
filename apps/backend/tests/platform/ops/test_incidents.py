@@ -220,6 +220,18 @@ def test_notice_classes_stay_in_the_panel_and_each_class_is_its_own_incident(
     assert incident("auth").auto_resolves
 
 
+def test_a_country_restriction_is_its_own_warning(tenants: Any) -> None:
+    tenants(wa_tenant())
+    failed_send(last_error="status failed: 130497")
+    failed_send(last_error="status failed: 999999")
+    check.run()
+    restricted = incident("outbound_rejected:country_restricted")
+    assert restricted.case_count == 1 and restricted.severity == "warning"
+    assert restricted.text == "wa: 🟠 envíos rechazados: país no permitido (1)."
+    assert restricted.last_delivery != "panel"  # pushed to the operator, not only listed
+    assert incident("outbound_rejected:other").case_count == 1
+
+
 def test_a_lost_owner_notice_is_an_event_reviewed_then_reopened(
     tenants: Any, settings: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
