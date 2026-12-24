@@ -1,0 +1,264 @@
+change: CHG-10
+design_digest: sha256:7b820f280bbda82f6b4611d7e2f2a143eaa6a79aba93a3951adc8bd8502fc792
+tasks:
+- id: CHG-10.1
+  title: Vigencia de fecha y líneas afectadas en el motor de diálogo (F2, F8)
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/core/pack.py
+  - apps/backend/src/autobot/owner/dialog.py
+  - apps/backend/src/packs/bus/owner_actions.py
+  - apps/backend/tests/platform/owner/test_owner_dialog.py
+  brief: 'Añade a `core/pack.py` los campos opcionales `valid_range` en `OwnerActionDateStep`
+    y
+
+    `details` en `OwnerActionConfirmStep` (ver Approach, F2 y F8). Cablea su uso en
+
+    `owner/dialog.py` (`_handle_date_step`, `_render_confirm_step`). Implementa ambos
+    en
+
+    `packs/bus/owner_actions.py` (vigencia desde `calendario.vigencia_inicio/fin`;
+    líneas
+
+    afectadas con `horarios.modelo.lineas[lid].nombre_corto`). `salon` no declara
+    ninguno de
+
+    los dos campos: no tiene owner_actions todavía. Lee primero `core/pack.py:146-178`
+    y
+
+    `owner/dialog.py:417-460,504-573`.
+
+    '
+  integrate: pr
+  acceptance:
+    AC-01: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/owner/test_owner_dialog.py -k vigencia'
+    AC-02: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/owner/test_owner_dialog.py -k lineas_afectadas'
+- id: CHG-10.2
+  title: Reenvío con motivo distinto y bloqueo de "Aplicar" con cambios activos (F3,
+    F4)
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/autobot/owner/actions.py
+  - apps/backend/src/autobot/tenancy/dataset_library.py
+  - apps/backend/tests/platform/tenancy/test_owner_bounded_change.py
+  - apps/backend/tests/platform/tenancy/test_dataset_library.py
+  brief: 'En `owner/actions.py:apply`, compara el `content` del `OwnerBoundedChange`
+    activo con el
+
+    nuevo antes de devolverlo sin más (F3, ver Approach e Implementation notes); si
+    difiere,
+
+    reescribe. En `apply`/`revert`, mueve el lock de `validate.lock()` antes de leer
+
+    `latest_version` (F4). En `tenancy/dataset_library.py:apply_to_tenant`, bloquea
+    con
+
+    `LibraryError` si hay `OwnerBoundedChange` activos sobre ese dataset (F3). Lee
+    primero
+
+    `owner/actions.py` completo y `tenancy/store/validate.py:54` (`lock`).
+
+    '
+  integrate: pr
+  acceptance:
+    AC-03: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/tenancy/test_owner_bounded_change.py -k motivo_distinto'
+    AC-04: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/tenancy/test_dataset_library.py -k bloquea_con_cambios_activos'
+    AC-05: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/tenancy/test_dataset_library.py -k carrera_con_cambio_acotado'
+- id: CHG-10.3
+  title: Aviso al dueño cuando el cambio falla y fin del pending eterno (F1)
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/autobot/owner/worker.py
+  - apps/backend/src/autobot/runtime/notifications.py
+  - apps/backend/src/autobot/runtime/jobs.py
+  - apps/backend/tests/platform/owner/test_worker_owner.py
+  brief: 'En `owner/worker.py:process_request`, distingue reintentos agotados (igual
+    que
+
+    `runtime/jobs.py:235`) del resto de `RETRYABLE` para marcar la fila `failed` en
+    ambos casos
+
+    de fallo definitivo (validación o reintentos agotados), y en los dos encola un
+    aviso al
+
+    dueño vía `runtime/notifications.py` con un `kind` nuevo no gateado por `owner.notify`
+    (ver
+
+    Approach, F1). Reproduce con el dataset demo real de `bus` (dos acciones que afectan
+    a la
+
+    misma línea el mismo día). Lee primero `owner/worker.py` completo,
+
+    `runtime/notifications.py:65-110` y `runtime/jobs.py:210-260`.
+
+    '
+  integrate: pr
+  acceptance:
+    AC-07: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/owner/test_worker_owner.py -k aviso_al_fallar'
+    AC-08: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/owner/test_worker_owner.py -k reintentos_agotados'
+- id: CHG-10.4
+  title: worker-owner recalcula la escritura desde el catálogo del pack (F6)
+  depends_on:
+  - CHG-10.3
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/autobot/owner/worker.py
+  - apps/backend/tests/platform/owner/test_worker_owner.py
+  brief: 'En `process_request`, para `Kind.APPLY`, carga `tenant_by_id(req.tenant_id)`,
+    busca la
+
+    acción en `tenant.pack.owner_actions` y reconstruye `OwnerActionWrite` llamando
+    a
+
+    `action.apply(ctx, answers)` en vez de confiar en `req.dataset/path/content` (ver
+    Approach
+
+    y C-01: `tenant_by_id` no abre la conexión `"owner"`). Si el pack/acción no existen,
+    falla
+
+    igual que CHG-10.3 (reaprovecha su aviso al dueño). Depende de CHG-10.3 por tocar
+    el mismo
+
+    fichero; haz rebase sobre su resultado antes de empezar. Lee primero
+
+    `owner/dialog.py:_pack_context` y `core/pack.py` (`OwnerAction`, `OwnerActionWrite`).
+
+    '
+  integrate: pr
+  acceptance:
+    AC-09: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/owner/test_worker_owner.py -k recalcula_desde_catalogo'
+- id: CHG-10.5
+  title: Reparto mañana/tarde con varios tramos (F5)
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/packs/salon/slots.py
+  - apps/backend/tests/packs/salon/**
+  brief: 'Corrige `split_periods` (ver Approach, F5): la frontera es el primer tramo
+    cuyo inicio cae
+
+    en `AFTERNOON_START` o después, no `ranges[1][0]`. Añade un test de conversación
+    (no solo
+
+    de `compute_slots`) con el escenario real de AC-02
+
+    (`tests/packs/salon/test_config.py:124-159`: `08:00-09:30`, `10:00-14:00`, `16:00-19:00`)
+
+    que compruebe lo que ve el cliente en `conversation.py:hours`. No rompas
+
+    `test_slots.py:134` (tramo único, la tarde se corta por el final real de la mañana).
+    Lee
+
+    primero `packs/salon/slots.py` completo y `packs/salon/conversation.py:108-153`.
+
+    '
+  integrate: pr
+  acceptance:
+    AC-06: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/packs/salon/test_conversation.py -k manana_tarde_varios_tramos'
+- id: CHG-10.6
+  title: Cinco workers en scripts de despliegue y documentación (F7)
+  depends_on: []
+  complexity: trivial
+  review: true
+  scope:
+  - deploy/scripts/restore.sh
+  - deploy/scripts/server-migrate.sh
+  - deploy/scripts/install-vm.sh
+  - docs/procedimientos/despliegue.md
+  - docs/procedimientos/rotar-secretos.md
+  - docs/arquitectura/vision-general.md
+  - docs/arquitectura/cola-y-workers.md
+  brief: 'Añade `worker-owner` a las listas de los tres scripts (parar antes de `pg_restore
+
+    --clean`, parar/levantar en la migración de servidor, levantar en la instalación)
+    y a la
+
+    documentación citada; cambia "cuatro workers" por "cinco" donde aparezca. Usa
+
+    `docs/arquitectura/cola-y-workers.md:59-88` como referencia de formato para la
+    fila nueva
+
+    de `worker-owner` en la tabla.
+
+    '
+  integrate: pr
+  acceptance:
+    AC-13: manual
+    AC-14: make docs-check
+- id: CHG-10.7
+  title: Nombre del pueblo, retención y código muerto del bot de dueños (F9, F10,
+    F11)
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/autobot/owner/menu.py
+  - apps/backend/src/autobot/runtime/retention.py
+  - apps/backend/tests/platform/owner/test_mis_cambios.py
+  - apps/backend/tests/platform/runtime/test_retention.py
+  brief: 'En `owner/menu.py`, resuelve el nombre del pueblo en `_list_changes`/`_revert_change`
+
+    buscando `change.target` entre las opciones del primer `OwnerActionTargetStep`
+    de la acción
+
+    (patrón de `_resolve_options`); conserva el id como fallback si no aparece. Borra
+
+    `menu_reply` (sin llamadas). En `runtime/retention.py`, añade `OwnerChangeRequest`
+
+    (terminales, por `processed_at`) y `OwnerDialogState` (por `expires_at`) a `cleanup()`
+    con
+
+    una ventana de 7 días. Lee primero `owner/menu.py` completo y `runtime/retention.py:66-133`.
+
+    '
+  integrate: pr
+  acceptance:
+    AC-10: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/owner/test_mis_cambios.py -k nombre_del_pueblo'
+    AC-11: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/runtime/test_retention.py -k owner_change_request_and_dialog_state'
+    AC-12:
+      check: lint
+- id: CHG-10.8
+  title: Checklist de qué tocar al crear un worker o tabla nueva
+  depends_on: []
+  complexity: trivial
+  review: true
+  scope:
+  - docs/conventions.md
+  - docs/desarrollo/anadir-un-pack.md
+  brief: 'Añade a `docs/conventions.md` (o a `docs/desarrollo/anadir-un-pack.md` si
+    encaja mejor con
+
+    lo que ya hay) la lista fija de puntos a tocar al crear un worker o una tabla
+    nueva:
+
+    aislamiento (RLS o sin RLS y por qué, `AGENTS.md`), purga de retención
+
+    (`runtime/retention.py`), catálogo del panel si aplica, scripts de
+
+    despliegue/restauración (`deploy/scripts/`), procedimientos de operación (`docs/procedimientos/`).
+
+    F7 de este mismo cambio es el ejemplo de lo que faltó.
+
+    '
+  integrate: pr
+  acceptance:
+    AC-15: make docs-check
