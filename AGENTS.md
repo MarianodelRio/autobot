@@ -7,7 +7,7 @@ Plataforma multi-negocio que atiende a los clientes de pequeños negocios por un
 
 - Todo va en español: conversación, resúmenes, planes, revisiones, documentos (`README`, `docs/`, ADR), diseños, código, identificadores, comentarios, mensajes de commit, PR y comentarios de tarjetas.
 - El código existente en inglés no se traduce porque sí; los nombres que vienen de herramientas o librerías (comandos, flags, APIs) se citan tal cual.
-- Lo que el CLI de `swfactory` escribe fijo (títulos obligatorios del diseño, commit «Approve CHG-N», cuerpo del PR de una tarea) sale en inglés (swfactory#157): excepción en [`docs/conventions.md`](docs/conventions.md).
+- Los títulos de sección obligatorios del diseño, que `swfactory` exige literalmente, van en inglés: única excepción, en [`docs/conventions.md`](docs/conventions.md).
 
 ## Mapa del repo
 
@@ -24,7 +24,7 @@ Detalle: [`docs/arquitectura/mapa-del-codigo.md`](docs/arquitectura/mapa-del-cod
 Todos desde la raíz. `make test-afectados`, `make lint`, `make typecheck` y `make build` son exactamente los `[checks]` de `.factory/config.toml`, que solo llama a esos targets: los comandos viven en el `Makefile`.
 
 - Entorno: `make local` (requisitos, `.env`, BD, migraciones, demos); `make up` levanta los contenedores.
-- Test: `make test` (toda la suite; necesita la BD local); `make test-fast` sin BD. En local, solo los tests afectados: `make test-afectados`, que es lo que ejecuta `swfactory task verify` (los elige por el grafo de imports frente a `origin/main` y avisa si la rama va por detrás; no ve imports dinámicos ni la mayoría de ficheros no Python, ver [`docs/desarrollo/tests.md`](docs/desarrollo/tests.md)). La suite entera la garantiza la CI del PR, y no se integra un PR sin la CI en verde. Cada worktree de Orca tiene su propia BD de test (`orca.yaml`, `make test-db`).
+- Test: `make test` (toda la suite; necesita la BD local); `make test-fast` sin BD. En local, solo los tests afectados: `make test-afectados`, que es lo que ejecuta `swfactory task verify` (los elige por el grafo de imports frente a `origin/main` y avisa si la rama va por detrás; no ve imports dinámicos ni la mayoría de ficheros no Python, ver [`docs/desarrollo/tests.md`](docs/desarrollo/tests.md)). La suite entera la garantiza la CI del PR, y no se integra un PR sin la CI en verde. Cada worktree de Orca tiene su propia BD de test (`orca.yaml`, `make test-db`); los contenedores son comunes, y `make up`, `down`, `local` y `dev-reset` solo funcionan en el checkout principal.
 - Lint: `make lint` (`ruff check`, `ruff format --check` e `import-linter` en `apps/backend`; `pnpm -C apps/panel check`; `make terminos`, el gate de nombres reales de la CI).
 - Typecheck: `make typecheck` (`uv run mypy` en `apps/backend`; `pnpm -C apps/panel typecheck`).
 - Build: `make build` (`make docs-check`; `pnpm -C apps/panel build`).
@@ -34,7 +34,7 @@ Todos desde la raíz. `make test-afectados`, `make lint`, `make typecheck` y `ma
 
 - Cada cambio va en un commit con su código, sus tests y la documentación afectada (`README`, `docs/`).
 - Si algo espera una acción manual, se deja anotado y se sigue con otra cosa independiente. Nunca se inventan credenciales ni ids, ni se simulan aprobaciones o verificaciones reales.
-- Todo cambio, dentro o fuera de la Factory, va en su rama y en un pull request a `main`; nunca se hace force-push de una rama compartida. Excepción: los commits de estado que hace `swfactory` (`design approve`, `sync`) van directos a `main`.
+- Todo cambio, dentro o fuera de la Factory, va en su rama y en un pull request a `main`; nunca se hace force-push de una rama compartida. Excepción: los commits de estado que hace `swfactory` (`design approve`, `sync`) y los que solo cambian un diseño (`.factory/changes/`) van directos a `main`.
 - Rama: las tareas de la Factory usan la que crea `swfactory` (`/factory-quick`, `quick/<slug>`); el resto, `<área>/<slug-corto>` en kebab-case (`panel/consola-sql`, `docs/indice`).
 - Un tema por PR. El título del PR es el mensaje del merge commit: `<Área>: <resumen>` (`Panel: …`, `Docs: …`), con qué y por qué, y cómo se ha verificado en la descripción.
 - Se integra con merge commit cuando el CI está en verde; lo hace la persona, nunca un agente. Después se borra la rama. Los commits de la rama quedan en la historia de `main`, así que cada uno lleva también `<Área>: <resumen>` en español.
@@ -68,7 +68,7 @@ Visión completa en [`docs/arquitectura/vision-general.md`](docs/arquitectura/vi
 - Toda respuesta respeta los límites comunes de los dos canales (botones ≤ 3, listas ≤ 10 filas, textos ≤ 4.096, ids ≤ 64 bytes); los escenarios lo comprueban.
 - Los escenarios de conversación son obligatorios para cada pack y cada cambio de su flujo.
 - No se editan a mano ficheros generados: `docs/referencia/api-panel.md`, `apps/panel/openapi.json` y los tipos del panel salen de `make api`.
-- Requieren aprobación humana explícita: migraciones que tocan RLS, roles o borrados; cambios en cifrado, secretos o firma de webhooks; cambios en la autenticación del operador (usuarios, login y TOTP del panel, tokens del MCP); cambios en la infraestructura del servidor; cualquier acción sobre datos de producción; activar el canal real de un negocio. En la Factory, las categorías de `[approvals.categories]` (`.factory/config.toml`) lo exigen en `task finish` con `swfactory task approve-category`.
+- Requieren aprobación humana explícita: migraciones que tocan RLS, roles o borrados; cambios en cifrado, secretos o firma de webhooks; cambios en la autenticación del operador (usuarios, login y TOTP del panel, tokens del MCP) o en la vinculación del dueño con su bot (invitaciones y códigos); cambios en la infraestructura del servidor; cualquier acción sobre datos de producción; activar el canal real de un negocio. En la Factory, las categorías de `[approvals.categories]` (`.factory/config.toml`) lo exigen en `task finish` con `swfactory task approve-category`.
 - Ningún agente despliega a producción ni ejecuta comandos contra el servidor de producción; la única excepción es leer su estado con el MCP de solo lectura (ADR-034, [`docs/procedimientos/mcp.md`](docs/procedimientos/mcp.md)), por el túnel y con un token que emite la persona.
 - Si esta documentación contradice lo que hace el código, manda el código: se corrige la doc en el mismo cambio.
 
