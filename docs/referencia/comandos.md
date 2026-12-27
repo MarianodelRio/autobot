@@ -19,7 +19,7 @@ sobre el servidor de producción (instalación dentro de la VM, el resto por SSH
 
 | Comando | Qué hace |
 |---|---|
-| `make up` | Construye y levanta los contenedores de desarrollo (`docker compose up -d --build`) |
+| `make up` | Construye y levanta los contenedores de desarrollo (`docker compose up -d --build`). Como `make down`, `make local` y `make dev-reset`, se niega a correr en un worktree de git: los contenedores son comunes a todos |
 | `make local` | Un solo comando para dejar todo el entorno local funcionando, desde cero o desde un estado previo y sin borrar datos (`deploy/scripts/install-local.sh`, ADR-017): comprueba requisitos, crea `.env` desde `.env.example` si falta, levanta db, roles, build, migra, `apply_grants`, `seed_demos`, crea el usuario del panel (si hay terminal) y levanta web/workers comprobando su salud; opciones `--check` y `--skip-panel-user`, que se pasan con `ARGS` (`make local ARGS="--check"`) |
 | `make dev-bootstrap` | Alias de `make local` |
 | `make dev-reset` | Exige escribir `RESET`, elimina el volumen local y repite `make local` |
@@ -39,10 +39,10 @@ sobre el servidor de producción (instalación dentro de la VM, el resto por SSH
 |---|---|
 | `make test` | `uv run pytest` |
 | `make test-fast` | `pytest -m "not db"`, sin base de datos levantada |
-| `make test-afectados` | `pytest` solo de los tests afectados por el cambio frente a `origin/main` (`apps/backend/tests/helpers/afectados.py`); toda la suite si el cambio toca algo común (`conftest.py`, migraciones, `config/`…). Avisa si la rama va por detrás de `origin/main`. Es el `test` de `.factory/config.toml`: la suite entera la pasa la CI del PR |
-| `make test-db` | Crea o pone al día la BD de test de este checkout dentro del contenedor `db` (`init-roles.sh` con `POSTGRES_TEST_DB`; `POSTGRES_TEST_DB_WORKERS` añade una base por worker de xdist, solo la CI): `test_autobot` en el checkout principal, una propia con sufijo en un worktree de git. La ejecuta el setup de `orca.yaml` |
+| `make test-afectados` | `pytest` solo de los tests afectados por el cambio frente a `origin/main` (`apps/backend/tests/helpers/afectados.py`); toda la suite si el cambio toca algo común (`conftest.py`, migraciones, `config/`…). Con más de 8 ficheros o la suite entera usa `TEST_WORKERS` procesos (3 por defecto). Si cambia `apps/panel/`, pasa también `make test-panel`. Avisa si la rama va por detrás de `origin/main`. Es el `test` de `.factory/config.toml`: la suite entera la pasa la CI del PR |
+| `make test-db` | Crea o pone al día la BD de test de este checkout dentro del contenedor `db` (`init-roles.sh` con `POSTGRES_TEST_DB`; `POSTGRES_TEST_DB_WORKERS` añade una base por worker de xdist: la CI y `make test-afectados`): `test_autobot` en el checkout principal, una propia con sufijo en un worktree de git. La ejecuta el setup de `orca.yaml` |
 | `make test-db-lista` | Comprueba que el contenedor `db` responde y que existe la BD de test de este checkout, y falla en menos de un minuto si no. Es el `ready` de `[verify]` en `.factory/config.toml` |
-| `make test-db-drop` | Borra la BD de test propia de un worktree; se niega con la del checkout principal |
+| `make test-db-drop` | Borra la BD de test propia de un worktree y las de sus workers; se niega con la del checkout principal |
 | `make check-prod-config` | Ejecuta `apps/backend/src/tools/ops/check_prod_config.py`: prueba el allowlist de Caddy contra un *upstream* local y el endurecimiento del compose de producción (credenciales por servicio, capacidades, redes) |
 | `make check` | Puerta de calidad del backend: `make lint-backend`, `make typecheck-backend` y `make test` (`ruff check`, `ruff format --check`, `import-linter`, `mypy`, `pytest`) |
 | `make lint` | El `lint` de `.factory/config.toml`: `make lint-backend`, `make lint-panel` y `make terminos` |

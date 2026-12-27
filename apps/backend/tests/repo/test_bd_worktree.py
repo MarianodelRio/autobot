@@ -1,4 +1,4 @@
-"""La base de test de cada worker de xdist (solo la CI) y la de siempre sin xdist."""
+"""La base de test de cada worker de xdist (`pytest -n`) y la de siempre sin xdist."""
 
 from pathlib import Path
 

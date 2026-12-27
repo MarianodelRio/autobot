@@ -23,10 +23,16 @@ help: ## Enseña esta ayuda
 
 .PHONY: help up down status db-roles logs shell telegram-poll chat local dev-bootstrap dev-reset tenant-import ngrok
 
-up: ## Construye y levanta los contenedores de desarrollo (docker compose up -d --build)
+# Todos los worktrees comparten el proyecto de Compose (el `.env` es un enlace al del checkout
+# principal): levantar, parar o borrar contenedores desde el de una tarea tocaría los de todos.
+.PHONY: solo-checkout-principal
+solo-checkout-principal:
+	@test ! -f .git || { echo "Este objetivo cambia los contenedores que comparten todos los worktrees: ejecútalo en el checkout principal" >&2; exit 1; }
+
+up: solo-checkout-principal ## Construye y levanta los contenedores de desarrollo (docker compose up -d --build)
 	docker compose up -d --build
 
-down: ## Para los contenedores
+down: solo-checkout-principal ## Para los contenedores
 	docker compose down
 
 status: ## docker compose ps
@@ -57,12 +63,12 @@ chat: ## Chat de prueba por terminal con un pack (PACK=salon|bus [CHANNEL=telegr
 
 # Un solo comando para dejarlo todo funcionando en local, desde cero o desde un estado
 # previo, sin borrar datos (deploy/scripts/install-local.sh; ADR-017).
-local: ## Deja todo el entorno local funcionando (requisitos, .env, BD, migraciones, demos, servicios, salud)
+local: solo-checkout-principal ## Deja todo el entorno local funcionando (requisitos, .env, BD, migraciones, demos, servicios, salud)
 	bash deploy/scripts/install-local.sh $(ARGS)
 
 dev-bootstrap: local ## Alias de `make local`
 
-dev-reset: ## Exige escribir RESET, borra el volumen local y repite `make local`
+dev-reset: solo-checkout-principal ## Exige escribir RESET, borra el volumen local y repite `make local`
 	@read -r -p "Borrar la BD local y reiniciar (escribe RESET): " answer; test "$$answer" = RESET
 	docker compose down -v
 	$(MAKE) local
@@ -86,18 +92,27 @@ test-fast: ## pytest -m "not db", sin base de datos levantada
 
 # El `test` de `.factory/config.toml`: en local, solo los tests afectados por el cambio
 # frente a origin/main; la suite entera la pasa la CI del PR (apps/backend/tests/helpers/afectados.py).
-test-afectados: ## pytest solo de los tests afectados por el cambio frente a origin/main (toda la suite si toca algo común)
+# Con muchos ficheros o la suite entera va en paralelo, como en la CI: `test-db` crea antes una
+# base por worker. Con pocos no compensa: cada worker migra la suya. Tres workers dejan un núcleo
+# libre en un equipo de cuatro, y el cuarto apenas ganaba tiempo (medido el 2026-12-27).
+TEST_WORKERS ?= 3
+PYTEST_PARALELO = $(MAKE) --no-print-directory test-db POSTGRES_TEST_DB_WORKERS=$(TEST_WORKERS) && $(PYTEST) -n $(TEST_WORKERS) --dist loadfile
+test-afectados: ## pytest solo de los tests afectados por el cambio frente a origin/main (toda la suite si toca algo común), y vitest si toca el panel
 	@sel="$$(cd apps/backend && PYTHONPATH=src:. uv run --quiet python -m tests.helpers.afectados)" || exit 1; \
-	if [ "$$sel" = TODAS ]; then echo "test-afectados: el cambio toca algo común, toda la suite"; $(PYTEST); \
+	n=$$(echo $$sel | wc -w); \
+	if [ "$$sel" = TODAS ]; then echo "test-afectados: el cambio toca algo común, toda la suite"; $(PYTEST_PARALELO); \
 	elif [ -z "$$sel" ]; then echo "test-afectados: 0 tests afectados (la suite entera la pasa la CI del PR)"; \
-	else echo "test-afectados: $$(echo $$sel | wc -w) ficheros de test"; $(PYTEST) $$sel; fi
+	elif [ $$n -gt 8 ]; then echo "test-afectados: $$n ficheros de test, en paralelo"; $(PYTEST_PARALELO) $$sel; \
+	else echo "test-afectados: $$n ficheros de test"; $(PYTEST) $$sel; fi
+	@panel="$$(cd apps/backend && PYTHONPATH=src:. uv run --quiet python -m tests.helpers.afectados panel)" || exit 1; \
+	if [ -n "$$panel" ]; then echo "test-afectados: el cambio toca el panel, vitest"; $(MAKE) --no-print-directory test-panel; fi
 
 # Nombre de la BD de test de este checkout: `test_autobot`, o con sufijo propio en un
 # worktree de git (apps/backend/tests/helpers/bd_worktree.py).
 TEST_DB = $$(cd apps/backend && uv run --quiet python -m tests.helpers.bd_worktree)
 
 test-db: ## Crea o pone al día la BD de test de este checkout en el contenedor db (en un worktree, una propia)
-	docker compose exec -T -e POSTGRES_TEST_DB="$(TEST_DB)" db bash /docker-entrypoint-initdb.d/init-roles.sh
+	docker compose exec -T -e POSTGRES_TEST_DB="$(TEST_DB)" -e POSTGRES_TEST_DB_WORKERS="$(or $(POSTGRES_TEST_DB_WORKERS),0)" db bash /docker-entrypoint-initdb.d/init-roles.sh
 
 # El `ready` de `[verify]` en `.factory/config.toml`: falla pronto si db no responde o falta la BD
 # de test de este checkout, para que la Factory lo dé como entorno sin preparar y no como test rojo.
@@ -108,10 +123,11 @@ test-db-lista: ## Comprueba que el contenedor db responde y que existe la BD de 
 	  | grep -qx 1; then echo "test-db-lista: $$name lista"; \
 	else echo "test-db-lista: falta la BD de test $$name o db no responde (make up; después, make test-db)" >&2; exit 1; fi
 
-test-db-drop: ## Borra la BD de test propia de este worktree; nunca la del checkout principal
+test-db-drop: ## Borra la BD de test propia de este worktree (y las de sus workers); nunca la del checkout principal
 	@name="$(TEST_DB)"; \
 	if [ "$$name" = test_autobot ]; then echo "test-db-drop: solo borra la BD de test de un worktree" >&2; exit 1; fi; \
-	docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 --no-psqlrc -U "$${POSTGRES_USER:-postgres}" -d postgres -c "DROP DATABASE IF EXISTS \"$$1\" WITH (FORCE)"' sh "$$name"
+	printf "SELECT format('DROP DATABASE %%I WITH (FORCE)', datname) FROM pg_database WHERE datname = :'name' OR datname ~ ('^' || :'name' || '_gw[0-9]+\$$')\\\\gexec\n" \
+	  | docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 --no-psqlrc -v name="$$1" -U "$${POSTGRES_USER:-postgres}" -d postgres' sh "$$name"
 
 check: lint-backend typecheck-backend test ## Puerta de calidad del backend: ruff, import-linter, mypy, pytest
 

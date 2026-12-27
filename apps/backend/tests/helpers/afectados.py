@@ -22,7 +22,8 @@ Si la rama no contiene origin/main, avisa por stderr de cuántos commits va por 
 que ya está en main no se ve hasta integrarlo, elija lo que elija. No hace `git fetch`.
 
 `python -m tests.helpers.afectados`, desde `apps/backend` y con `PYTHONPATH=src`,
-imprime las rutas de los tests (relativas a `apps/backend`), `TODAS` o nada.
+imprime las rutas de los tests (relativas a `apps/backend`), `TODAS` o nada. Con el
+argumento `panel` imprime `panel` si el cambio toca `apps/panel/` (hay que pasar vitest).
 """
 
 import subprocess
@@ -187,7 +188,16 @@ def avisar_si_atrasada(raiz: Path = RAIZ_REPO) -> None:
         )
 
 
+def toca_panel(cambiados: list[str] | None) -> bool:
+    """Si hay que pasar los tests del panel; sin base con la que comparar, sí."""
+    return cambiados is None or any(ruta.startswith("apps/panel/") for ruta in cambiados)
+
+
 def main() -> None:
+    if sys.argv[1:] == ["panel"]:
+        if toca_panel(ficheros_cambiados()):
+            print("panel")
+        return
     avisar_si_atrasada()
     cambiados = ficheros_cambiados()
     seleccion = TODAS if cambiados is None else seleccionar(cambiados)
