@@ -66,7 +66,7 @@ name = "production"
 tier = "production"
 isolated_from_production = false
 agent_may_act_freely = false
-deploy_command = "make deploy TAG={tag}"
+deploy_command = "make deploy TAG=vX.Y.Z"
 
 # Cambios que, además del diseño aprobado, necesitan la aprobación explícita de la persona
 # antes de `task finish` (AGENTS.md, «Reglas obligatorias»): `swfactory task approve-category`.
