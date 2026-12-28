@@ -21,6 +21,8 @@ from autobot.runtime.models import (
     MetricEvent,
     Notification,
     OutboundMessage,
+    OwnerChangeRequest,
+    OwnerDialogState,
     OwnerEvent,
 )
 from autobot.tenancy.registry import LoadedTenant, get_registry
@@ -43,6 +45,10 @@ DEMO_RETENTION_DAYS = 30
 # How long a revoked or expired invite stays visible in the panel before it is
 # purged, so a recent "código revocado"/"caducado" is still explainable there.
 INVITE_RETENTION_DAYS = 30
+# How long a terminal OwnerChangeRequest or an expired OwnerDialogState stays before
+# being purged: neither carries RLS (ADR-035), only ids and what the owner already saw
+# applied or reverted, but both would grow without bound otherwise.
+OWNER_CHANGE_RETENTION_DAYS = 7
 
 
 def year_before(now: datetime) -> datetime:
@@ -147,6 +153,15 @@ def cleanup(*, now: datetime | None = None) -> None:
                 expires_at__lte=now - timedelta(days=INVITE_RETENTION_DAYS),
                 revoked_at__isnull=True,
             )
+        ),
+        # `fp_app` solo inserta owner_change_request (ADR-035, autobot/db/grants.py);
+        # purgar las terminales necesita fp_owner, como una migración o un comando.
+        OwnerChangeRequest.objects.using("owner").filter(
+            status__in=(OwnerChangeRequest.Status.DONE, OwnerChangeRequest.Status.FAILED),
+            processed_at__lte=now - timedelta(days=OWNER_CHANGE_RETENTION_DAYS),
+        ),
+        OwnerDialogState.objects.filter(
+            expires_at__lte=now - timedelta(days=OWNER_CHANGE_RETENTION_DAYS)
         ),
     ):
         while apply_batches(query):

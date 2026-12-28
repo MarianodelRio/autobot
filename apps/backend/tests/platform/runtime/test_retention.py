@@ -26,6 +26,8 @@ from autobot.runtime.models import (
     InboundEvent,
     Notification,
     OutboundMessage,
+    OwnerChangeRequest,
+    OwnerDialogState,
     OwnerEvent,
     OwnerLink,
 )
@@ -181,6 +183,80 @@ def test_expired_grants_and_old_revoked_or_expired_invites_are_purged(
         DemoAccessGrant.objects.using("owner").values_list("external_id", flat=True)
     )
     assert remaining_grants == {permanent_grant.external_id}
+
+
+def test_owner_change_request_and_dialog_state_are_purged_after_the_retention_window(
+    tenants: Any, settings: Settings
+) -> None:
+    """Un `OwnerChangeRequest` terminal se purga a los 7 días de `processed_at`, uno
+    pendiente nunca; un `OwnerDialogState` se purga a los 7 días de caducar."""
+    from autobot.tenancy.models import OwnerBoundedChange
+
+    tenant = loaded(tenants)
+    settings.RETENTION_CLEANUP_ENABLED = True
+    bounded_change = OwnerBoundedChange.objects.using("owner").create(
+        tenant=tenant,
+        pack="bus",
+        action="bus-anular-pueblo",
+        target="posadas",
+        date=NOW.date(),
+        reason="Feria local",
+        special_id="dueno-anular-posadas",
+        dataset="timetable",
+        path="especiales/dueno-anular-posadas.yaml",
+        dataset_version=1,
+    )
+    old_done = OwnerChangeRequest.objects.using("owner").create(
+        tenant=tenant,
+        kind=OwnerChangeRequest.Kind.REVERT,
+        bounded_change=bounded_change,
+        status=OwnerChangeRequest.Status.DONE,
+        processed_at=NOW - timedelta(days=8),
+    )
+    recent_failed = OwnerChangeRequest.objects.using("owner").create(
+        tenant=tenant,
+        kind=OwnerChangeRequest.Kind.APPLY,
+        pack="bus",
+        action="bus-anular-pueblo",
+        target="posadas",
+        date=NOW.date(),
+        special_id="dueno-anular-posadas-2",
+        dataset="timetable",
+        path="especiales/dueno-anular-posadas-2.yaml",
+        status=OwnerChangeRequest.Status.FAILED,
+        processed_at=NOW - timedelta(days=1),
+    )
+    still_pending = OwnerChangeRequest.objects.using("owner").create(
+        tenant=tenant,
+        kind=OwnerChangeRequest.Kind.APPLY,
+        pack="bus",
+        action="bus-anular-pueblo",
+        target="posadas",
+        date=NOW.date(),
+        special_id="dueno-anular-posadas-3",
+        dataset="timetable",
+        path="especiales/dueno-anular-posadas-3.yaml",
+        status=OwnerChangeRequest.Status.PENDING,
+    )
+    old_dialog = OwnerDialogState.objects.using("owner").create(
+        chat_id=1,
+        pack="bus",
+        action_id="bus-anular-pueblo",
+        expires_at=NOW - timedelta(days=8),
+    )
+    recent_dialog = OwnerDialogState.objects.using("owner").create(
+        chat_id=2,
+        pack="bus",
+        action_id="bus-anular-pueblo",
+        expires_at=NOW - timedelta(days=1),
+    )
+    retention.cleanup(now=NOW)
+    remaining_requests = set(OwnerChangeRequest.objects.using("owner").values_list("id", flat=True))
+    assert remaining_requests == {recent_failed.id, still_pending.id}
+    remaining_dialogs = set(OwnerDialogState.objects.using("owner").values_list("id", flat=True))
+    assert remaining_dialogs == {recent_dialog.id}
+    assert old_done.id not in remaining_requests
+    assert old_dialog.id not in remaining_dialogs
 
 
 def test_leap_year_uses_calendar_months() -> None:
