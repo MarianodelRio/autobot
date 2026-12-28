@@ -455,6 +455,22 @@ def _handle_date_step(
         _update_state_and_cache(state.pk, {"expires_at": expires}, event, outcome)
         return outcome
 
+    if step.valid_range is not None:
+        valid_range = step.valid_range(_pack_context(tenant))
+        if valid_range is not None:
+            start, end = valid_range
+            if parsed < start or parsed > end:
+                reply = _render_date_step(
+                    step,
+                    error=(
+                        "Esa fecha está fuera del calendario del negocio "
+                        f"({start.strftime('%d/%m/%Y')} - {end.strftime('%d/%m/%Y')})."
+                    ),
+                )
+                outcome = DialogOutcome([reply], slug=tenant.slug)
+                _update_state_and_cache(state.pk, {"expires_at": expires}, event, outcome)
+                return outcome
+
     collected["date"] = parsed.isoformat()
     return _move_next(chat, state, tenant, action, collected, event=event, expires=expires)
 
@@ -726,6 +742,9 @@ def _render_confirm_step(
     raw_text = collected.get("text")
     if isinstance(raw_text, str) and raw_text:
         lines.append(f"• Motivo: {raw_text}")
+    if step.details is not None:
+        for detail in step.details(_pack_context(tenant), _answers_from(collected)):
+            lines.append(f"• {detail}")
     lines.append("")
     lines.append(step.label)
     body = "\n".join(lines)
