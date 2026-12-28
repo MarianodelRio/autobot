@@ -63,6 +63,17 @@ def test_checks_out_and_deploys_with_the_lock_handed_on(tmp_path: Path) -> None:
     assert (tmp_path / "log").read_text().strip() == f"deployed {second} lock=1"
 
 
+def test_checks_out_and_deploys_a_version_tag(tmp_path: Path) -> None:
+    """AC-06 (CHG-11.1, puente): a version tag works exactly like a SHA; `git
+    checkout --detach` resolves it the same way."""
+    srv, _first, second = setup(tmp_path)
+    git(srv, "tag", "v1.0.0", second)
+    result = invoke(srv, tmp_path, "deploy/scripts/deploy.sh v1.0.0")
+    assert result.returncode == 0, result.stderr
+    assert git(srv, "rev-parse", "HEAD") == second
+    assert (tmp_path / "log").read_text().strip() == "deployed v1.0.0 lock=1"
+
+
 def test_a_running_deploy_blocks_the_checkout(tmp_path: Path) -> None:
     srv, first, second = setup(tmp_path)
     (srv / "var").mkdir()

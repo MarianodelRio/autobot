@@ -43,15 +43,18 @@ if [[ ${AUTOBOT_DEPLOY_LOCK_HELD:-} != 1 ]]; then
   }
 fi
 
-if [[ $# -ne 1 || ! $1 =~ ^[0-9a-f]{40}$ ]]; then
-  echo 'Usage: deploy/scripts/deploy.sh <full-40-character-sha>' >&2
+# Puente de transición (oleada 1 de CHG-11): acepta tanto un SHA de 40 hex como un tag
+# semver (vMAJOR.MINOR.PATCH); la oleada 3 retira el formato SHA.
+identifier_re='^([0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)$'
+if [[ $# -ne 1 || ! $1 =~ $identifier_re ]]; then
+  echo 'Usage: deploy/scripts/deploy.sh <full-40-character-sha-or-vMAJOR.MINOR.PATCH-tag>' >&2
   exit 2
 fi
 target=$1
 via=deploy
 previous=$(cat var/.deployed-sha 2>/dev/null || true)
 previous_valid=true
-if [[ -n $previous && ! $previous =~ ^[0-9a-f]{40}$ ]]; then
+if [[ -n $previous && ! $previous =~ $identifier_re ]]; then
   previous='' previous_valid=false
 fi
 
