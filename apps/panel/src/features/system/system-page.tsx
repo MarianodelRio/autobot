@@ -323,7 +323,7 @@ function SystemContent({ data }: { data: components["schemas"]["SystemOut"] }) {
               <TableHeader>
                 <TableRow>
                   <TableHead>Fecha</TableHead>
-                  <TableHead>SHA</TableHead>
+                  <TableHead>Versión</TableHead>
                   <TableHead>Resultado</TableHead>
                 </TableRow>
               </TableHeader>

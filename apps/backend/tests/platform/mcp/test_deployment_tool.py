@@ -83,3 +83,34 @@ def test_deployment(mcp: McpClient, seeded: None) -> None:
 
 def test_takes_no_arguments() -> None:
     assert deployment.TOOLS[0].arguments.model_fields == {}
+
+
+def test_deployment_shows_version_tag_without_truncating(
+    mcp: McpClient, tmp_path: Path, settings: Any
+) -> None:
+    tag = "v100.200.3000"
+    settings.OPS_STATE_DIR = tmp_path
+    settings.RELEASE_SHA = tag
+    (tmp_path / "deploys.jsonl").write_text(
+        json.dumps({"sha": tag, "at": timezone.now().isoformat(), "result": "deployed"}) + "\n"
+    )
+    (tmp_path / "containers.json").write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "generated_at": timezone.now().isoformat(),
+                "maintenance": None,
+                "containers": [container("web", tag)],
+            }
+        )
+    )
+
+    response = mcp.call("deployment")
+    assert not is_error(response)
+    text = text_of(response)
+    assert f"release {tag} ·" in text.splitlines()[0]
+    data = data_of(text)
+    assert data["release"] == tag
+    assert data["deploys"][0]["sha"] == tag
+    items = {item["service"]: item for item in data["containers"]["items"]}
+    assert items["web"]["image_matches"] is True
