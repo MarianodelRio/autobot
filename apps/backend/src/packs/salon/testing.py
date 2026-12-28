@@ -28,12 +28,13 @@ class CalendarEvent:
 
 
 class FakeCalendar:
-    def __init__(self) -> None:
+    def __init__(self, timezone: str | None = "Europe/Madrid") -> None:
         self.events: dict[str, CalendarEvent] = {}
         self.created: list[CalendarEvent] = []
         self.cancelled: list[str] = []
         self.calls: list[str] = []
         self.failures: dict[str, list[Exception]] = {}
+        self.timezone = timezone
 
     def fail(self, operation: str, exception: Exception, times: int = 1) -> None:
         self.failures.setdefault(operation, []).extend([exception] * times)
@@ -121,6 +122,10 @@ class FakeCalendar:
 
     def check_write_access(self) -> None:
         self._check("check_write_access")
+
+    def calendar_timezone(self) -> str | None:
+        self._check("calendar_timezone")
+        return self.timezone
 
 
 # Checked by mypy: the fake has the same structural interface as the API client.

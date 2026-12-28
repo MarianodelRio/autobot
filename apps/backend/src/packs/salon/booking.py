@@ -13,7 +13,7 @@ from core.phone import event_belongs
 from packs.salon.config import SalonConfig
 from packs.salon.parser import parse_cfg
 from packs.salon.ports import CalendarPort, CalEvent
-from packs.salon.slots import compute_slots
+from packs.salon.slots import add_minutes, compute_slots, merge_ranges
 
 
 class SlotTaken(Exception):
@@ -100,17 +100,23 @@ def availability(
         events = busy
     if exclude is not None:
         events = [e for e in events if e.gcal_id != exclude]
-    ranges = cfg.spans(day, event=event)
+    ranges = merge_ranges(cfg.spans(day, event=event))
     slots = compute_slots(day, cfg.services[service_key], ranges, events, now, cfg)
+    special: list[tuple[str, str]] = []
     for item in events:
         if item.status == "cancelled" or item.start >= end or item.end <= start:
             continue
         if item.private.get("fp_key"):
             continue
         schedule = parse_cfg(item.summary)
-        if schedule and schedule["type"] == "horario":
-            ranges = [(schedule["start"], schedule["end"])]
-            break
+        if schedule is None:
+            continue
+        kind, hours = schedule
+        if kind == "closed":
+            return slots, []
+        special.extend(hours)
+    if special:
+        ranges = merge_ranges(special)
     return slots, ranges
 
 
@@ -149,7 +155,9 @@ def contact_events(ctx: PackContext) -> Sequence[CalEvent]:
     assert ctx.contact is not None
     cfg, now = configuration(ctx), ctx.clock.now()
     end = now + timedelta(days=cfg.booking_window_days + 1)
-    if cfg.special_event.active and cfg.special_event.days:
+    # Not gated on `special_event.active`: a client's appointment made while it was
+    # active still exists after the owner turns it off, and must stay listable.
+    if cfg.special_event.days:
         end = max(
             end,
             datetime.combine(max(cfg.special_event.days) + timedelta(days=1), time(), now.tzinfo),
@@ -205,7 +213,7 @@ def reserve(
             invalidate_day(ctx, day)
             raise SlotTaken()
         start = datetime.combine(day, slot, ctx.clock.now().tzinfo)
-        end = start + timedelta(minutes=svc.duration_min)
+        end = add_minutes(start, svc.duration_min)
         lines = [f"Nombre: {name}"]
         if ctx.contact.phone:
             lines.append(f"Telefono: {ctx.contact.phone}")

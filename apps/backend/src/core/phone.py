@@ -19,15 +19,21 @@ def phone_key(value: str | None) -> str:
 def description_phone(text: str | None) -> str | None:
     """The number of a 'Telefono:' line in an event description (the legacy way to tie a
     manual appointment to a contact), or None. 'Tel:' is not recognised; the number needs
-    7-15 digits (E.164 range). The single rule of the Calendar client and the salon pack."""
+    7-15 digits (E.164 range). The single rule of the Calendar client and the salon pack.
+    Only the line's own text counts: the value stops at the line break, so a field written
+    below in the same description never gets folded into the number."""
     if not text:
         return None
-    match = re.search(r"tel[eé]fono\s*:\s*(\+?[\d\s\-]{6,})", strip_html(text), re.IGNORECASE)
+    match = re.search(r"tel[eé]fono\s*:\s*(\+?[\d \t.()\-]{6,})", strip_html(text), re.IGNORECASE)
     if match:
-        # Strip formatting, then remove leading '+' to normalise to digits-only
-        # (WhatsApp sends numbers without '+'; this avoids mismatches with
-        # manually created events that may have '+34...' in the description)
-        stripped = re.sub(r"[\s\-]", "", match.group(1)).lstrip("+")
+        # Strip formatting, then remove a leading '+' or '00' to normalise to
+        # digits-only (WhatsApp sends numbers without '+'; this avoids mismatches with
+        # manually created events that may have '+34...' or '0034...' in the description)
+        stripped = re.sub(r"[ \t\-.()]", "", match.group(1))
+        if stripped.startswith("+"):
+            stripped = stripped[1:]
+        elif stripped.startswith("00"):
+            stripped = stripped[2:]
         digits = re.sub(r"\D", "", stripped)
         if _PHONE_MIN_DIGITS <= len(digits) <= _PHONE_MAX_DIGITS:
             # Normalise Spanish numbers written without country code:

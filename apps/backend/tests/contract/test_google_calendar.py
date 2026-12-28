@@ -155,6 +155,37 @@ def test_conflict_returns_existing_event() -> None:
     assert cal.insert_event(EVENT, "abc123").gcal_id == "abc123"
 
 
+def test_an_idempotently_resolved_conflict_is_never_observed_as_an_error() -> None:
+    """A 409 whose id turns out to be the operation's own previous attempt (the health
+    signal only cares about real failures, never about a retry finding its own work)."""
+    seen: list[str] = []
+    api = MagicMock()
+    api.events.return_value.insert.return_value.execute.side_effect = error(409)
+    api.events.return_value.get.return_value.execute.return_value = EVENT
+    cal = CalendarClient("test-calendar", api=api, observe=seen.append)
+    cal.insert_event(EVENT, "abc123")
+    assert seen == ["ok"]
+
+
+def test_list_requests_the_maximum_page_size() -> None:
+    cal, api = client({"items": []})
+    cal.list_events(START, END)
+    assert api.events().list.call_args.kwargs["maxResults"] == 2500
+
+
+def test_calendar_timezone_reads_it_off_the_events_list_response() -> None:
+    """No new OAuth scope: the same `events.list` call used everywhere else already
+    carries the calendar's time zone as a top-level field."""
+    cal, api = client({"items": [], "timeZone": "Europe/Madrid"})
+    assert cal.calendar_timezone() == "Europe/Madrid"
+    assert api.events().list.call_args.kwargs["calendarId"] == "test-calendar"
+
+
+def test_calendar_timezone_is_none_when_the_calendar_cannot_be_read() -> None:
+    cal, api = client(error(404))
+    assert cal.calendar_timezone() is None
+
+
 def test_missing_event_and_repeated_cancellation() -> None:
     cal, api = client()
     api.events().get.return_value.execute.side_effect = error(404)
@@ -245,6 +276,9 @@ class Stored:
         ),
         ("Nombre: Ana <Pérez>\n", "Nombre: Ana <Pérez>\n\nEstado: confirmada"),
         ("", "Estado: confirmada"),
+        # The label itself carries inline formatting: still found and updated in
+        # place, not appended as a second, duplicate line.
+        ("<b>Estado</b>: pendiente<br>Nombre: Ana", "Estado: confirmada<br>Nombre: Ana"),
     ],
 )
 def test_description_patch_changes_only_the_status_line_byte_for_byte(

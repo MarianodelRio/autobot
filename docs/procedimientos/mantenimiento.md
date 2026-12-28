@@ -124,7 +124,7 @@ quieres el flujo de despliegue completo, `make localprod-up`.
 **Pasos** (en la VPS, como `deploy`, en `/srv/autobot`):
 
 1. `make backup-now` desde el portátil y confirma en restic que hay un snapshot nuevo.
-2. Para el tráfico: `deploy/scripts/compose.sh stop caddy worker-inbound worker-calendar worker-periodic worker-outbound
+2. Para el tráfico: `deploy/scripts/compose.sh stop caddy worker-inbound worker-calendar worker-periodic worker-outbound worker-owner
    web web-panel panel`. Los webhooks que lleguen ahora fallarán y los canales los reintentarán.
 3. Volcado lógico, con la `db` aún en marcha y comprobado:
 
@@ -157,7 +157,7 @@ quieres el flujo de despliegue completo, `make localprod-up`.
 7. Levanta `deploy/scripts/compose.sh up -d web web-panel panel caddy`, comprueba `/health` y los
    conteos por negocio contra los de antes de empezar (`contact` por tenant, como en
    [restaurar.md](restaurar.md)) y solo entonces
-   `deploy/scripts/compose.sh up -d worker-inbound worker-calendar worker-periodic worker-outbound`.
+   `deploy/scripts/compose.sh up -d worker-inbound worker-calendar worker-periodic worker-outbound worker-owner`.
 8. Cuando todo esté verificado: borra `var/backups/major-upgrade.dump` (datos en claro;
    `prune.sh` no lo limpia) y, pasados unos días, `docker volume rm autobot_pgdata_old`.
    Actualiza el número de versión en este procedimiento y en
