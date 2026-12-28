@@ -79,3 +79,9 @@ def test_sin_origin_main_no_falla(repo: Path, capsys: pytest.CaptureFixture[str]
     assert afectados.commits_por_detras(repo) is None
     afectados.avisar_si_atrasada(repo)
     assert capsys.readouterr().err == ""
+
+
+def test_vitest_solo_si_cambia_el_panel_o_no_hay_base() -> None:
+    assert afectados.toca_panel(["README.md", "apps/panel/src/main.tsx"])
+    assert not afectados.toca_panel(["apps/backend/src/core/texto.py", "docs/index.md"])
+    assert afectados.toca_panel(None)

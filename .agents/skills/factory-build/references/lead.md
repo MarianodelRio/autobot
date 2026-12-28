@@ -34,11 +34,26 @@ When you need the person's answer, ask it with your question tool if you have on
   real doubt you cannot settle with the code; give it the question, files and what you tried. You
   decide. If you cannot choose its model, use a subagent anyway and say so.
 - After each significant step, commit and
-  `swfactory task checkpoint <task> --done "..." --next "..." --json`. Read `notes`; whenever an
+  `swfactory task checkpoint <task> --done "..." --next "..." --json` (describe functional progress
+  for the person, not file or function names). Read `notes`; whenever an
   answer has `paused` true, stop and say so.
-- If the design is wrong or must change, or a dependency is missing from the base
-  (`missing dependency: <task>`), `swfactory task block <task> --reason "..." --json` and tell the
-  person. Do not improvise architecture; never approve or reject.
+- When something stops you:
+  - **An out-of-scope problem that does not affect this task:** do not fix it; save it with
+    `swfactory idea add --from <task> --file <path:line> "<problem>" --json` (max 300 characters)
+    and keep working.
+  - **Otherwise, stop:**
+    - `swfactory task block <task> --reason "<problem in one line>" --suggest <continue|set_aside|change_design> --json`;
+    - tell the person in 3-5 lines in functional/architectural terms: what you found, the three choices, your recommendation and why;
+    - wait.
+  - **Then do what the person chose:**
+    - **continue:** `swfactory task unblock <task> --json` and go on. If they accepted extra scope,
+      `swfactory task note <task> --text "..." --json` so the PR explains it.
+    - **set aside:** `swfactory idea add --from <task> ... --json`, then `swfactory task unblock <task> --json`
+      and go on.
+    - **change the design:** `swfactory task redesign <task> --reason "<what must change>" --json`, then wait.
+      You are told when it is approved; then read the design again and continue.
+  - **A missing dependency** is the same, with `--suggest continue` once it merges.
+  - Do not improvise architecture; never approve or reject a design.
 - Before using an environment in `[[environments]]` or a shared service: read `environments.md`.
 
 ## Verify
@@ -51,12 +66,17 @@ When you need the person's answer, ask it with your question tool if you have on
    (dependencies, configuration, migrations, files it changed): then `task review` again, which looks
    only at the incoming files and the change since the last review. With `keep` for both, repeat nothing.
    Its `reasons` say which files and why.
-3. Commit everything; keep evidence files outside the repo. While coding run only the tests you
-   touch. When done run `swfactory task verify <task> --json` once, and again after a fix (it
-   re-runs only what changed). Never run the whole suite yourself nor repeat a pass. In Claude Code,
-   run a long verify in the background and end your turn with no polling until its single
+3. Commit everything before running `swfactory task verify` (uncommitted behavioural changes are
+   refused unless `--only` or `--dirty` is passed, and `--dirty` results cannot finish the task);
+   keep evidence files outside the repo. While iterating, use `swfactory task verify <task> --quick --json`
+   (runs each check's `quick` command without recording evidence, allows uncommitted changes and
+   takes a verify slot; pass `--only <check>` to include a non-CI check). When done, commit and run
+   `swfactory task verify <task> --json` once, and again after a fix (it re-runs only what changed).
+   Never run the whole suite yourself nor repeat a pass. In Claude Code, run a long verify in the
+   background and end your turn with no polling, sleeps or scheduled wakeups until its single
    notification arrives (its output is the result); in Codex and Antigravity, give the shell tool
-   its longest timeout.
+   its longest timeout (or run it in the background and wait for its notification with no polling,
+   sleeps or wakeups).
    For `manual` ACs read `manual.md`; for `ci = true` checks or `environment_not_ready`,
    `verify.md`.
 4. Re-read your whole diff (`git diff origin/<base>...HEAD`).
@@ -87,18 +107,35 @@ For extra angles (security, performance) use `factory-swarm`; they are not recor
 ## Finish and publish
 
 0. If `sensitive` (`task show`) has a category not `approved` (`needed`, or `outdated` because a file it
-   covers changed), tell the person now, naming it and its files: only they approve it (board or
+   covers changed), tell the person now, naming the area and what changes there (not just paths): only they approve it (board or
    `approve-category`); never approve it yourself. Wait with `swfactory task wait <task> --approval
    --timeout 1800 --json` (as for the review; run it again while `pending`); after changing an approved
    file, ask again.
-1. Check `behind` again (after an update, verify and review again), then `swfactory task finish <task> --memory "<summary>" --json` (or
-   `--memory none`). Tell the person any "changed outside the task scope" warning.
+1. Check `behind` again (after an update, verify and review again), then `swfactory task finish <task> --memory "<summary>" --summary "<2-5 plain lines for a technical PM: what changes and why, in [language] artifacts, without paths or code symbols>" --json` (or
+   `--memory none`). Tell the person any "changed outside the task scope" warning, and list any
+   ideas you saved while working.
+   If `open_findings` is not empty, state the user or operator risk first and ask the person with your question tool, per finding:
+   - **fix now**: `swfactory task rework <task> --feedback "<the findings to fix>" --json`, continue
+     in this session as the new attempt (verify, review, finish). When you already know the findings
+     from `task wait`, offer this before running `finish` instead: fix, verify and review.
+   - **save as idea**: `swfactory idea add "CHG-N.M <finding id>: <problem, file:line>" --json`, cut
+     to the 300 characters an idea holds.
+   - **leave it**: nothing to do; the PR lists it as not confirmed as fixed.
 2. `git.pr_on_done` decides: `offer` (default) ask first, `always` do it, `never` do not. With
    integration (`integrate` in `task show`, else `git.integrate`) `pr` the person merges; with
    `merge`, publish merges once CI is green or there is none.
-   `swfactory task publish <task> --wait-ci 30 --json` (a long command; also when the person asks).
-3. If a PR was opened, run `gh pr view <number> --json mergeable,mergeStateStatus`. If it is not
-   `MERGEABLE`, CI is `failed` or `pending`, or publish fails: read `publish.md`.
+   With `always` and `pr`, `finish` already published (read `published`, or `warnings`/`next_step`
+   if it failed): do not publish twice. In Pilot mode (when your prompt says so), do not ask to
+   publish after `task finish`: end your turn so the pilot can publish it. Otherwise, when `always`
+   (`merge`), when the person accepts (`offer`), or when the person asks, run
+   `swfactory task publish <task> --wait-ci 30 --json`
+   (in Claude Code, run it in the background and end your turn with no polling, sleeps or scheduled
+   wakeups until its single notification arrives — its output is the result; in Codex and
+   Antigravity, give the shell tool its longest timeout, or run it in the background and wait for
+   its notification with no polling, sleeps or wakeups).
+3. If a PR was opened (by `finish` or `publish`), run `gh pr view <number> --json mergeable,mergeStateStatus`.
+   If it is not `MERGEABLE`, CI is `failed` or `pending`, or publish fails: read `publish.md` (it
+   covers the one automatic CI fix via `task rework <task> --ci --json`).
 
 Never merge any other way or with CI red or running, never force push, never delete branches or
 workspaces.

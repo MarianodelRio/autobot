@@ -30,9 +30,9 @@ def nombre_bd_base(nombre: str, raiz: Path = RAIZ_REPO) -> str:
 
 
 def nombre_bd_test(nombre: str, raiz: Path = RAIZ_REPO) -> str:
-    """Con `pytest -n` (solo la CI) cada worker de xdist usa su propia base: `_gw0`,
-    `_gw1`... que `init-roles.sh` crea con `POSTGRES_TEST_DB_WORKERS`. Sin xdist, la misma
-    de siempre."""
+    """Con `pytest -n` (la CI y `make test-afectados`) cada worker de xdist usa su propia
+    base: `_gw0`, `_gw1`... que `init-roles.sh` crea con `POSTGRES_TEST_DB_WORKERS`. Sin
+    xdist, la misma de siempre."""
     base = nombre_bd_base(nombre, raiz)
     worker = os.environ.get("PYTEST_XDIST_WORKER")
     return f"{base}_{worker}" if worker else base

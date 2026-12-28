@@ -14,7 +14,7 @@ Cómo queremos que trabajen los agentes. Una línea por acuerdo, con fecha y ori
 ## Código
 
 - Todo cambio va en su rama y en un PR a `main`, y la persona lo integra con merge commit; sustituye a «squash-merge» (2026-12-09): así el commit que guardan las evidencias de `task verify` queda en la historia de `main`. (2026-12-10, decisión de la persona)
-- Un cambio de CI (`.github/workflows/`) o de `deploy/` también va por rama y PR, nunca directo a `main`, y necesita la aprobación `infra`; las únicas excepciones siguen siendo los commits de estado de `swfactory` (`design approve`, `sync`). (2026-12-10, decisión de la persona)
+- Un cambio de CI (`.github/workflows/`) o de `deploy/` también va por rama y PR, nunca directo a `main`, y necesita la aprobación `infra`; las únicas excepciones siguen siendo los commits de estado de `swfactory` (`design approve`, `sync`) y los que solo cambian un diseño (`.factory/changes/`). (2026-12-10, decisión de la persona; diseños, 2026-12-27)
 - En `/factory-quick` la integración es siempre por PR, y la persona integra. (2026-12-10, decisión de la persona)
 - No se integra un PR con la CI en rojo: con `integrate = "pr"` integra la persona, y `swfactory` solo muestra el estado de la CI. (2026-12-10, decisión de la persona)
 - El PR de una tarea de la Factory se integra después de `task finish`; si alguno se integró antes o fuera de la Factory, se registra con `swfactory task merged` (o lo detecta `swfactory sync`). (2026-12-10, decisión de la persona; 2026-12-17, con swfactory 4.0)
