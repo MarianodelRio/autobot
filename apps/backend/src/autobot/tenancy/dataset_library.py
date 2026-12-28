@@ -14,7 +14,7 @@ from uuid import uuid7
 from django.db import IntegrityError, connections, transaction
 
 from autobot.ops.audit import record
-from autobot.tenancy.models import DatasetLibraryVersion
+from autobot.tenancy.models import DatasetLibraryVersion, OwnerBoundedChange
 from core.pack import Pack
 
 
@@ -153,6 +153,7 @@ def origin(entry: DatasetLibraryVersion) -> tuple[str, int, str]:
     return (entry.name, entry.version, entry.sha256)
 
 
+@transaction.atomic(using="owner")
 def apply_to_tenant(
     slug: str,
     dataset: str,
@@ -164,9 +165,23 @@ def apply_to_tenant(
     comment: str,
 ) -> int | None:
     """Copies a library entry's files into the tenant's own dataset
-    (the panel's "Aplicar"). `None` when the tenant already has this exact content."""
+    (the panel's "Aplicar"). `None` when the tenant already has this exact content.
+    Raises `LibraryError` without writing anything if the tenant has an active
+    `OwnerBoundedChange` over this dataset: its file would otherwise disappear from
+    the dataset while the change keeps looking active."""
     from autobot.tenancy import store
+    from autobot.tenancy.store import validate
 
+    validate.lock()
+    if (
+        OwnerBoundedChange.objects.using("owner")
+        .filter(tenant__slug=slug, dataset=dataset, reverted_at__isnull=True)
+        .exists()
+    ):
+        raise LibraryError(
+            "El dueño tiene cambios propios activos sobre este dataset; revísalos antes"
+            " de aplicar la biblioteca."
+        )
     entry = get(pack, dataset, name, version)
     return store.import_dataset(
         slug,
