@@ -1,6 +1,7 @@
 """Holidays, the name step, cancellation guards, moving, DST and the other hardening
 scenarios, through the production conversation harness and both renderers."""
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -72,6 +73,7 @@ def test_a_holiday_added_after_choosing_the_hour_is_caught_under_the_lock(
     salon.send("hola")
     salon.press("menu_book")
     salon.press("service_corte")
+    salon.press("days_page:1")
     salon.press("day_2026-04-03")
     if salon.state["step"] == "BOOK_PERIOD":
         salon.press("period_morning")
@@ -90,6 +92,20 @@ def test_the_special_event_is_not_closed_by_holidays(salon: Conversation) -> Non
     salon.press("menu_book_event")
     salon.press("service_corte")
     assert salon.state["days"] == ["2026-04-03"]
+
+
+# ── Pagination keeps the current page on back navigation and on an unsupported message ──
+
+
+def test_the_days_list_offers_going_back_and_keeps_the_page_on_an_unsupported_message(
+    salon: Conversation,
+) -> None:
+    salon.config = configuration(holidays=HOLIDAYS | {"open_dates": ["2026-04-03"]})
+    open_booking(salon)
+    salon.press("days_page:1")
+    salon.unsupported()
+    # Still on the same page: no need to press "days_page:1" again to reach it.
+    salon.press("day_2026-04-03")
 
 
 # ── The name step ──────────────────────────────────────────────────────
@@ -224,9 +240,11 @@ def test_moving_offers_the_slots_the_appointment_itself_blocks(salon: Conversati
     salon.press("day_2026-03-24")
     if salon.state["step"] == "BOOK_PERIOD":
         salon.press("period_morning")
+    # Not wrongly blocked by its own old event, but moving to the exact same slot is a
+    # no-op the bot refuses instead of creating a duplicate (AC-08).
     assert "10:00" in salon.state["all_slots"]
-    salon.press("hour_10:00")
-    assert len(salon.calendar.created) == 2  # revalidated under the lock without itself
+    salon.press("hour_10:00").expect(text_contains="Ya tienes la cita a esa hora")
+    assert len(salon.calendar.created) == 1
 
 
 def test_booking_anew_still_sees_the_taken_slot(salon: Conversation) -> None:
@@ -316,3 +334,60 @@ def test_the_repeated_autumn_hour_is_offered_once(salon: Conversation) -> None:
     salon.press("hour_02:30")
     salon.send("Lucía").expect(text_contains="confirmada")
     assert salon.calendar.created[0].start.isoformat() == "2026-10-25T02:30:00+02:00"
+
+
+# ── A slot taken meanwhile, past bookings and the known name (AC-05) ────
+
+
+def test_slot_taken_is_a_single_reply_never_two_interactives(salon: Conversation) -> None:
+    choose(salon)
+    start = datetime.fromisoformat("2026-03-24T10:00:00+01:00")
+    salon.calendar.add(
+        CalendarEvent("other", "Corte - Otra", "", start, start + timedelta(minutes=30))
+    )
+    turn = salon.send("Lucía")
+    turn.expect(text_contains="Ese horario ya no está disponible")
+    # A single reply: the "back to menu" button of `ui.back` is never mixed in here.
+    assert len(turn.replies) == 1
+    assert "Volver al menú" not in str(turn.replies)
+
+
+def test_known_name_offered_only_when_it_is_not_an_escape_word(salon: Conversation) -> None:
+    salon.contact = replace(salon.contact, display_name="No")
+    choose(salon)
+    last = salon.turns[-1]
+    buttons = [r for r in last.replies if isinstance(r, Buttons)][-1]
+    assert [b.title for b in buttons.buttons] == ["❌ Cancelar"]
+
+
+def test_reminder_confirm_refuses_a_past_appointment(salon: Conversation) -> None:
+    gcal_id = book(salon)
+    salon.now("2026-03-24T10:30:00+01:00")
+    salon.press(f"reminder_confirm:{gcal_id}", check=False).expect(text_contains="ya ha pasado")
+    assert "patch_description" not in salon.calendar.calls
+
+
+def test_move_create_refuses_a_source_that_started_meanwhile(salon: Conversation) -> None:
+    """Between selecting the appointment to move and confirming the new slot, its own
+    start time can be reached (e.g. a slow continuation): `create()` must recheck it,
+    not just `_select_appointment`. Time passes in steps under the 30-minute session
+    timeout, each followed by a harmless re-press, so the conversation never resets."""
+    book(salon)
+    salon.press("back_to_menu")
+    salon.press("menu_move")
+    salon.press("move_appt:0")
+    salon.press("service_corte")
+
+    def pick_day() -> None:
+        salon.press("day_2026-03-24")
+        if salon.state["step"] == "BOOK_PERIOD":
+            salon.press("period_morning")
+
+    pick_day()
+    for moment in ("2026-03-24T09:25:00+01:00", "2026-03-24T09:50:00+01:00"):
+        salon.now(moment)
+        salon.press("back_to_day")
+        pick_day()
+    salon.now("2026-03-24T10:05:00+01:00")  # the source appointment (10:00) just started
+    salon.press("hour_11:00", check=False).expect(text_contains="ya ha pasado")
+    assert len(salon.calendar.created) == 1
