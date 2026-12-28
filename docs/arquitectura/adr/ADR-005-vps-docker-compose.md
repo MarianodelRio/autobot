@@ -1,6 +1,6 @@
 # ADR-005 — Una VPS con Docker Compose
 
-**Estado:** vigente; ampliado por [ADR-020](ADR-020-api-del-panel-aparte.md) (contenedor `web-panel`, redes separadas y contenedores endurecidos), por [ADR-021](ADR-021-backups-resistentes.md) (backups horarios) y por [ADR-023](ADR-023-colas-aisladas-y-degradacion.md) (cuatro workers: `worker-calendar` y `worker-periodic` aparte). Proveedor y tamaño de arranque en «Proveedor y tamaño»
+**Estado:** vigente; ampliado por [ADR-020](ADR-020-api-del-panel-aparte.md) (contenedor `web-panel`, redes separadas y contenedores endurecidos), por [ADR-021](ADR-021-backups-resistentes.md) (backups horarios), por [ADR-023](ADR-023-colas-aisladas-y-degradacion.md) (cuatro workers: `worker-calendar` y `worker-periodic` aparte) y por [ADR-035](ADR-035-worker-owner-y-cola-privilegiada.md) (quinto worker, `worker-owner`). Proveedor y tamaño de arranque en «Proveedor y tamaño»
 
 ## Contexto
 
@@ -8,7 +8,7 @@ La plataforma atiende a 5–10 negocios (15 como máximo previsto), con picos de
 
 ## Decisión
 
-- **Una VPS en la UE** (Hetzner Cloud) con Ubuntu 24.04 y **Docker Compose**: `caddy`, `web`, `web-panel`, los cuatro workers (`worker-inbound`, `worker-calendar`, `worker-periodic`, `worker-outbound`), `db` (PostgreSQL 18), `panel` y `victorialogs`; la lista de referencia está en [visión general](../vision-general.md#contenedores). `web`, `web-panel` y los `worker-*` usan la misma imagen; `panel` y `victorialogs` solo son accesibles por túnel SSH. (Historia: el 2026-11-11 se pasó de un worker a dos por grupos de colas, y el ADR-023 los llevó a cuatro.)
+- **Una VPS en la UE** (Hetzner Cloud) con Ubuntu 24.04 y **Docker Compose**: `caddy`, `web`, `web-panel`, los cinco workers (`worker-inbound`, `worker-calendar`, `worker-periodic`, `worker-outbound`, `worker-owner`), `db` (PostgreSQL 18), `panel` y `victorialogs`; la lista de referencia está en [visión general](../vision-general.md#contenedores). `web`, `web-panel` y los `worker-*` usan la misma imagen; `panel` y `victorialogs` solo son accesibles por túnel SSH. (Historia: el 2026-11-11 se pasó de un worker a dos por grupos de colas, el ADR-023 los llevó a cuatro, y el ADR-035 añadió `worker-owner` como el quinto.)
 - **Caddy** con HTTPS automático; solo expone los webhooks de WhatsApp y Telegram (incluidos los de las dos puertas del bot de demo y el bot de avisos, `/webhooks/telegram-notify`) y `/health`.
 - **Secretos**: `.env` (plataforma) en el servidor, montado de solo lectura; los secretos de canal de cada negocio viven cifrados en PostgreSQL (`SECRETS_ENCRYPTION_KEY` en `.env`). Nunca en git ni en la imagen.
 - **Backups**: `pg_dump` cada hora (ADR-021), `.env` sin la clave de cifrado, `google_sa.json`, el `Caddyfile` y `.deployed-sha` (todos bajo `var/`), cifrados con restic, a almacenamiento de **otro proveedor** en la UE; simulacro de restauración trimestral. RPO 1 h; objetivo de RTO ≤ 2 h, pendiente de medir en el simulacro ([backups](../../procedimientos/backups.md#rpo-y-rto)).
@@ -38,7 +38,7 @@ La plataforma atiende a 5–10 negocios (15 como máximo previsto), con picos de
 - **Tamaño de arranque: 2 vCPU y 4 GB, con 2 GB de swap.** La prueba de carga en
   `localprod` dio un pico de ~1,15 GiB entre todos los contenedores con 5 negocios y 1.500
   mensajes, así que basta para los negocios de demo y los primeros clientes. Los
-  `mem_limit` de `compose.prod.yaml` suman 5,76 GB: son topes, no reservas, y en esta
+  `mem_limit` de `compose.prod.yaml` suman 6,14 GB: son topes, no reservas, y en esta
   máquina no se pueden alcanzar todos a la vez.
 - **Cuándo ampliar:** a 4 vCPU y 8 GB (Rescale del proveedor, sin reinstalar), el tamaño para el que están
   calculados los `mem_limit` y el ajuste de PostgreSQL
