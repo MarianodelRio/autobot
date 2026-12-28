@@ -537,3 +537,34 @@ test("does not poll system in background", () => {
       ?.refetchIntervalInBackground,
   ).toBe(false);
 });
+
+async function deploysCard() {
+  const title = await screen.findByText("Versión y despliegues");
+  const card = title.closest('[data-slot="card"]');
+  if (!card) throw new Error("deploys card not found");
+  return within(card as HTMLElement);
+}
+
+test("shows the deployed version tag verbatim and labels the column Versión", async () => {
+  const longTag = "v100.200.3000";
+  renderWith({
+    release: longTag,
+    deploys: [
+      {
+        at: "2026-11-04T09:00:00Z",
+        sha: longTag,
+        result: "deployed",
+      },
+      {
+        at: "2026-11-03T09:00:00Z",
+        sha: "v1.0.0",
+        result: "deployed",
+      },
+    ],
+  });
+  const card = await deploysCard();
+  expect(card.getByRole("columnheader", { name: "Versión" })).toBeVisible();
+  expect(card.queryByRole("columnheader", { name: "SHA" })).toBeNull();
+  expect(card.getAllByText(longTag)).toHaveLength(2);
+  expect(card.getByText("v1.0.0")).toBeVisible();
+});
