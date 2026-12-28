@@ -281,13 +281,19 @@ def handle_owner_event(event_id: str) -> None:
         close_old_connections()
 
 
-@app.task(queue=OWNER_CHANGES, name=PROCESS_OWNER_CHANGE, retry=OWNER_CHANGE_RETRY)
-def process_owner_change(request_id: str) -> None:
+@app.task(
+    queue=OWNER_CHANGES, name=PROCESS_OWNER_CHANGE, pass_context=True, retry=OWNER_CHANGE_RETRY
+)
+def process_owner_change(context: JobContext, request_id: str) -> None:
     from autobot.owner import worker
 
     close_old_connections()
     try:
-        worker.process_request(UUID(request_id))
+        max_attempts = OWNER_CHANGE_RETRY.max_attempts
+        worker.process_request(
+            UUID(request_id),
+            last_attempt=max_attempts is not None and context.job.attempts >= max_attempts,
+        )
     finally:
         close_old_connections()
 
