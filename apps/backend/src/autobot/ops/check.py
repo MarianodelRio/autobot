@@ -92,9 +92,10 @@ HEALTH_KINDS = {
     "telegram_webhook_backlog": "webhook_errors",
 }
 
-# Seconds of external health checks (Meta, Telegram, Google, one after another) one run may
-# spend; the tenants still due are checked on the next runs, the most overdue first.
-HEALTH_BUDGET_S = 60.0
+# Seconds of external health checks (Meta, Telegram, Google — including read/write/timezone
+# probes on Calendar, one per channel on demos) one run may spend; the tenants still due are
+# checked on the next runs, the most overdue first.
+HEALTH_BUDGET_S = 90.0
 
 # A provider-wide outage (Meta, Telegram or Google) is one alert, not one per tenant. The
 # per-tenant alerts it causes are held back while it lasts and for OUTAGE_GRACE after, the
@@ -924,14 +925,16 @@ def collect(now: datetime | None = None) -> list[Finding]:
                 )
     door_wa = door(Channel.DEMO_WA)
     if door_wa is not None:
-        templates = {
-            (template.name, template.language)
-            for tenant in registry.demo_tenants()
-            if tenant.document.status == "active"
-            and not tenant.is_degraded
-            and tenant.pack is not None
-            for template in tenant.pack.templates
-        }
+        templates = list(
+            {
+                (template.name, template.language): template
+                for tenant in registry.demo_tenants()
+                if tenant.document.status == "active"
+                and not tenant.is_degraded
+                and tenant.pack is not None
+                for template in tenant.pack.templates
+            }.values()
+        )
         issues = health.daily(
             "bot:demo_wa",
             lambda: health.whatsapp_health(door_wa.description, door_wa.secrets, templates),

@@ -95,6 +95,27 @@ def test_previous_month_crosses_the_year() -> None:
     )
 
 
+def test_month_to_date_converts_end_to_tenant_timezone() -> None:
+    # 22:30 UTC on 14 Oct is 00:30 CEST on 15 Oct in Europe/Madrid.
+    now = datetime(2026, 10, 14, 22, 30, tzinfo=UTC)
+    start, end = summary.month_to_date(now, MADRID)
+    assert start == datetime(2026, 10, 1, 0, 0, tzinfo=MADRID)
+    assert end.tzinfo == MADRID
+    assert end.day == 15
+    assert summary.header(start, end, monthly=False) == "📊 *Así va octubre* (hasta hoy, día 15)"
+
+
+def test_month_to_date_midnight_day_one_does_not_fail_build_summary(tenants: Any) -> None:
+    tenants(wa_tenant())
+    loaded = get_registry().by_slug["wa"]
+    now = datetime(2026, 10, 1, 0, 0, tzinfo=MADRID).astimezone(UTC)
+    start, end = summary.month_to_date(now, MADRID)
+    assert start == end
+    block = summary.build_summary(loaded, start, end)
+    assert not block.pack_failed
+    assert "hasta hoy, día 1" in summary.render([block], monthly=False)
+
+
 # ── _generic_metrics ──────────────────────────────────────────────────────
 
 

@@ -69,6 +69,11 @@ def _tester_wrote(tenant_id: UUID) -> bool:
         )
 
 
+_TEMPLATE_BLOCKING_CODES = frozenset(
+    {"templates", "auth", "whatsapp_unavailable", "whatsapp_response"}
+)
+
+
 def checklist(slug: str, *, refresh: bool = True) -> Checklist:
     """`refresh=True` (activating, and the panel's «Comprobar») asks the providers now.
     `refresh=False` (the panel's plain reads) only looks at the cached health: a page
@@ -91,7 +96,7 @@ def checklist(slug: str, *, refresh: bool = True) -> Checklist:
         healthy = checked and tenant_status(tenant).level != "critical"
         templates_ok = checked and (
             not isinstance(channel, WhatsAppChannel)
-            or not any(issue.code == "templates" for issue in issues)
+            or not any(issue.code in _TEMPLATE_BLOCKING_CODES for issue in issues)
         )
         inbound = _tester_wrote(tenant.id)
         owner = OwnerLink.objects.filter(tenant_id=tenant.id, chat_id__isnull=False).exists()

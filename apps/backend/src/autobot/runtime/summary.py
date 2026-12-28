@@ -53,8 +53,9 @@ def previous_month(now: datetime, tz: ZoneInfo) -> tuple[datetime, datetime]:
 
 
 def month_to_date(now: datetime, tz: ZoneInfo) -> tuple[datetime, datetime]:
-    """From day 1 of `now`'s month, 00:00 in `tz`, up to `now` itself."""
-    return _month_start(now, tz), now
+    """From day 1 of `now`'s month, 00:00 in `tz`, up to `now` in `tz`."""
+    local = now.astimezone(tz)
+    return local.replace(day=1, hour=0, minute=0, second=0, microsecond=0), local
 
 
 def _month_start(now: datetime, tz: ZoneInfo) -> datetime:

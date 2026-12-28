@@ -140,3 +140,34 @@ def test_revenue_sums_and_counts_the_unpriced() -> None:
     assert lines[0].value == Decimal(2)
     assert lines[1].value == Decimal(10)
     assert lines[1].note == "1 sin precio"
+
+
+def test_ignores_cancelled_events_defensively() -> None:
+    class LeakyCalendar(FakeCalendar):
+        def list_events(self, start: datetime, end: datetime) -> list[CalendarEvent]:
+            return list(self.events.values())
+
+    cal = LeakyCalendar()
+    when = datetime(2026, 10, 10, 10, tzinfo=MADRID)
+    cal.add(
+        CalendarEvent(
+            "cancelled-1",
+            "Corte de pelo - Ana",
+            "",
+            when,
+            when,
+            status="cancelled",
+        )
+    )
+    cal.add(manual_event("active-1", "Corte de pelo - Bea", when))
+    lines = summary.summarize(ctx(cal), START, END, {})
+    assert lines[0].value == Decimal(1)
+    assert lines[1].value == Decimal(10)
+
+
+def test_empty_window_start_equals_end_returns_zeros_without_calling_calendar() -> None:
+    cal = FakeCalendar()
+    lines = summary.summarize(ctx(cal), START, START, {})
+    assert lines[0] == SummaryLine("✂️", "Citas", Decimal(0))
+    assert lines[1] == SummaryLine("💶", "Ingresos estimados", Decimal(0), unit="eur")
+    assert cal.calls == []
