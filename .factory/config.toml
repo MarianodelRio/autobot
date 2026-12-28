@@ -5,7 +5,7 @@ min_version = "1.4.229"
 
 [checks]
 test = "make test-afectados"
-lint = "make lint"
+lint = { command = "make lint", slot = false }  # ligero: no espera la cola de verify mientras otra tarea pasa la suite
 typecheck = "make typecheck"
 build = "make build"
 
@@ -109,10 +109,12 @@ paths = [
 ]
 
 [approvals.categories.vinculacion_duenos]
-description = "Vinculación del dueño: invitaciones y códigos que dan acceso al bot de dueños (ADR-007)"
+description = "Vinculación del dueño (ADR-007) e invitaciones del bot de demo: los códigos que dan acceso a cada bot"
 paths = [
   "apps/backend/src/autobot/owner/links.py",
   "apps/backend/src/autobot/owner/invites.py",
+  "apps/backend/src/autobot/owner/inbox.py",  # canjea el código de /start (links.start_link)
+  "apps/backend/src/autobot/panel/routers/demo_invites.py",  # códigos de invitación del bot de demo
 ]
 
 [approvals.categories.infra]
@@ -148,7 +150,9 @@ timeout_minutes = 30          # margen para la suite entera (~9 min con 3 proces
 ci_checks = "defer"
 
 [pilot]
-max_running = 2  # medido con 4 núcleos y 8 GB: dos tareas a la vez van un 20-25 % más lentas cada una y caben en RAM
+max_running = 3  # 4 núcleos y 8 GB: programando apenas gastan CPU y los verify van de uno en uno (exclusive);
+                 # con 2 medido un 20-25 % más lento por tarea. Con 3 sin medir: vigilar la RAM (el 2026-12-17 un
+                 # verify murió sin memoria con 3 tareas activas); si se llena el swap, volver a 2
 
 [init]
 agent_settings = "applied"

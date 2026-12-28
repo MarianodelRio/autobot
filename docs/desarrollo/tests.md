@@ -77,7 +77,7 @@ Si la rama no contiene `origin/main` (`git merge-base --is-ancestor`), avisa por
 
 Es una heurística con límites conocidos: no ve los imports dinámicos ni lo que Django carga por nombre (señales, tareas, URLs incluidas con texto), y de un fichero no Python fuera de `src/` solo encuentra los tests que citan su nombre o su carpeta. Puede dejar fuera algún test, y para eso está la suite entera de la CI. Si no elige ninguno, dice «0 tests afectados (la suite entera la pasa la CI del PR)» y no falla.
 
-Con más de 8 ficheros de test, o con la suite entera, reparte los tests en `TEST_WORKERS` procesos (3 por defecto; `make test-afectados TEST_WORKERS=2` si el equipo va justo) y antes crea sus bases con `make test-db`. En un equipo de 4 núcleos, la suite entera tarda unos 9 minutos con 3 procesos, y uno más apenas gana tiempo. Si el cambio toca `apps/panel/`, pasa también los tests del panel (`make test-panel`).
+Con más de 8 ficheros de test, o con la suite entera, reparte los tests en `TEST_WORKERS` procesos (3 por defecto; `make test-afectados TEST_WORKERS=2` si el equipo va justo) y antes crea sus bases con `make test-db`. En un equipo de 4 núcleos, la suite entera tarda unos 9 minutos con 3 procesos, y uno más apenas gana tiempo. Si el cambio toca `apps/panel/`, pasa también los tests del panel (`make test-panel`). Dentro de `swfactory task verify` va de uno en uno entre tareas (`[verify] exclusive`), así que nunca coinciden dos suites; lanzado a mano fuera de `verify` no hace esa cola, y con muchos ficheros se sumaría a la de otra tarea: en una tarea, los tests se pasan a mano solo los ficheros que se tocan, y lo demás lo hace `verify`.
 
 ### Worktrees de Orca
 
