@@ -14,6 +14,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from autobot.tenancy.models import OwnerBoundedChange, Tenant
+from autobot.tenancy.store import validate
 from autobot.tenancy.store.datasets import import_dataset, latest_version
 
 # El autor que queda en `tenant_dataset_version.author` y en `audit_event`: identifica
@@ -37,22 +38,37 @@ def apply(
 ) -> OwnerBoundedChange:
     """Añade o sustituye `path` dentro de `dataset` con `content`, sobre la última
     versión vigente, y registra el cambio. Si un reintento del webhook repite la misma
-    acción vigente (mismo `special_id`, AC-08), devuelve el registro ya existente sin
-    escribir una segunda vez."""
+    acción vigente con el mismo contenido (mismo `special_id`, AC-08), devuelve el
+    registro ya existente sin escribir una segunda vez; si el contenido difiere (un
+    reenvío con un motivo distinto), reescribe el dataset y actualiza el registro en
+    vez de crear uno nuevo."""
+    validate.lock()
     existing = (
         OwnerBoundedChange.objects.using("owner")
         .select_for_update()
         .filter(tenant=tenant, pack=pack, special_id=special_id, reverted_at__isnull=True)
         .first()
     )
-    if existing is not None:
-        return existing
     current = latest_version(tenant.id, dataset)
+    if existing is not None and current is not None and current.files.get(path) == content:
+        return existing
     files = dict(current.files) if current else {}
     files[path] = content
     version = import_dataset(
         tenant.slug, dataset, files, actor=ACTOR, comment=f"Cambio del dueño: {action}"
     )
+    resolved_version = version if version is not None else (current.version if current else 1)
+    if existing is not None:
+        existing.target = target
+        existing.date = fecha
+        existing.reason = reason
+        existing.path = path
+        existing.dataset_version = resolved_version
+        existing.save(
+            using="owner",
+            update_fields=["target", "date", "reason", "path", "dataset_version"],
+        )
+        return existing
     return OwnerBoundedChange.objects.using("owner").create(
         tenant=tenant,
         pack=pack,
@@ -63,7 +79,7 @@ def apply(
         special_id=special_id,
         dataset=dataset,
         path=path,
-        dataset_version=version if version is not None else (current.version if current else 1),
+        dataset_version=resolved_version,
     )
 
 
@@ -73,6 +89,7 @@ def revert(change: OwnerBoundedChange) -> OwnerBoundedChange:
     un cambio ya revertido no hace nada (idempotente)."""
     if change.reverted_at is not None:
         return change
+    validate.lock()
     current = latest_version(change.tenant_id, change.dataset)
     files = dict(current.files) if current else {}
     files.pop(change.path, None)
