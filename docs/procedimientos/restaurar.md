@@ -73,7 +73,7 @@ flowchart LR
    negocios purgados después de él.
 6. **Verifica** (sección siguiente) antes de tocar el DNS.
 7. **Arranca los workers**: como `restore.sh` ya no puede repetirse (`Existing deployment`),
-   usa `deploy/scripts/compose.sh up -d worker-inbound worker-calendar worker-periodic worker-outbound`.
+   usa `deploy/scripts/compose.sh up -d worker-inbound worker-calendar worker-periodic worker-outbound worker-owner`.
    `AUTOBOT_RESTORE_START_WORKERS=true` solo sirve dentro de la misma ejecución, cuando no
    hace falta verificar antes (por ejemplo, `make restore-test`).
 8. **Apunta el DNS** a la nueva IP si cambió, y despliega con normalidad desde ahí
