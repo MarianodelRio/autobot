@@ -21,13 +21,14 @@ Es un monolito modular Django 5.2 con PostgreSQL 18 y Procrastinate, en una VPS 
 | `worker-calendar` | Procrastinate: cola `inbound_ext`, los mensajes de los packs que llaman a Google Calendar (8 huecos) |
 | `worker-periodic` | Procrastinate: colas `periodic` y `ops` (tareas periódicas y barridas, 2 huecos) |
 | `worker-outbound` | Procrastinate: cola `outbound` (8 huecos) |
+| `worker-owner` | Procrastinate: cola `owner_changes`, cambios acotados del dueño con la conexión `"owner"`, sin red `egress` ni `edge` (1 hueco, [ADR-035](adr/ADR-035-worker-owner-y-cola-privilegiada.md)) |
 | `db` | PostgreSQL 18 con Row-Level Security forzada |
 | `panel` | SPA estática con su propia Caddy interna, proxy de `/api/` hacia `web-panel`; solo accesible por túnel SSH ([ADR-008](adr/ADR-008-panel.md), [ADR-020](adr/ADR-020-api-del-panel-aparte.md)) |
 | `victorialogs` | Almacén de logs técnicos (31 días), sin puerto publicado |
 
 En producción los contenedores se reparten en redes de Compose separadas (`edge`, `panel`, `egress`, `data` y `logs`; ver [ADR-020](adr/ADR-020-api-del-panel-aparte.md)): `caddy` solo alcanza `web`, y ni `caddy` ni `victorialogs` tienen camino hasta la base de datos, que además no tiene salida a internet. Todos los contenedores de la aplicación descartan todas las capacidades de Linux y no pueden ganar privilegios.
 
-Hay cuatro workers, cada uno con sus colas, para que un servicio lento no frene a quien no depende de él: una caída de Google Calendar (que llaman los packs desde `inbound_ext` y `periodic`) no frena los envíos, las conversaciones de los packs sin Calendar ni las tareas periódicas ([ADR-023](adr/ADR-023-colas-aisladas-y-degradacion.md)). Los detalles están en [cola y workers](cola-y-workers.md).
+Hay cinco workers, cada uno con sus colas, para que un servicio lento no frene a quien no depende de él: una caída de Google Calendar (que llaman los packs desde `inbound_ext` y `periodic`) no frena los envíos, las conversaciones de los packs sin Calendar ni las tareas periódicas ([ADR-023](adr/ADR-023-colas-aisladas-y-degradacion.md)); `worker-owner` además aísla los cambios acotados del dueño en su propia conexión privilegiada ([ADR-035](adr/ADR-035-worker-owner-y-cola-privilegiada.md)). Los detalles están en [cola y workers](cola-y-workers.md).
 
 ```mermaid
 flowchart LR
@@ -43,11 +44,13 @@ flowchart LR
     WC -->|Calendar| G[Google Calendar]
     DB --> WPE[worker-periodic]
     WPE -->|Calendar| G
+    DB --> WOW["worker-owner<br/>(sin egress ni edge)"]
+    WOW -->|import_dataset| DS[(dataset del negocio)]
     OP[Operador] -.túnel SSH.-> PA[panel]
     PA -->|/api/| WP[web-panel]
     WP --> DB
     W --> DB
-    W & WP & WI & WC & WPE & WO --> VL[victorialogs]
+    W & WP & WI & WC & WPE & WO & WOW --> VL[victorialogs]
     PA -.logs.-> VL
 ```
 

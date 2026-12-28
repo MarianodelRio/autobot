@@ -1,5 +1,5 @@
 change: CHG-11
-design_digest: sha256:18362ee7104ef08a2ebad2700748cefb56dab0eb13b87b80c47be0d8e0043da2
+design_digest: sha256:050f85be1d69736c58dbfe35bec93d6b3460f071a20900d8613ff14bb32c0afe
 tasks:
 - id: CHG-11.1
   title: 'Oleada 1 — puente: deploy.sh y ssh-deploy.sh aceptan SHA o tag'
@@ -39,9 +39,9 @@ tasks:
 
     '
   acceptance:
-    AC-06: pytest apps/backend/tests/tools/test_deploy.py
-    AC-07: pytest apps/backend/tests/tools/test_deploy.py
-    AC-09: pytest apps/backend/tests/tools/test_deploy.py
+    AC-06: uv run --project apps/backend pytest apps/backend/tests/tools/test_deploy.py
+    AC-07: uv run --project apps/backend pytest apps/backend/tests/tools/test_deploy.py
+    AC-09: uv run --project apps/backend pytest apps/backend/tests/tools/test_deploy.py
 - id: CHG-11.2
   title: Oleada 2 — workflows de CI/CD por tag
   depends_on:
@@ -223,5 +223,5 @@ tasks:
 
     '
   acceptance:
-    AC-08: pytest apps/backend/tests/tools/test_deploy.py
-    AC-13: pytest apps/backend/tests/tools/test_ssh_deploy.py
+    AC-08: uv run --project apps/backend pytest apps/backend/tests/tools/test_deploy.py
+    AC-13: uv run --project apps/backend pytest apps/backend/tests/tools/test_ssh_deploy.py

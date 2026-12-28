@@ -25,7 +25,7 @@ Si el `COMMIT` falla, no existe ni la fila ni el trabajo: no hay mensajes huérf
 
 ## Colas y trabajos
 
-Los trabajos se declaran todos en `apps/backend/src/autobot/runtime/jobs.py` (Procrastinate descubre ese módulo con `PROCRASTINATE_AUTODISCOVER_MODULE_NAME = "runtime.jobs"`). Hay cinco colas, para ver de un vistazo qué se atasca:
+Los trabajos se declaran todos en `apps/backend/src/autobot/runtime/jobs.py` (Procrastinate descubre ese módulo con `PROCRASTINATE_AUTODISCOVER_MODULE_NAME = "runtime.jobs"`). Hay seis colas, para ver de un vistazo qué se atasca:
 
 | Cola | Trabajos | Candado |
 |---|---|---|
@@ -34,6 +34,7 @@ Los trabajos se declaran todos en `apps/backend/src/autobot/runtime/jobs.py` (Pr
 | `outbound` | `send_message`, `send_notification` | `out:<h>` (respuestas), `outp:<h>` (proactivos), `owner:<id del negocio>` |
 | `periodic` | `dispatch_periodic`, `run_periodic`, `retry_stalled_jobs`, `retention_cleanup`, `jobs_cleanup`, `reconcile_unknown`, `dispatch_owner_summaries`, `send_owner_summary`, `ops_daily_summary` | `queueing_lock` en la mayoría (ver abajo) |
 | `ops` | `ops_check` | `ops_check` |
+| `owner_changes` | `process_owner_change`, solo para `worker-owner` ([ADR-035](adr/ADR-035-worker-owner-y-cola-privilegiada.md)) | `ownerchange:<tenant_id>` |
 
 Quién los encola y con qué argumentos:
 
@@ -56,7 +57,7 @@ Por eso todo el código síncrono encola con `enqueue` (`apps/backend/src/autobo
 
 ## Qué worker escucha qué
 
-Se despliegan cuatro workers (`deploy/compose/compose.yaml`), cada uno con su concurrencia ([ADR-023](adr/ADR-023-colas-aisladas-y-degradacion.md)):
+Se despliegan cinco workers (`deploy/compose/compose.yaml`), cada uno con su concurrencia ([ADR-023](adr/ADR-023-colas-aisladas-y-degradacion.md); `worker-owner`, [ADR-035](adr/ADR-035-worker-owner-y-cola-privilegiada.md)):
 
 ```mermaid
 flowchart LR
@@ -66,12 +67,14 @@ flowchart LR
         QP[periodic]
         QO[ops]
         QS[outbound]
+        QW[owner_changes]
     end
     QI --> WI["worker-inbound · 4 huecos<br/>bus, demo, dueños, estados"]
     QE --> WC["worker-calendar · 8 huecos<br/>salon → Google Calendar"]
     QP --> WP["worker-periodic · 2 huecos<br/>cron, barridas, salud"]
     QO --> WP
     QS --> WO["worker-outbound · 8 huecos<br/>solo envía"]
+    QW --> WOW["worker-owner · 1 hueco<br/>fp_owner, sin egress ni edge"]
     WC -.lento.-> G[(Google)]
     WO -.-> M[(Meta / Telegram)]
 ```
@@ -84,6 +87,7 @@ Cada worker es un proceso aparte: si Google va lento, solo se llenan los huecos 
 | `worker-calendar` | `inbound_ext` | 8 | Conversaciones de los packs que llaman a Google Calendar (`salon`). |
 | `worker-periodic` | `periodic`, `ops` | 2 | Tareas periódicas de plataforma y de los packs (también las que llaman a Calendar, como la barrida del calendario), `retry_stalled_jobs`, resúmenes. |
 | `worker-outbound` | `outbound` | 8 | Solo envía. |
+| `worker-owner` | `owner_changes` | 1 | Escribe los cambios acotados del dueño (`process_owner_change`) con la conexión privilegiada `"owner"`; sin red `egress` ni `edge` (no llama a Meta, Google ni Telegram, y no es alcanzable desde Internet). |
 
 Cada grupo de huecos es un proceso aparte, así que **un servicio externo lento solo retiene sus propios huecos**: una caída de Google Calendar no frena los envíos, ni las conversaciones de `bus`, ni las tareas periódicas que no dependen de ella. `ops` solo la escucha `worker-periodic`: las comprobaciones de salud de `ops_check` llaman a Meta, Telegram y Google una tras otra y no deben ocupar nunca un hueco que envía o responde (con 700 negocios, la primera ejecución en frío tardó 581 s sobre un hueco de `worker-outbound`). Si `worker-periodic` se cae, `ops_check` no avisa de ello: lo detecta el latido externo (Healthchecks) al dejar de recibirlo. Con Google lento, el límite de un mensaje es de unos 8 s de hueco (ver [Calendar lento o caído](#calendar-lento-o-caido)), no del minuto que llegaba a retener antes.
 
@@ -239,7 +243,7 @@ El historial resuelto se purga junto con `audit_event` a los 12 meses mediante `
 - `apps/backend/src/autobot/runtime/sweeps.py`, `apps/backend/src/autobot/ops/check.py`, `notifications.py`.
 - `apps/backend/src/autobot/ops/actions.py` (`retry_job`), `apps/backend/src/autobot/management/commands/job_retry.py`.
 - `apps/backend/src/integrations/google_calendar/` (cliente y `breaker.py`).
-- `deploy/compose/compose.yaml` (los cuatro workers) y `compose.prod.yaml` (reparto de conexiones).
+- `deploy/compose/compose.yaml` (los cinco workers) y `compose.prod.yaml` (reparto de conexiones).
 
 ## Relacionado
 
