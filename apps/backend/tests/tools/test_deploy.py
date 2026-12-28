@@ -600,9 +600,7 @@ def test_failure_before_switch_restores_previous_checkout(tmp_path: Path) -> Non
     )
 
 
-@pytest.mark.parametrize(
-    "argument", ["short", "; rm -rf /", "A" * 40, "v1.0", "v1.0.0-rc1"]
-)
+@pytest.mark.parametrize("argument", ["short", "; rm -rf /", "A" * 40, "v1.0", "v1.0.0-rc1"])
 def test_rejects_invalid_sha(tmp_path: Path, argument: str) -> None:
     script, binaries = setup(tmp_path)
     result = subprocess.run(
