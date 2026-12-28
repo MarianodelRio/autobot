@@ -156,10 +156,14 @@ class OwnerActionTargetStep:
 @dataclass(frozen=True)
 class OwnerActionDateStep:
     """Paso `fecha`: el dueño escribe una fecha. El motor de diálogo la valida
-    en formato, dentro de la vigencia del calendario del negocio y que no sea
-    pasada (C-02); nunca llega al pack como texto libre sin validar."""
+    en formato, que no sea pasada (C-02) y, si el pack declara `valid_range`,
+    dentro de ese rango; nunca llega al pack como texto libre sin validar."""
 
     label: str
+    # Rango (inicio, fin) inclusive en el que la fecha es válida para este
+    # negocio, o `None` si no hay límite (p. ej. la vigencia del calendario
+    # de `bus`). Por defecto ningún pack está obligado a declararlo.
+    valid_range: Callable[[PackContext], tuple[date, date] | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -173,18 +177,6 @@ class OwnerActionTextStep:
 
 
 @dataclass(frozen=True)
-class OwnerActionConfirmStep:
-    """Paso `confirmar`: el dueño confirma antes de que se aplique la acción."""
-
-    label: str
-
-
-type OwnerActionStep = (
-    OwnerActionTargetStep | OwnerActionDateStep | OwnerActionTextStep | OwnerActionConfirmStep
-)
-
-
-@dataclass(frozen=True)
 class OwnerActionAnswers:
     """Lo que el dueño ha contestado a los pasos de una acción, ya validado por
     el motor de diálogo: el id elegido en `objetivo`, la fecha de `fecha` y el
@@ -193,6 +185,21 @@ class OwnerActionAnswers:
     target: str | None = None
     date: date | None = None
     text: str | None = None
+
+
+@dataclass(frozen=True)
+class OwnerActionConfirmStep:
+    """Paso `confirmar`: el dueño confirma antes de que se aplique la acción."""
+
+    label: str
+    # Líneas extra a mostrar en el resumen de confirmación, antes de `label`
+    # (p. ej. las líneas de autobús afectadas); `None` si no hace falta.
+    details: Callable[[PackContext, OwnerActionAnswers], list[str]] | None = None
+
+
+type OwnerActionStep = (
+    OwnerActionTargetStep | OwnerActionDateStep | OwnerActionTextStep | OwnerActionConfirmStep
+)
 
 
 @dataclass(frozen=True)
