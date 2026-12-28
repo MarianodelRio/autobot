@@ -1,0 +1,14 @@
+{
+  "change": "CHG-12",
+  "design_digest": "sha256:87f24db571a87007ef067fb3462393bce1e7d538634be79116b303d1adba1dc3",
+  "approved_by": "marianorio24@gmail.com",
+  "approved_at": "2026-12-28T12:20:18Z",
+  "method": "chat",
+  "message": "apruebo CHG-12",
+  "critique": {
+    "status": "reviewed",
+    "round": "C3",
+    "verdict": "pass"
+  },
+  "confirmed_over_warning": false
+}
