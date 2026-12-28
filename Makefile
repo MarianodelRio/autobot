@@ -278,33 +278,84 @@ server-migrate: ## Traslada el despliegue de FROM a TO (FROM= TO= [ONLY=paso])
 
 ##@ Producción
 
-# Empty by default: `make deploy` then fetches and deploys origin/main, so a squash-merge
-# made on GitHub is never missed for want of a `git fetch`.
-SHA ?=
+TAG ?=
 
-.PHONY: deploy rollback backup-now backup-prune restore-test prod-manage prod-compose
+.PHONY: release deploy rollback backup-now backup-prune restore-test prod-manage prod-compose
 
-deploy: ## Lanza el despliegue si el CI del SHA está en verde ([SHA=]; sin SHA, origin/main tras git fetch)
-	@sha="$(SHA)"; \
-	if [ -z "$$sha" ]; then git fetch -q origin main && sha=$$(git rev-parse origin/main) || exit 1; fi; \
-	conclusion=$$(gh run list --workflow ci.yml --commit "$$sha" --json conclusion -q '.[0].conclusion'); \
-	if [ "$$conclusion" != success ]; then \
-		echo "CI for $$sha is not green (got: '$$conclusion'); refusing to deploy" >&2; \
+release: ## Etiqueta y empuja una versión semver si el CI está en verde (VERSION=x.y.z [SHA=<commit>])
+	@ver="$(VERSION)"; \
+	if ! printf '%s\n' "$$ver" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$'; then \
+		echo "Uso: make release VERSION=1.0.0 [SHA=<commit>] (formato MAJOR.MINOR.PATCH, sin 'v')" >&2; \
 		exit 1; \
 	fi; \
-	echo "Deploying $$sha"; \
-	gh workflow run deploy.yml -f sha="$$sha"
+	tag="v$$ver"; \
+	git fetch -q --tags origin main || exit 1; \
+	if git rev-parse -q --verify "refs/tags/$$tag" >/dev/null; then \
+		echo "El tag $$tag ya existe; me niego a etiquetar" >&2; \
+		exit 1; \
+	fi; \
+	sha="$(SHA)"; \
+	if [ -z "$$sha" ]; then \
+		sha=$$(git rev-parse origin/main) || exit 1; \
+	else \
+		sha=$$(git rev-parse -q --verify "$$sha^{commit}") || { \
+			echo "Commit inválido: $$sha" >&2; \
+			exit 1; \
+		}; \
+	fi; \
+	git merge-base --is-ancestor "$$sha" origin/main || { \
+		echo "El commit $$sha no está en origin/main; me niego a etiquetar" >&2; \
+		exit 1; \
+	}; \
+	conclusion=$$(gh run list --workflow ci.yml --commit "$$sha" --json conclusion -q '.[0].conclusion'); \
+	if [ "$$conclusion" != success ]; then \
+		echo "El CI de $$sha no está en verde (obtenido: '$$conclusion'); me niego a etiquetar" >&2; \
+		exit 1; \
+	fi; \
+	echo "Etiquetando $$tag en $$sha"; \
+	git tag "$$tag" "$$sha" && git push origin "$$tag"
 
-# Reads the last successful deployment's `previous` SHA from the server and redeploys
+deploy: ## Lanza el despliegue de un tag semver en origin/main si su CI está en verde (TAG=v<x.y.z>)
+	@tag="$(TAG)"; \
+	if [ -z "$$tag" ]; then \
+		echo "Falta TAG= (ejemplo: make deploy TAG=v1.0.0)" >&2; \
+		exit 1; \
+	fi; \
+	if ! printf '%s\n' "$$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$$'; then \
+		echo "TAG inválido: '$$tag' (esperado vMAJOR.MINOR.PATCH, p. ej. v1.0.0)" >&2; \
+		exit 1; \
+	fi; \
+	git fetch -q --tags origin main || exit 1; \
+	git ls-remote --exit-code --tags origin "refs/tags/$$tag" >/dev/null || { \
+		echo "El tag $$tag no existe en origin; me niego a desplegar" >&2; \
+		exit 1; \
+	}; \
+	sha=$$(git rev-parse -q --verify "refs/tags/$$tag^{commit}") || { \
+		echo "El tag $$tag no existe; me niego a desplegar" >&2; \
+		exit 1; \
+	}; \
+	git merge-base --is-ancestor "$$sha" origin/main || { \
+		echo "El tag $$tag ($$sha) no está en origin/main; me niego a desplegar" >&2; \
+		exit 1; \
+	}; \
+	conclusion=$$(gh run list --workflow ci.yml --commit "$$sha" --json conclusion -q '.[0].conclusion'); \
+	if [ "$$conclusion" != success ]; then \
+		echo "El CI de $$tag ($$sha) no está en verde (obtenido: '$$conclusion'); me niego a desplegar" >&2; \
+		exit 1; \
+	fi; \
+	echo "Desplegando $$tag ($$sha)"; \
+	gh workflow run deploy.yml -f tag="$$tag"
+
+# Reads the last successful deployment's `previous` tag from the server and redeploys
 # it, with confirmation. Needs the operation SSH key (`~/.ssh/config` alias $(HOST)).
 # rollback_target.py refuses a second rollback in a row: it would otherwise
-# redeploy the broken SHA the first rollback just moved away from.
+# redeploy the broken version the first rollback just moved away from.
 rollback: ## Redespliega el `previous` del último despliegue correcto, con confirmación
 	@previous=$$(ssh deploy@$(HOST) 'tail -n 50 /srv/autobot/var/state/ops/deploys.jsonl' | \
 		python3 deploy/scripts/rollback_target.py) || exit 1; \
 	read -r -p "Roll back to $$previous? [y/N] " confirm; \
 	[ "$$confirm" = y ] || exit 1; \
-	$(MAKE) deploy SHA=$$previous
+	git fetch -q --tags && $(MAKE) deploy TAG=$$previous
 
 backup-now: ## Ejecuta deploy/scripts/backup.sh en el servidor por SSH
 	ssh deploy@$(HOST) /srv/autobot/deploy/scripts/backup.sh
