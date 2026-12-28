@@ -72,7 +72,7 @@ sequenceDiagram
     1. Crea `var/.frozen` en `FROM` (`deploy.sh` y `restore.sh` lo respetan).
     2. Desactiva el workflow `deploy.yml` (`gh workflow disable`).
     3. Para el timer de backup (como `admin`) y los servicios `worker-inbound`,
-       `worker-calendar`, `worker-periodic`, `worker-outbound`, `web`, `web-panel`, `panel` y `caddy`.
+       `worker-calendar`, `worker-periodic`, `worker-outbound`, `worker-owner`, `web`, `web-panel`, `panel` y `caddy`.
     4. Hace un backup final y guarda el id del snapshot más reciente en
        `var/.server-migrate-snapshot` del portátil. Si ese snapshot es
        anterior al backup final, se para sin seguir al `cutover`.
@@ -86,7 +86,7 @@ sequenceDiagram
    mano antes de seguir.
 4. **`start-destination`**: comprueba que `FROM` no tiene ningún contenedor de aplicación en
    marcha (si no, se niega: evitaría envíos duplicados), pide confirmación y arranca los
-   workers de `TO` con `compose.sh up -d worker-inbound worker-calendar worker-periodic worker-outbound`. Después, **cambia
+   workers de `TO` con `compose.sh up -d worker-inbound worker-calendar worker-periodic worker-outbound worker-owner`. Después, **cambia
    el DNS a mano** de `PUBLIC_HOST` a `TO`.
 5. **`finish`**: pone en GitHub `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS` y `DEPLOY_SSH_KEY` (la
    clave de CI de `TO`, que sustituye a la de `FROM`), reactiva `deploy.yml` y arranca el

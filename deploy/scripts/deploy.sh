@@ -198,7 +198,7 @@ wait_panel() {
 
 # No worker has an HTTP endpoint: a crash at start shows as a stopped container or
 # a restart under `restart: unless-stopped`, so each must stay up and unrestarted for
-# ~10 s (the workers this checkout defines: four since ADR-023).
+# ~10 s (the workers this checkout defines: five since ADR-035).
 wait_worker() {
   local service id sample
   for service in "${app_svcs[@]}"; do
