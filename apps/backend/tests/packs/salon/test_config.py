@@ -1,6 +1,6 @@
 """The source business config converted to the pack contract, plus every validation."""
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -225,3 +225,53 @@ def test_spans_event_mode_unchanged() -> None:
     )
     assert cfg.spans(date(2026, 4, 4), event=True) == [("16:00", "19:00")]
     assert cfg.spans(date(2026, 4, 11), event=True) == []
+
+
+# ── Backward compatibility: a config already saved must keep loading (AC-07) ──
+
+
+def test_a_closed_day_with_an_empty_list_keeps_loading() -> None:
+    cfg = configuration(opening_hours={"martes": ["10:00-14:00"], "domingo": []})
+    assert cfg.spans(date(2026, 3, 29)) == []  # domingo, closed
+
+
+def test_a_wide_reminder_window_keeps_loading() -> None:
+    assert configuration(reminder_window_hours=[0, 1000]).reminder_window_hours == (0, 1000)
+
+
+@pytest.mark.parametrize("length", [17, 80])
+def test_a_special_event_name_between_17_and_80_chars_keeps_loading(length: int) -> None:
+    cfg = configuration(
+        special_event={
+            "active": True,
+            "name": "N" * length,
+            "days": {"2026-04-04": ["10:00-12:00"]},
+        }
+    )
+    assert cfg.special_event.name == "N" * length
+
+
+def test_holidays_subdivision_blank_becomes_none_and_is_uppercased() -> None:
+    blank = configuration(holidays={"country": "ES", "subdivision": ""})
+    assert blank.holidays is not None and blank.holidays.subdivision is None
+    cfg = configuration(holidays={"country": "ES", "subdivision": "md"})
+    assert cfg.holidays is not None and cfg.holidays.subdivision == "MD"
+
+
+def test_service_and_special_event_names_are_trimmed() -> None:
+    cfg = configuration(
+        services={
+            "corte": {"name": "  Corte  ", "duration_min": 30, "client_presence_min": 30},
+        },
+        special_event={"active": True, "name": "  Boda  ", "days": {"2026-04-04": ["10:00-12:00"]}},
+    )
+    assert cfg.services["corte"].name == "Corte"
+    assert cfg.special_event.name == "Boda"
+
+
+def test_in_normal_hours() -> None:
+    martes = date(2026, 3, 24)
+    cfg = configuration()
+    assert cfg.in_normal_hours(martes, time(10, 0))
+    assert not cfg.in_normal_hours(martes, time(21, 0))  # after closing
+    assert not cfg.in_normal_hours(date(2026, 3, 22), time(10, 0))  # domingo, closed

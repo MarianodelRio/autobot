@@ -1,7 +1,7 @@
 """Salon configuration: the original business rules without module globals."""
 
 import re
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from functools import lru_cache
 
@@ -9,7 +9,7 @@ import holidays as holidays_lib
 from holidays.utils import list_supported_countries
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from core.dates import WEEKDAY_KEYS, Weekday
+from core.dates import WEEKDAY_KEYS, Weekday, minutes_of
 from core.hours import TimeRange, parse_range, validate_ranges
 from core.limits import MAX_ID_BYTES
 from packs.salon.messages import SalonTexts
@@ -21,7 +21,7 @@ def sorted_ranges(ranges: list[str]) -> list[str]:
 
 
 class Service(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=24)
     price_eur: Decimal | None = Field(default=None, ge=0, allow_inf_nan=False)
     duration_min: int = Field(gt=0, strict=True)
@@ -35,10 +35,23 @@ class Service(BaseModel):
 
 
 class SpecialEvent(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    active: bool = False
-    name: str = Field(default="", max_length=80)
-    days: dict[date, list[TimeRange]] = {}
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    active: bool = Field(
+        default=False,
+        title="Evento especial activo",
+        description="Si está activo, añade «Cita <nombre>» al menú con sus propios días.",
+    )
+    name: str = Field(
+        default="",
+        max_length=80,
+        title="Nombre del evento",
+        description="Aparece en el menú como «Cita <nombre>» y en los avisos al dueño.",
+    )
+    days: dict[date, list[TimeRange]] = Field(
+        default={},
+        title="Días y horario del evento",
+        description="Para cada día del evento, sus propias franjas horarias.",
+    )
 
     @field_validator("days")
     @classmethod
@@ -83,6 +96,13 @@ class HolidaysConfig(BaseModel):
         description="Días festivos en los que el negocio sí abre.",
     )
 
+    @field_validator("subdivision")
+    @classmethod
+    def normalize_subdivision(cls, value: str | None) -> str | None:
+        """An empty string (e.g. from a form) means "no subdivision", and the code is
+        compared uppercase, as `holidays` returns it."""
+        return value.strip().upper() or None if value else None
+
     @model_validator(mode="after")
     def validate_calendar(self) -> HolidaysConfig:
         countries = list_supported_countries()
@@ -103,7 +123,7 @@ class HolidaysConfig(BaseModel):
 
 
 class SalonConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     business_name: str = Field(
         min_length=1,
         max_length=60,
@@ -182,7 +202,8 @@ class SalonConfig(BaseModel):
     manual_confirmations_since: datetime | None = Field(
         default=None,
         title="Confirmación manual desde",
-        description="Fecha a partir de la cual las citas nuevas exigen confirmación manual.",
+        description="Fecha de creación en Google Calendar a partir de la cual una cita manual"
+        " (creada a mano, no por el bot) pide confirmación al cliente.",
     )
     holidays: HolidaysConfig | None = Field(
         default=None,
@@ -227,7 +248,23 @@ class SalonConfig(BaseModel):
     @field_validator("opening_hours")
     @classmethod
     def hours(cls, value: dict[Weekday, list[str]]) -> dict[Weekday, list[str]]:
-        return {day: sorted_ranges(ranges) for day, ranges in value.items()}
+        # An empty list is a closed day, not an error (`validate_ranges` only makes
+        # sense for a day that does open): a config already saved with one must keep
+        # loading.
+        return {day: (sorted_ranges(ranges) if ranges else []) for day, ranges in value.items()}
+
+    def normal_spans(self, day: date) -> list[tuple[str, str]]:
+        """The day's regular opening hours, without the special event's extra ones
+        (used to tell whether a move is only possible thanks to the event, AC-06)."""
+        if self.holidays is not None and self.holidays.is_closed(day):
+            return []
+        return [parse_range(r) for r in self.opening_hours.get(WEEKDAY_KEYS[day.weekday()], [])]
+
+    def in_normal_hours(self, day: date, at: time) -> bool:
+        minute = minutes_of(at)
+        return any(
+            minutes_of(start) <= minute < minutes_of(end) for start, end in self.normal_spans(day)
+        )
 
     @model_validator(mode="after")
     def rules(self) -> SalonConfig:
