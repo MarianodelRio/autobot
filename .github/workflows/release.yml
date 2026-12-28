@@ -1,0 +1,54 @@
+# Re-etiqueta en GHCR las imágenes ya publicadas y escaneadas por SHA con el tag de
+# versión semántica (sin reconstruir). Solo acepta tags ancestros de origin/main.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  retag:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: Verify tag format and ancestry on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$commit" origin/main
+          echo "TAG_SHA=$commit" >>"$GITHUB_ENV"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify published SHA images and re-tag without rebuilding
+        env:
+          TAG: ${{ github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
+          for repo in autobot autobot-panel; do
+            docker manifest inspect "ghcr.io/$owner/$repo:$TAG_SHA" >/dev/null
+          done
+          for repo in autobot autobot-panel; do
+            docker buildx imagetools create \
+              --tag "ghcr.io/$owner/$repo:$TAG" \
+              "ghcr.io/$owner/$repo:$TAG_SHA"
+          done
