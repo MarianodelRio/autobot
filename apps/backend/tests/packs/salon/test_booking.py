@@ -94,6 +94,31 @@ def test_a_replay_after_a_cancelled_own_event_is_resolved_as_before(salon: Conve
     assert len(salon.calendar.created) == 1
 
 
+def test_a_special_event_booking_stays_listable_after_the_owner_turns_it_off(
+    salon: Conversation,
+) -> None:
+    """A client's appointment made while `special_event` was active, on a day beyond the
+    normal booking window, must still show up to move or cancel after the owner
+    deactivates it — it is a real booking, not a dangling reference to the event."""
+    salon.config = configuration(
+        special_event={"active": True, "name": "Boda", "days": {"2026-04-20": ["10:00-12:00"]}}
+    )
+    salon.send("hola")
+    salon.press("menu_book_event")
+    salon.press("service_corte")
+    salon.press("day_2026-04-20")
+    salon.press("hour_10:00")
+    salon.send("Lucía").expect(text_contains="¡Tu cita está confirmada!")
+    assert len(salon.calendar.created) == 1
+
+    salon.config = configuration(
+        special_event={"active": False, "name": "Boda", "days": {"2026-04-20": ["10:00-12:00"]}}
+    )
+    salon.send("hola")
+    salon.press("menu_cancel")
+    assert salon.state["appointments"] != []
+
+
 def test_limit_failure_is_open_and_a_creation_failure_waits_for_confirmation(
     salon: Conversation,
 ) -> None:
@@ -287,6 +312,22 @@ def test_cfg_injection_in_the_client_name_is_rejected(salon: Conversation) -> No
     assert salon.calendar.created == []
     salon.send("Lucía García").expect(text_contains="¡Tu cita está confirmada!")
     assert salon.calendar.created[0].summary == "Corte de pelo - Lucía García"
+
+
+def test_availability_merges_a_special_event_range_touching_opening_hours(
+    salon: Conversation,
+) -> None:
+    """`availability()`'s own effective ranges (not only `compute_slots()`'s slot search)
+    are fused when a special-event range is contiguous with the normal opening hours, so
+    `split_periods()` still classifies morning/afternoon correctly instead of splitting
+    at a seam that the merged schedule no longer has."""
+    salon.config = configuration(
+        opening_hours={"martes": ["10:00-14:00"]},
+        special_event={"active": True, "name": "Boda", "days": {"2026-03-24": ["14:00-16:00"]}},
+    )
+    ctx = _booking_ctx(salon)
+    _, ranges = booking.availability(ctx, date(2026, 3, 24), "corte")
+    assert ranges == [("10:00", "16:00")]
 
 
 def test_periods_follow_the_effective_calendar_schedule(salon: Conversation) -> None:

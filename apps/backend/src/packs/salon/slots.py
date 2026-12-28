@@ -38,6 +38,35 @@ def generate_slots(start: str, end: str, presence_min: int = 30, step_min: int =
     return slots
 
 
+def _hhmm(minutes: int) -> str:
+    if minutes == 24 * 60:
+        return "24:00"
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def merge_ranges(ranges: Sequence[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Fuses contiguous or overlapping 'HH:MM'-'HH:MM' spans into continuous ones, so a
+    slot search can offer a booking that crosses their boundary."""
+    if not ranges:
+        return []
+    spans = sorted((minutes_of(start), minutes_of(end)) for start, end in ranges)
+    merged = [list(spans[0])]
+    for start, end in spans[1:]:
+        if start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return [(_hhmm(start), _hhmm(end)) for start, end in merged]
+
+
+def add_minutes(at: datetime, minutes: int) -> datetime:
+    """`at` plus real elapsed minutes, through UTC: adding a `timedelta` straight to a
+    zone-aware datetime only shifts its wall clock, which on a DST change is not the
+    same number of real minutes (the October fold repeats an hour; the March gap skips
+    one)."""
+    return (at.astimezone(UTC) + timedelta(minutes=minutes)).astimezone(at.tzinfo)
+
+
 def exists(at: datetime) -> bool:
     """False for a wall-clock time skipped by a DST jump (e.g. 02:30 on the last Sunday
     of March in Madrid): it would not round-trip through UTC."""
@@ -71,28 +100,31 @@ def compute_slots(
     begin = datetime.combine(day, time(), now.tzinfo)
     end = datetime.combine(day + timedelta(days=1), time(), now.tzinfo)
     events = [e for e in busy if e.status != "cancelled" and e.start < end and e.end > begin]
-    special: list[tuple[str, str]] | None = None
+    special: list[tuple[str, str]] = []
     blocking: list[CalEvent] = []
     for event in events:
         if event.private.get("fp_key"):
             blocking.append(event)
             continue
         cfg = parse_cfg(event.summary)
-        if cfg and cfg["type"] in ("cerrado", "vacaciones"):
-            return []
-        if cfg and cfg["type"] == "horario":
-            if special is None:
-                special = [(cfg["start"], cfg["end"])]
-        else:
+        if cfg is None:
             blocking.append(event)
-    ranges = special if special is not None else spans
+            continue
+        kind, hours = cfg
+        if kind == "closed":
+            return []
+        special.extend(hours)
+    ranges = merge_ranges(special) if special else merge_ranges(spans)
+    # Real elapsed minutes, not a wall-clock add: on a DST change the two can differ
+    # (a 60-minute add across the October fold would otherwise span two real hours).
+    threshold = add_minutes(now, rules.min_notice_min)
     result: list[time] = []
     for start, stop in ranges:
         for slot in generate_slots(start, stop, service.client_presence_min, rules.slot_step_min):
             at = datetime.combine(day, slot, now.tzinfo)
-            if at < now + timedelta(minutes=rules.min_notice_min) or not exists(at):
+            if at < threshold or not exists(at):
                 continue
-            finish = at + timedelta(minutes=service.duration_min)
+            finish = add_minutes(at, service.duration_min)
             if not any(overlaps(e.start, e.end, at, finish) for e in blocking):
                 result.append(slot)
     return sorted(set(result))
