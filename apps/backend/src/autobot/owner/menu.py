@@ -16,7 +16,8 @@ from autobot.owner.links import OWNER_INVITE_HOURS
 from autobot.owner.operator import OPERATOR_MENU
 from autobot.owner.options import MenuOption, OwnerChat
 from autobot.runtime import summary
-from autobot.runtime.models import OwnerChangeRequest, OwnerEvent
+from autobot.runtime.context import build_context
+from autobot.runtime.models import Channel, OwnerChangeRequest, OwnerEvent
 from autobot.tenancy.models import OwnerBoundedChange
 from autobot.tenancy.registry import LoadedTenant
 from core.limits import (
@@ -30,6 +31,7 @@ from core.limits import (
     MAX_TEXT,
     cut_utf16,
 )
+from core.pack import OwnerActionTargetStep
 from core.replies import Buttons, List, Reply, Text
 from core.serialization import dump_outbound, load_outbound
 from core.ui import button, buttons_msg, list_msg, row, section
@@ -229,12 +231,6 @@ def _chunk_reply(body: str, chunk: list[MenuOption]) -> Reply:
     return list_msg(body, "Ver opciones", [section(None, rows)])
 
 
-def menu_reply(chat: OwnerChat, body: str) -> Reply:
-    """`body` with the available options attached: buttons for 3 or fewer, a list
-    for 4 to 10 (the common limits, `core.limits`)."""
-    return _chunk_reply(body, options(chat)[:MAX_LIST_ROWS])
-
-
 def menu_replies(chat: OwnerChat, body: str) -> list[Reply]:
     """The answer and the menu. Answers that outgrow an interactive body (1.024
     characters) go as a text of their own (up to 4.096) and the menu after it; if
@@ -319,6 +315,28 @@ def _action_title(tenant: LoadedTenant, action_id: str) -> str:
     return action_id
 
 
+def _target_title(tenant: LoadedTenant, action_id: str, target_id: str) -> str:
+    """El nombre legible de `target_id` (p. ej. el pueblo), buscándolo entre las
+    opciones del primer paso `objetivo` de la acción (mismo patrón que
+    `dialog._resolve_options`); conserva el id como respaldo si no aparece —
+    la plataforma nunca sabe qué representa (ADR-035)."""
+    if tenant.pack is None:
+        return target_id
+    for action in tenant.pack.owner_actions:
+        if action.id != action_id:
+            continue
+        for step in action.steps:
+            if not isinstance(step, OwnerActionTargetStep):
+                continue
+            ctx = build_context(tenant, Channel.MAIN, contact=None, state={}, event_id=None)
+            for opt in step.options(ctx):
+                if opt.id == target_id:
+                    return opt.title
+            break
+        break
+    return target_id
+
+
 def _list_changes(chat: OwnerChat, *, now: datetime) -> MenuOutcome:
     tenants = action_tenants(chat)
     by_id = {t.id: t for t in tenants}
@@ -350,12 +368,13 @@ def _list_changes(chat: OwnerChat, *, now: datetime) -> MenuOutcome:
     for change in shown:
         tenant = by_id[change.tenant_id]
         title_action = _action_title(tenant, change.action)
+        target_title = _target_title(tenant, change.action, change.target)
         fecha_str = change.date.strftime("%d/%m/%Y")
         prefix = f"[{tenant.info.name}] " if multi else ""
         reason_part = f" — {change.reason}" if change.reason else ""
-        lines.append(f"• {prefix}{fecha_str} · {title_action} ({change.target}){reason_part}")
+        lines.append(f"• {prefix}{fecha_str} · {title_action} ({target_title}){reason_part}")
 
-        row_title = cut_utf16(f"↩️ {change.date:%d/%m} · {change.target}", MAX_ROW_TITLE)
+        row_title = cut_utf16(f"↩️ {change.date:%d/%m} · {target_title}", MAX_ROW_TITLE)
         desc = f"{tenant.info.name}: {title_action}" if multi else title_action
         if change.reason:
             desc = f"{desc} — {change.reason}"
@@ -434,10 +453,11 @@ def _revert_change(
         return outcome
 
     fecha_str = change.date.strftime("%d/%m/%Y")
+    target_title = _target_title(tenant, change.action, change.target)
     outcome = MenuOutcome(
         menu_replies(
             chat,
-            f"✅ Reversión registrada ({fecha_str} · {change.target}). "
+            f"✅ Reversión registrada ({fecha_str} · {target_title}). "
             "Se aplicará en unos segundos.",
         ),
         slug=tenant.slug,
