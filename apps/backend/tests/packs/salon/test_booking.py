@@ -314,6 +314,22 @@ def test_cfg_injection_in_the_client_name_is_rejected(salon: Conversation) -> No
     assert salon.calendar.created[0].summary == "Corte de pelo - Lucía García"
 
 
+def test_availability_merges_a_special_event_range_touching_opening_hours(
+    salon: Conversation,
+) -> None:
+    """`availability()`'s own effective ranges (not only `compute_slots()`'s slot search)
+    are fused when a special-event range is contiguous with the normal opening hours, so
+    `split_periods()` still classifies morning/afternoon correctly instead of splitting
+    at a seam that the merged schedule no longer has."""
+    salon.config = configuration(
+        opening_hours={"martes": ["10:00-14:00"]},
+        special_event={"active": True, "name": "Boda", "days": {"2026-03-24": ["14:00-16:00"]}},
+    )
+    ctx = _booking_ctx(salon)
+    _, ranges = booking.availability(ctx, date(2026, 3, 24), "corte")
+    assert ranges == [("10:00", "16:00")]
+
+
 def test_periods_follow_the_effective_calendar_schedule(salon: Conversation) -> None:
     start = datetime.fromisoformat("2026-03-24T00:00:00+01:00")
     salon.calendar.add(

@@ -256,6 +256,8 @@ class TestParseCfg:
         with caplog.at_level("WARNING", logger="packs.salon.parser"):
             result = parse_cfg("[CFG] HORARIO 10:00-14:00, 20:00-19:00")
         assert result == ("hours", (("10:00", "14:00"),))
+        assert "no válid" in caplog.text
+        assert "[CFG]" in caplog.text
 
     @pytest.mark.parametrize(
         "title",

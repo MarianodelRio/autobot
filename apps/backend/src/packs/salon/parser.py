@@ -74,6 +74,11 @@ def parse_cfg(title: str | None) -> tuple[str, tuple[tuple[str, str], ...]] | No
         if pairs:
             valid = tuple((start, end) for start, end in pairs if _valid_range(start, end))
             if valid:
+                if len(valid) < len(pairs):
+                    log.warning(
+                        "[CFG] HORARIO con algún tramo no válido: se descartan los"
+                        " tramos inválidos y se conservan los válidos"
+                    )
                 return ("hours", valid)
             # An impossible time closes only that day; the title may hold free text, so
             # the warning never includes it.

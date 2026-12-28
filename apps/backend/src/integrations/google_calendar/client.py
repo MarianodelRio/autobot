@@ -250,7 +250,7 @@ class CalendarClient:
             self._http.close()
             self._http.timeout = timeout
 
-    def _call(self, operation: str, *, resource: str = "events", **kwargs: Any) -> Any:
+    def _call(self, operation: str, **kwargs: Any) -> Any:
         for attempt in range(MAX_ATTEMPTS):
             base_delay = 0.2
             timeout = self._attempt_timeout()
@@ -272,9 +272,7 @@ class CalendarClient:
                 # one a previous message left on this thread.
                 api = self.api
                 self._apply_timeout(timeout)
-                request = getattr(getattr(api, resource)(), operation)(
-                    calendarId=self._calendar_id, **kwargs
-                )
+                request = getattr(api.events(), operation)(calendarId=self._calendar_id, **kwargs)
                 result = request.execute(num_retries=0)
                 judge(True)
                 self._observe("ok")
@@ -512,12 +510,13 @@ class CalendarClient:
         self._request("list", maxResults=1, singleEvents=True, fields="items(id)")
 
     def calendar_timezone(self) -> str | None:
-        """The calendar's own time zone (an IANA name, e.g. 'Europe/Madrid'), read with
-        the same `calendar.events` scope as everything else. `None` on any failure
-        (missing calendar, outage) or when Google reports no zone: purely advisory,
-        never worth raising for."""
+        """The calendar's own time zone (an IANA name, e.g. 'Europe/Madrid'). `events.list`
+        answers it as a top-level field of the same response as any other listing, so this
+        needs no scope beyond `calendar.events` (unlike `calendars.get`, which needs
+        `calendar`/`calendar.readonly`). `None` on any failure (missing calendar, outage)
+        or when Google reports no zone: purely advisory, never worth raising for."""
         try:
-            raw = self._call("get", resource="calendars", fields="timeZone")
+            raw = self._call("list", maxResults=1, singleEvents=True, fields="timeZone")
         except HttpError, CalendarTransientError, CalendarPermanentError:
             return None
         tz = raw.get("timeZone")

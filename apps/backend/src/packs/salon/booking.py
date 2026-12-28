@@ -100,7 +100,7 @@ def availability(
         events = busy
     if exclude is not None:
         events = [e for e in events if e.gcal_id != exclude]
-    ranges = cfg.spans(day, event=event)
+    ranges = merge_ranges(cfg.spans(day, event=event))
     slots = compute_slots(day, cfg.services[service_key], ranges, events, now, cfg)
     special: list[tuple[str, str]] = []
     for item in events:

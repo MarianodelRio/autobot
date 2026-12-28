@@ -173,18 +173,16 @@ def test_list_requests_the_maximum_page_size() -> None:
     assert api.events().list.call_args.kwargs["maxResults"] == 2500
 
 
-def test_calendar_timezone_reads_the_calendar_resource_not_events() -> None:
-    api = MagicMock()
-    api.calendars.return_value.get.return_value.execute.return_value = {"timeZone": "Europe/Madrid"}
-    cal = CalendarClient("test-calendar", api=api)
+def test_calendar_timezone_reads_it_off_the_events_list_response() -> None:
+    """No new OAuth scope: the same `events.list` call used everywhere else already
+    carries the calendar's time zone as a top-level field."""
+    cal, api = client({"items": [], "timeZone": "Europe/Madrid"})
     assert cal.calendar_timezone() == "Europe/Madrid"
-    assert api.calendars().get.call_args.kwargs["calendarId"] == "test-calendar"
+    assert api.events().list.call_args.kwargs["calendarId"] == "test-calendar"
 
 
 def test_calendar_timezone_is_none_when_the_calendar_cannot_be_read() -> None:
-    api = MagicMock()
-    api.calendars.return_value.get.return_value.execute.side_effect = error(404)
-    cal = CalendarClient("test-calendar", api=api)
+    cal, api = client(error(404))
     assert cal.calendar_timezone() is None
 
 
