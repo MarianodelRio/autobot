@@ -1,0 +1,227 @@
+change: CHG-11
+design_digest: sha256:18362ee7104ef08a2ebad2700748cefb56dab0eb13b87b80c47be0d8e0043da2
+tasks:
+- id: CHG-11.1
+  title: 'Oleada 1 — puente: deploy.sh y ssh-deploy.sh aceptan SHA o tag'
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - deploy/scripts/deploy.sh
+  - deploy/scripts/ssh-deploy.sh
+  - apps/backend/tests/tools/test_deploy.py
+  - apps/backend/tests/tools/test_ssh_deploy.py
+  brief: 'Cambiar el regex de validación de `deploy.sh` (argumento y `var/.deployed-sha`)
+    y del
+
+    forced command de `ssh-deploy.sh` de `^[0-9a-f]{40}$` a
+
+    `^([0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)$` (acepta ambos formatos: puente de
+
+    transición, ver Approach). No tocar la lógica de `git checkout --detach`,
+
+    `merge-base --is-ancestor` ni `cat-file -e`: aceptan un tag igual que un SHA.
+    Añadir
+
+    casos de test con un tag válido junto a los existentes con SHA (AC-06, AC-07).
+    Esta
+
+    tarea toca `deploy/scripts/*`: cae en la categoría `infra` de
+
+    `.factory/config.toml` y necesita `swfactory task approve-category` antes de
+
+    `task finish`. Importante: este cambio se integra y se despliega a producción
+    con el
+
+    proceso actual (SHA, sin tocar aún `Makefile`/`deploy.yml`) antes de integrar
+
+    CHG-11.2/CHG-11.3/CHG-11.4.
+
+    '
+  acceptance:
+    AC-06: pytest apps/backend/tests/tools/test_deploy.py
+    AC-07: pytest apps/backend/tests/tools/test_deploy.py
+    AC-09: pytest apps/backend/tests/tools/test_deploy.py
+- id: CHG-11.2
+  title: Oleada 2 — workflows de CI/CD por tag
+  depends_on:
+  - CHG-11.1
+  complexity: normal
+  review: true
+  scope:
+  - .github/workflows/deploy.yml
+  - .github/workflows/release.yml
+  brief: 'En `deploy.yml`, cambiar el input `sha` por `tag`, su regex de validación
+    y el
+
+    `docker manifest inspect` para usar `:$TAG`. Crear `release.yml` (push de tags
+
+    `v*.*.*`): comprobar ancestro de `origin/main`, que las imágenes `:<sha>` del
+    commit
+
+    del tag existen en GHCR, y copiarlas al tag con `docker buildx imagetools create`
+
+    (nunca reconstruir). Reusar el login a GHCR del job `image` de `ci.yml` como referencia.
+
+    Categoría `infra` de `.factory/config.toml`: necesita `approve-category` antes
+    de
+
+    `task finish`. Solo se integra y despliega después de que CHG-11.1 esté en producción.
+
+    '
+  acceptance:
+    AC-03: manual
+    AC-04: manual
+    AC-12: make lint
+- id: CHG-11.3
+  title: 'Oleada 2 — Makefile y config.toml: make release y make deploy por tag'
+  depends_on:
+  - CHG-11.1
+  complexity: normal
+  review: true
+  scope:
+  - Makefile
+  - .factory/config.toml
+  brief: 'Nuevo target `release` (VERSION=) que comprueba CI verde del commit de `origin/main`
+
+    (reusar la consulta `gh run list` que ya tiene `deploy`) y hace `git tag vVERSION`
+    +
+
+    `git push origin vVERSION`. `deploy` exige `TAG=` (sin default implícito a
+
+    `origin/main`); resolver el SHA del tag localmente solo para la consulta `gh run
+    list
+
+    --commit`. `rollback` pasa `TAG=$$previous` en vez de `SHA=$$previous`, con
+
+    `git fetch --tags` antes. En `.factory/config.toml`: actualizar `deploy_command`
+    del
+
+    entorno `production` a `"make deploy TAG={tag}"` y añadir `release` al patrón
+    de
+
+    `[approvals.categories.infra_make]`. Categoría `infra_make`: necesita
+
+    `approve-category` antes de `task finish`. Solo se integra y despliega después
+    de que
+
+    CHG-11.1 esté en producción.
+
+    '
+  acceptance:
+    AC-01: manual
+    AC-02: manual
+    AC-05: manual
+- id: CHG-11.4
+  title: Oleada 2 — panel, MCP y logs muestran el tag en vez del SHA
+  depends_on:
+  - CHG-11.1
+  complexity: trivial
+  review: true
+  scope:
+  - apps/panel/src/features/system/system-page.tsx
+  - apps/backend/src/autobot/mcp/output.py
+  brief: 'Cambiar las etiquetas visibles «SHA» por «versión» en la página Sistema
+    del panel.
+
+    Revisar el truncado a 12 caracteres de `mcp/output.py:17` (con un tag corto no
+    rompe,
+
+    pero el comentario que lo justifica queda desfasado): ajustar el comentario o
+    quitar el
+
+    truncado. No cambiar nombres de campos en `openapi.json` ni en las respuestas
+    del MCP,
+
+    solo el texto que ve la persona. Solo se integra y despliega después de que CHG-11.1
+
+    esté en producción (no depende de CHG-11.2/CHG-11.3, pero sí del puente).
+
+    '
+  acceptance:
+    AC-10: manual
+    AC-12: make lint
+- id: CHG-11.5
+  title: Documentación y ADR del cambio a tags
+  depends_on:
+  - CHG-11.1
+  - CHG-11.2
+  - CHG-11.3
+  - CHG-11.4
+  complexity: normal
+  review: true
+  scope:
+  - docs/procedimientos/despliegue.md
+  - docs/arquitectura/adr/**
+  - docs/incidencias/volver-atras.md
+  - docs/referencia/comandos.md
+  brief: 'Reescribir en despliegue.md: la chuleta («sacar una versión» pasa a incluir
+
+    `make release VERSION=`), la tabla de `ci.yml` (el job `image` sigue publicando
+    por
+
+    SHA; añadir el workflow nuevo de re-etiquetado) y «De make deploy a la VPS». Documentar
+
+    explícitamente las tres oleadas y el orden obligatorio integrar→desplegar entre
+    ellas
+
+    (C-04), para quien ejecute CHG-11.6 más adelante. Redactar despliegue.md ya en
+    términos
+
+    del estado final (tras la oleada 3: un único formato de tag válido), con una nota
+    aparte
+
+    sobre el puente transitorio y cuándo se cierra; así CHG-11.6 no necesita volver
+    a tocar
+
+    la documentación. Registrar un ADR nuevo (siguiente número libre en
+
+    docs/arquitectura/adr/README.md) con el contexto, la decisión, la transición en
+    tres
+
+    oleadas y las alternativas del Approach de este diseño. Revisar volver-atras.md
+    y
+
+    comandos.md por menciones sueltas a desplegar/revertir por SHA.
+
+    '
+  acceptance:
+    AC-11: make docs-check
+- id: CHG-11.6
+  title: 'Oleada 3 — cierre: retirar la aceptación de SHA'
+  depends_on:
+  - CHG-11.2
+  - CHG-11.3
+  - CHG-11.4
+  complexity: trivial
+  review: true
+  scope:
+  - deploy/scripts/deploy.sh
+  - deploy/scripts/ssh-deploy.sh
+  - apps/backend/tests/tools/test_deploy.py
+  - apps/backend/tests/tools/test_ssh_deploy.py
+  brief: 'Quitar la alternativa `[0-9a-f]{40}` del regex de `deploy.sh` y `ssh-deploy.sh`,
+    dejando
+
+    solo `^v[0-9]+\.[0-9]+\.[0-9]+$` (cierre del puente de CHG-11.1). Cambiar
+
+    `OLD`/`NEW`/`THIRD` de los tests a tags y añadir el caso que comprueba que un
+    SHA de 40
+
+    hex ya no es válido. Categoría `infra` de `.factory/config.toml`: necesita
+
+    `approve-category` antes de `task finish`. **No integrar ni desplegar esta tarea
+    hasta
+
+    que la persona confirme en producción un despliegue real por tag** (el de CHG-11.2
+    con
+
+    `v1.0.0`, ver Approach) — antes de eso, cerrar el puente dejaría el servidor sin
+    ninguna
+
+    combinación válida si algo del primer despliegue por tag falla y hay que repetirlo.
+
+    '
+  acceptance:
+    AC-08: pytest apps/backend/tests/tools/test_deploy.py
+    AC-13: pytest apps/backend/tests/tools/test_ssh_deploy.py
