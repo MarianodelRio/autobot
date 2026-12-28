@@ -66,7 +66,7 @@ name = "production"
 tier = "production"
 isolated_from_production = false
 agent_may_act_freely = false
-deploy_command = "make deploy SHA={sha}"
+deploy_command = "make deploy TAG={tag}"
 
 # Cambios que, además del diseño aprobado, necesitan la aprobación explícita de la persona
 # antes de `task finish` (AGENTS.md, «Reglas obligatorias»): `swfactory task approve-category`.
@@ -132,7 +132,7 @@ paths = [
 description = "Targets del Makefile que actúan sobre el servidor o el despliegue"
 paths = ["Makefile"]
 # Solo las líneas de esos targets o de lo que llaman, no cualquier mención de deploy/.
-content_patterns = ["(?im)^(install-vm|server-migrate|deploy|rollback|backup-now|backup-prune|prod-manage|prod-compose):|\\bssh\\b|deploy\\.(sh|yml)|server_|PROD_"]
+content_patterns = ["(?im)^(install-vm|server-migrate|release|deploy|rollback|backup-now|backup-prune|prod-manage|prod-compose):|\\bssh\\b|deploy\\.(sh|yml)|server_|PROD_"]
 
 [docs.adr]
 dir = "docs/arquitectura/adr"

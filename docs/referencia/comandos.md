@@ -111,8 +111,9 @@ sobre el servidor de producción (instalación dentro de la VM, el resto por SSH
 
 | Comando | Qué hace |
 |---|---|
-| `make deploy [SHA=]` | Sin `SHA`, hace `git fetch` y usa `origin/main`; comprueba con `gh` que su CI está en verde y lanza el workflow de despliegue |
-| `make rollback` | Lee del servidor el `previous` del último despliegue correcto y, con confirmación, ejecuta `make deploy SHA=<previous>`; se niega a encadenar un segundo rollback sobre el SHA roto |
+| `make release VERSION=<x.y.z> [SHA=<commit>]` | Comprueba que el commit (`origin/main` por defecto, o `SHA` si está en `origin/main`) tiene el CI en verde, crea el tag `v<x.y.z>` y lo empuja a `origin` |
+| `make deploy TAG=v<x.y.z>` | Exige un tag semver existente en `origin` y en `origin/main`, comprueba con `gh` que el CI de su commit está en verde y lanza el workflow de despliegue |
+| `make rollback` | Lee del servidor el `previous` del último despliegue correcto y, con confirmación, actualiza los tags y ejecuta `make deploy TAG=<previous>`; se niega a encadenar un segundo rollback sobre la versión rota |
 | `make backup-now` | Ejecuta `deploy/scripts/backup.sh` en el servidor por SSH |
 | `make backup-prune [ARGS="--dry-run"]` | Ejecuta `deploy/scripts/backup-prune.sh` **en tu máquina** (nunca en el servidor): caduca los snapshots viejos con una credencial con permiso de borrado que no vive en el servidor (ADR-021; ver [backups](../procedimientos/backups.md)) |
 | `make restore-test` | `bash deploy/scripts/restore-test.sh`: simulacro de restauración |
