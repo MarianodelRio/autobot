@@ -365,6 +365,48 @@ def test_dialog_rejects_invalid_inputs_at_every_step(
         reset_registry()
 
 
+def test_dialog_rejects_date_outside_calendar_vigencia(
+    monkeypatch: pytest.MonkeyPatch, providers: Providers
+) -> None:
+    """F2/AC-01: `horarios/calendario.yaml` del template de `bus` vence el
+    31/08/2027; una fecha futura pero fuera de esa vigencia no avanza el
+    diálogo y responde con el error de vigencia."""
+    _seed_bus(monkeypatch, _bus_doc("bus-uno", "Autobuses Uno", demo=False))
+    link("bus-uno")
+    try:
+        assert post(press(OWNER_CHAT, "act:bus:bus-anular-pueblo")) == 200
+        assert post(press(OWNER_CHAT, "dlg:o:posadas")) == 200
+
+        assert post(say(OWNER_CHAT, "01/09/2027")) == 200
+        assert "calendario del negocio" in texts(providers)[-1].lower()
+        assert OwnerDialogState.objects.get(chat_id=OWNER_CHAT).step == 1
+
+        assert post(say(OWNER_CHAT, "15/06/2027")) == 200
+        assert OwnerDialogState.objects.get(chat_id=OWNER_CHAT).step == 2
+    finally:
+        reset_registry()
+
+
+def test_dialog_bus_anular_pueblo_confirmation_lists_lineas_afectadas(
+    monkeypatch: pytest.MonkeyPatch, providers: Providers
+) -> None:
+    """F8/AC-02: Posadas tiene dos líneas (`posadas-cordoba`,
+    `posadas-cordoba-directo`); el resumen de confirmación las nombra."""
+    _seed_bus(monkeypatch, _bus_doc("bus-uno", "Autobuses Uno", demo=False))
+    link("bus-uno")
+    try:
+        assert post(press(OWNER_CHAT, "act:bus:bus-anular-pueblo")) == 200
+        assert post(press(OWNER_CHAT, "dlg:o:posadas")) == 200
+        assert post(say(OWNER_CHAT, "15/06/2027")) == 200
+        assert post(say(OWNER_CHAT, "Feria local")) == 200
+
+        summary = texts(providers)[-1]
+        assert "Posadas – Córdoba" in summary
+        assert "Directo Posadas–Córdoba" in summary
+    finally:
+        reset_registry()
+
+
 class _SynthConfig(BaseModel):
     pass
 
