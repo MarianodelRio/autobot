@@ -72,8 +72,13 @@ AUTH_TABLES: tuple[str, ...] = (
 )
 # Platform functions reapplied like the table grants: fp_app only gets EXECUTE, never
 # PUBLIC (SECURITY DEFINER functions must not be callable by anyone who connects).
-FUNCTIONS: tuple[tuple[str, str], ...] = (
-    ("purge_platform_history", "purge_platform_history(timestamptz)"),
+# Each entry's grant is a no-op (via `to_regprocedure`) once a migration replaces that
+# exact overload with another, so an old signature kept here for historical replay
+# (migrations before the one that changes it reapply these grants too) never errors
+# when it no longer exists.
+FUNCTIONS: tuple[str, ...] = (
+    "purge_platform_history(timestamptz)",
+    "purge_platform_history(timestamptz, timestamptz)",
 )
 
 
@@ -89,12 +94,14 @@ def _revoke_if_exists(table: str, role: str, privileges: str = "ALL") -> str:
     )
 
 
-def _function_grants(name: str, signature: str) -> str:
-    # Same reasoning as _revoke_if_exists: a migration before the one that creates the
-    # function also reapplies these grants.
+def _function_grants(signature: str) -> str:
+    # `to_regprocedure` checks this exact overload: a migration before the one that
+    # creates it, or after the one that replaces it with a different signature
+    # (0045_purge_owner_change_request.py), also reapplies these grants and must skip
+    # it without erroring.
     return (
         "DO $$ BEGIN "
-        f"IF EXISTS (SELECT FROM pg_proc WHERE proname = '{name}') THEN "
+        f"IF to_regprocedure('{signature}') IS NOT NULL THEN "
         f"EXECUTE 'REVOKE ALL ON FUNCTION {signature} FROM PUBLIC'; "
         f"EXECUTE 'GRANT EXECUTE ON FUNCTION {signature} TO fp_app'; "
         "END IF; END $$"
@@ -127,7 +134,7 @@ def statements() -> list[str]:
         "ALTER DEFAULT PRIVILEGES FOR ROLE fp_owner IN SCHEMA public "
         "GRANT SELECT ON TABLES TO fp_readonly",
         *(_revoke_if_exists(table, "fp_readonly") for table in SENSITIVE_TABLES),
-        *(_function_grants(name, signature) for name, signature in FUNCTIONS),
+        *(_function_grants(signature) for signature in FUNCTIONS),
     ]
 
 

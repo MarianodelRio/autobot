@@ -263,6 +263,32 @@ def test_mis_cambios_lists_active_and_reverts_via_worker_owner_without_owner_con
         reset_registry()
 
 
+def test_mis_cambios_lists_and_reverts_by_nombre_del_pueblo_not_its_id(
+    monkeypatch: pytest.MonkeyPatch, providers: Providers
+) -> None:
+    """F9: «Mis cambios» y la confirmación de reversión muestran el nombre del pueblo
+    («Posadas»), no el id interno («posadas») que el pack guarda en `target`."""
+    _seed_bus(monkeypatch, _bus_doc("bus-uno", "Autobuses Uno", demo=False))
+    link("bus-uno")
+    try:
+        fecha = timezone.localdate() + timedelta(days=11)
+        change = _apply_bus_change("bus-uno", target="posadas", fecha=fecha, reason="Feria local")
+
+        assert post(press(OWNER_CHAT, menu.CHANGES_PAYLOAD)) == 200
+        buttons = _last_buttons(providers)
+        assert buttons == [(menu.revert_payload(change.id), f"↩️ {fecha:%d/%m} · Posadas")]
+        body = texts(providers)[-1]
+        assert "Posadas" in body
+        assert "posadas" not in body
+
+        assert post(press(OWNER_CHAT, menu.revert_payload(change.id))) == 200
+        revert_body = texts(providers)[-1]
+        assert "Posadas" in revert_body
+        assert "posadas" not in revert_body
+    finally:
+        reset_registry()
+
+
 def test_mis_cambios_respects_max_list_rows_limit(
     monkeypatch: pytest.MonkeyPatch, providers: Providers
 ) -> None:

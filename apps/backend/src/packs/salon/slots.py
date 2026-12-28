@@ -134,5 +134,8 @@ def split_periods(
     slots: Sequence[time], spans: Sequence[tuple[str, str]]
 ) -> tuple[list[time], list[time]]:
     ranges = sorted(spans)
-    boundary = parse_hhmm(ranges[1][0]) if len(ranges) > 1 else AFTERNOON_START
+    boundary = next(
+        (parse_hhmm(start) for start, _ in ranges if parse_hhmm(start) >= AFTERNOON_START),
+        AFTERNOON_START,
+    )
     return [s for s in slots if s < boundary], [s for s in slots if s >= boundary]

@@ -101,18 +101,18 @@ de todo despliegue, creado a mano por la persona sobre un commit de `main` con C
   SHA de 40 hex como un tag semver (`v1.2.3`); con cualquiera de los dos, el despliegue
   completa igual, exporta `SHA=<identificador>` para que compose resuelva la imagen por ese
   valor, y lo deja en `var/.deployed-sha` y como `sha`/`previous` en `deploys.jsonl` —
-  verified by: `pytest apps/backend/tests/tools/test_deploy.py`
+  verified by: `uv run --project apps/backend pytest apps/backend/tests/tools/test_deploy.py`
 - AC-07: Oleada 1 (puente). `var/.deployed-sha` con un SHA de 40 hex dejado por un despliegue
   anterior a este cambio sigue siendo válido (`previous_valid`) tras desplegar el puente —
-  verified by: `pytest apps/backend/tests/tools/test_deploy.py`
+  verified by: `uv run --project apps/backend pytest apps/backend/tests/tools/test_deploy.py`
 - AC-08: Oleada 3 (cierre). Tras cerrar el puente, `deploy.sh` vuelve a rechazar un SHA de
   40 hex (y cualquier formato que no sea `vMAJOR.MINOR.PATCH`) con el mismo mensaje de uso —
-  verified by: `pytest apps/backend/tests/tools/test_deploy.py`
+  verified by: `uv run --project apps/backend pytest apps/backend/tests/tools/test_deploy.py`
 - AC-13: Oleada 3 (cierre). Tras cerrar el puente, `ssh-deploy.sh` vuelve a rechazar el
-  forced command con un SHA de 40 hex — verified by: `pytest apps/backend/tests/tools/test_ssh_deploy.py`
+  forced command con un SHA de 40 hex — verified by: `uv run --project apps/backend pytest apps/backend/tests/tools/test_ssh_deploy.py`
 - AC-09: Dos despliegues seguidos del mismo identificador se siguen marcando `already`;
   volver al identificador anterior se sigue marcando `rollback` en `deploys.jsonl` (mismo
-  comportamiento que hoy, con tags en vez de SHA) — verified by: `pytest apps/backend/tests/tools/test_deploy.py`
+  comportamiento que hoy, con tags en vez de SHA) — verified by: `uv run --project apps/backend pytest apps/backend/tests/tools/test_deploy.py`
 - AC-10: El panel («Sistema») y la salida del MCP (`deployment`) muestran el tag desplegado
   tal cual (sin truncarlo como si fuera un SHA de 40 hex) — verified by: manual (panel)
 - AC-11: `make docs-check` construye la documentación en modo estricto con
@@ -283,9 +283,9 @@ la siguiente, un fallo nunca deja el servidor sin ninguna combinación válida d
     proceso actual (SHA, sin tocar aún `Makefile`/`deploy.yml`) antes de integrar
     CHG-11.2/CHG-11.3/CHG-11.4.
   acceptance:
-    AC-06: "pytest apps/backend/tests/tools/test_deploy.py"
-    AC-07: "pytest apps/backend/tests/tools/test_deploy.py"
-    AC-09: "pytest apps/backend/tests/tools/test_deploy.py"
+    AC-06: "uv run --project apps/backend pytest apps/backend/tests/tools/test_deploy.py"
+    AC-07: "uv run --project apps/backend pytest apps/backend/tests/tools/test_deploy.py"
+    AC-09: "uv run --project apps/backend pytest apps/backend/tests/tools/test_deploy.py"
 
 - id: CHG-11.2
   title: "Oleada 2 — workflows de CI/CD por tag"
@@ -382,8 +382,8 @@ la siguiente, un fallo nunca deja el servidor sin ninguna combinación válida d
     `v1.0.0`, ver Approach) — antes de eso, cerrar el puente dejaría el servidor sin ninguna
     combinación válida si algo del primer despliegue por tag falla y hay que repetirlo.
   acceptance:
-    AC-08: "pytest apps/backend/tests/tools/test_deploy.py"
-    AC-13: "pytest apps/backend/tests/tools/test_ssh_deploy.py"
+    AC-08: "uv run --project apps/backend pytest apps/backend/tests/tools/test_deploy.py"
+    AC-13: "uv run --project apps/backend pytest apps/backend/tests/tools/test_ssh_deploy.py"
 ```
 
 ## Risks and open questions
