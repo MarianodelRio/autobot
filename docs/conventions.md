@@ -27,6 +27,16 @@ Cómo se escribe el código y los tests en este repo, en lo que no comprueba ya 
 - El PR de una tarea lo abre `swfactory task publish` y puede seguir titulado `CHG-N.M: …`.
 - La persona integra con merge commit, con el CI en verde, y se borra la rama. Así el commit que `swfactory task verify` guarda como evidencia queda en la historia de `main`. Reglas completas en `AGENTS.md` («Forma de trabajo»).
 
+## Checklist: worker o tabla nueva
+
+Al añadir un worker (proceso de Procrastinate) o una tabla, hay puntos que no comprueba ningún test ni linter y que es fácil dejarse (ver CHG-10.7, que llegó a producción sin `worker-owner` en media docena de sitios). Repasa los que apliquen:
+
+- **Aislamiento.** Tabla con datos de cliente: RLS con las dos políticas (`tenant_isolation` y `readonly_all`) y, si es sensible, alta en `SENSITIVE_TABLES` (`autobot/db/grants.py`). Tabla sin RLS por diseño (configuración u operación de la plataforma, no datos de cliente): añádela a la lista de excepciones de `AGENTS.md` con su motivo. Los permisos van en `autobot/db/grants.py`, nunca solo en la migración.
+- **Purga de retención.** Si la tabla guarda algo temporal o personal (texto libre, motivos, ids de chat…), añade su borrado a `cleanup()` en `autobot/runtime/retention.py`, con una ventana de tiempo igual que las vecinas.
+- **Catálogo del panel.** Si la tabla es visible por la consola SQL (`services/catalog.py` en el panel), revisa si sus columnas de payload o texto libre deben ocultarse, como ya hace `data.table` con las de `SENSITIVE_TABLES`.
+- **Worker nuevo: scripts de despliegue.** Añádelo donde ya aparecen los demás workers en `deploy/scripts/` (`restore.sh`, `server-migrate.sh`, `install-vm.sh`) y en el `docker-compose` del despliegue.
+- **Worker nuevo: procedimientos de operación.** Actualiza `docs/procedimientos/despliegue.md`, `rotar-secretos.md`, `backups.md` y `restaurar.md`, y `docs/arquitectura/vision-general.md` y `cola-y-workers.md`, donde listan o cuentan los workers.
+
 ## Decisiones (ADR)
 
 - Van en `docs/arquitectura/adr/ADR-NNN-slug.md` (siguiente número libre, sin rellenar huecos), a partir de `plantilla.md` y en español; se añaden al índice `docs/arquitectura/adr/README.md` y al `nav` de `mkdocs.yml`. La Factory los busca ahí por `[docs.adr]` de `.factory/config.toml`; su plantilla de ADR no se usa: manda `plantilla.md`.

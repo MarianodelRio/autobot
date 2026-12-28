@@ -1,0 +1,14 @@
+{
+  "change": "CHG-13",
+  "design_digest": "sha256:ba22c02a6e5677d37031cd248334bb4532bed430d18fdf86772dd78513a44411",
+  "approved_by": "marianorio24@gmail.com",
+  "approved_at": "2026-12-28T12:43:28Z",
+  "method": "board",
+  "message": "approve CHG-13 (board)",
+  "critique": {
+    "status": "reviewed",
+    "round": "C1",
+    "verdict": "pass"
+  },
+  "confirmed_over_warning": false
+}

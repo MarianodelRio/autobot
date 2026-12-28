@@ -1,0 +1,79 @@
+change: CHG-13
+design_digest: sha256:ba22c02a6e5677d37031cd248334bb4532bed430d18fdf86772dd78513a44411
+tasks:
+- id: CHG-13.1
+  title: Completar "cinco workers" en procedimientos e incidencias (F1)
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - docs/procedimientos/traslado.md
+  - docs/procedimientos/demo.md
+  - docs/desarrollo/demo-local.md
+  - docs/procedimientos/mantenimiento.md
+  - docs/procedimientos/restaurar.md
+  - docs/incidencias/volver-atras.md
+  - deploy/scripts/deploy.sh
+  brief: 'Añade `worker-owner` a las listas/comandos explícitos de workers en traslado.md
+    (líneas
+
+    74-75, 89), demo.md (línea 51), demo-local.md (líneas 29, 48), mantenimiento.md
+    (líneas 127,
+
+    160), restaurar.md (línea 76) y volver-atras.md (línea 22, comando `logs`). En
+
+    volver-atras.md línea 9 cambia "cuatro" por "cinco" workers. En deploy.sh línea
+    201 corrige
+
+    el comentario "four since ADR-023" por "five since ADR-035" (sin tocar el código).
+    Sigue el
+
+    estilo del commit 7f18310 (CHG-10.6) para la forma de cada frase.
+
+    '
+  integrate: pr
+  acceptance:
+    AC-01: manual
+    AC-02: manual
+    AC-04: make docs-check
+- id: CHG-13.2
+  title: Completar "cinco workers" en arquitectura y referencia (F1)
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - docs/arquitectura/adr/ADR-005-vps-docker-compose.md
+  - docs/arquitectura/capacidad-y-crecimiento.md
+  - docs/referencia/variables-entorno.md
+  - docs/referencia/alertas.md
+  brief: 'ADR-005: añade ADR-035 a la línea de Estado, cambia "los cuatro workers"
+    por "los cinco
+
+    workers (..., worker-owner)" en la línea de Decisión, y corrige la suma de `mem_limit`
+    de
+
+    5,76 a 6,14 GB. capacidad-y-crecimiento.md: separa los cuatro workers de mensajería
+
+    (ADR-023) de worker-owner (ADR-035, sin tráfico de mensajería) en el resumen y
+    en "Qué
+
+    aguanta hoy", y actualiza el desglose de memoria de 8 GB a cinco workers (6.144
+    MB total).
+
+    variables-entorno.md: "cuatro"→"cinco" workers locales; añade worker-owner a
+
+    WORKER_DB_POOL_MAX (5), PYTHON_CPU_COUNT (4), SERVICE_NAME y al comando de ejemplo
+    (línea
+
+    84). alertas.md: "cuatro"→"cinco" en `container_image`; añade worker-owner a los
+    servicios
+
+    esperados. Valores reales en deploy/compose/compose.prod.yaml:262-274.
+
+    '
+  integrate: pr
+  acceptance:
+    AC-01: manual
+    AC-02: manual
+    AC-03: manual
+    AC-04: make docs-check
