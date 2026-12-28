@@ -252,9 +252,10 @@ def test_a_special_event_name_between_17_and_80_chars_keeps_loading(length: int)
 
 
 def test_holidays_subdivision_blank_becomes_none_and_is_uppercased() -> None:
-    assert configuration(holidays={"country": "ES", "subdivision": ""}).holidays.subdivision is None
+    blank = configuration(holidays={"country": "ES", "subdivision": ""})
+    assert blank.holidays is not None and blank.holidays.subdivision is None
     cfg = configuration(holidays={"country": "ES", "subdivision": "md"})
-    assert cfg.holidays.subdivision == "MD"
+    assert cfg.holidays is not None and cfg.holidays.subdivision == "MD"
 
 
 def test_service_and_special_event_names_are_trimmed() -> None:
