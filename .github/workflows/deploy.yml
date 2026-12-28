@@ -3,8 +3,8 @@ name: Deploy
 on:
   workflow_dispatch:
     inputs:
-      sha:
-        description: Full 40-character SHA of a successful main build
+      tag:
+        description: Semantic version tag (vMAJOR.MINOR.PATCH) of a release on main
         required: true
         type: string
 
@@ -25,12 +25,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Verify requested commit and published image
+          fetch-tags: true
+      - name: Verify requested tag
         env:
-          SHA: ${{ inputs.sha }}
+          TAG: ${{ inputs.tag }}
         run: |
-          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
-          git merge-base --is-ancestor "$SHA" origin/main
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git rev-parse --verify --quiet "refs/tags/$TAG^{commit}" >/dev/null
+          git merge-base --is-ancestor "refs/tags/$TAG^{commit}" origin/main
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
@@ -38,11 +40,12 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Verify published image
         env:
-          SHA: ${{ inputs.sha }}
+          TAG: ${{ inputs.tag }}
+          OWNER: ${{ github.repository_owner }}
         run: |
-          owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          docker manifest inspect "ghcr.io/$owner/autobot:$SHA" >/dev/null
-          docker manifest inspect "ghcr.io/$owner/autobot-panel:$SHA" >/dev/null
+          owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
+          docker manifest inspect "ghcr.io/$owner/autobot:$TAG" >/dev/null
+          docker manifest inspect "ghcr.io/$owner/autobot-panel:$TAG" >/dev/null
       - name: Install deploy key and pinned host
         env:
           DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -54,8 +57,8 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
       - name: Deploy
         env:
-          SHA: ${{ inputs.sha }}
+          TAG: ${{ inputs.tag }}
           HOST: ${{ secrets.DEPLOY_HOST }}
         run: |
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
-            deploy@"$HOST" "deploy/scripts/deploy.sh $SHA"
+            deploy@"$HOST" "deploy/scripts/deploy.sh $TAG"
