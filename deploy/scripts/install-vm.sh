@@ -470,7 +470,7 @@ assert r["status"] == "ok" and r["tenants"]["unreadable"] == 0' <<<"$response" 2
     failed=1
   fi
   local service
-  for service in worker-inbound worker-calendar worker-periodic worker-outbound; do
+  for service in worker-inbound worker-calendar worker-periodic worker-outbound worker-owner; do
     if [[ -n $(docker ps -q --filter "label=com.docker.compose.project=autobot" \
       --filter "label=com.docker.compose.service=$service" --filter status=running) ]]; then
       say "  [ok]    $service en marcha"
@@ -674,11 +674,11 @@ summary() {
     pending "Credenciales externas sin rellenar en $srv/.env: ${missing[*]}" \
       'Healthchecks.io (HEALTHCHECKS_PING_URL y el de backup), Sentry, el chat de avisos y los tokens de Telegram.' \
       'Edítalo como deploy y relanza el último despliegue: deploy/scripts/deploy.sh $(cat var/.deployed-sha)' \
-      '(o `docker compose` vía deploy/scripts/compose.sh up -d --no-deps web worker-inbound worker-calendar worker-periodic worker-outbound).'
+      '(o `docker compose` vía deploy/scripts/compose.sh up -d --no-deps web worker-inbound worker-calendar worker-periodic worker-outbound worker-owner).'
   fi
   if [[ -f $srv/var/google_sa.json && $(tr -d '[:space:]' <"$srv/var/google_sa.json") == '{}' ]]; then
     pending 'Google: var/google_sa.json es un marcador vacío. Sustitúyelo por la cuenta de servicio real (0600, dueño deploy)' \
-      'y comparte cada calendario con su correo; luego recrea web, worker-inbound, worker-calendar y worker-periodic.'
+      'y comparte cada calendario con su correo; luego recrea web, worker-inbound, worker-calendar, worker-periodic y worker-owner.'
   fi
   if [[ -f $srv/var/.deployed-sha ]]; then
     pending 'Panel: crea el usuario del panel (interactivo; contraseña y TOTP):' \
