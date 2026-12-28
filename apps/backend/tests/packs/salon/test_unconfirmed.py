@@ -96,7 +96,8 @@ def test_the_slot_taken_meanwhile_offers_other_hours(salon: Conversation) -> Non
         CalendarEvent("other", "Corte - Otra", "", start, start + timedelta(minutes=30))
     )
     turn = salon.resume()
-    turn.expect(text="Ese horario ya no está disponible")
+    turn.expect(text_contains="Ese horario ya no está disponible")
+    assert len(turn.replies) == 1  # a single interactive, never the "back to menu" one too
     assert "hour_10:00" not in str(turn.replies)
     assert not salon.pending
     assert salon.calendar.created == []
@@ -180,6 +181,29 @@ def test_a_move_that_cannot_be_confirmed_leaves_the_old_appointment(salon: Conve
     turn.expect(text_contains="la que tenías sigue como estaba")
     assert salon.calendar.cancelled == []
     assert salon.notifications[-1].kind == "booking_moved"
+
+
+def test_a_move_whose_wait_expires_tells_the_owner_the_real_slot(salon: Conversation) -> None:
+    """The run that asks to continue later is the very one that chose the hour, so it is
+    not yet in the saved state when the continuation starts: the expiry notice must
+    still show the real date and hour, never "fecha desconocida" (AC-06)."""
+    choose(salon)
+    salon.send("Lucía").expect(text_contains=CONFIRMED)
+    salon.send("menú")
+    salon.press("menu_move")
+    salon.press("move_appt:0")
+    salon.press("service_corte")
+    salon.press("day_2026-03-24")
+    if salon.state["step"] == "BOOK_PERIOD":
+        salon.press("period_morning")
+    salon.calendar.fail("insert_event", TransientError("offline"), times=50)
+    salon.press("hour_11:00")
+    for _ in range(len(CONTINUE_WAITS_S) - 1):
+        salon.resume()
+    salon.resume()
+    (notice,) = [n for n in salon.notifications if n.kind == "booking_moved"]
+    assert "fecha desconocida" not in notice.text
+    assert "11:00" in notice.text
 
 
 class LostThenDown(FakeCalendar):

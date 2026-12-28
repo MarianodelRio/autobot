@@ -6,15 +6,15 @@ from datetime import date, time
 from typing import Any
 
 from core.actions import ContinueLater, NotifyOwner, UpdateContact
-from core.dates import format_date_es
+from core.dates import format_date_es, format_date_es_short, weekday_es
 from core.errors import PermanentError, TransientError
-from core.limits import MAX_ID_BYTES
+from core.limits import MAX_ID_BYTES, MAX_INTERACTIVE_BODY, MAX_ROW_TITLE, utf16_len
 from core.messages import IncomingMessage
 from core.pack import PackContext, PackResult
 from core.phone import event_belongs
-from core.replies import Reply, Text
+from core.replies import Reply, Row, Text
 from core.text import fold, normalize
-from core.ui import button, buttons_msg, row
+from core.ui import button, buttons_msg, row, trunc
 from packs.salon import booking
 from packs.salon import interactive as ui
 from packs.salon.config import SalonConfig
@@ -58,11 +58,28 @@ _CHOICE_STEPS = frozenset(
         "CANCEL_CONFIRM",
     }
 )
+# Choice steps shown as buttons, not a list: their free-text hint says "pulsa", not "lista".
+_BUTTON_STEPS = frozenset({"BOOK_PERIOD", "CANCEL_CONFIRM"})
 
 
 def clean_name(raw: str) -> str:
     """The name as it will be stored: no markup characters or line breaks, one space."""
     return " ".join(re.sub(r"[*_`~\r\n\t]", " ", raw).split())
+
+
+def _page(value: str, prefix: str) -> int | None:
+    """The page number after `prefix` (e.g. `"days_page:"`), or `None` for a
+    malformed payload (not a plain, bounded decimal): never raises `ValueError`."""
+    raw = value.removeprefix(prefix)
+    return int(raw) if raw.isdecimal() and len(raw) <= 4 else None
+
+
+def _day_row(d: date) -> Row:
+    """A day's row, with the long Spanish label ('Lunes 23 de marzo') unless it would
+    be truncated mid-word (over 24 UTF-16 units): then the abbreviated form fits."""
+    long = format_date_es(d).capitalize()
+    label = long if utf16_len(long) <= MAX_ROW_TITLE else format_date_es_short(d).capitalize()
+    return row(f"day_{d.isoformat()}", label)
 
 
 class Turn:
@@ -97,10 +114,8 @@ class Turn:
         if not self.state.get("days"):
             text = f"{self.cfg.texts.no_days}\n📞 {self.cfg.contact_phone}"
             return self.result(ui.back(text), reset=True)
-        rows = [
-            row(f"day_{d}", format_date_es(date.fromisoformat(d)).capitalize())
-            for d in self.state["days"]
-        ]
+        self.state["day_page"] = page
+        rows = [_day_row(date.fromisoformat(d)) for d in self.state["days"]]
         return self.result(
             ui.listing("Selecciona el día para tu cita:", rows, page=page, prefix="days_page")
         )
@@ -143,7 +158,10 @@ class Turn:
             )
         selected = morning if period == "morning" else afternoon if period == "afternoon" else slots
         self.state.update(
-            step="BOOK_HOUR", slots=[s.strftime("%H:%M") for s in selected], period=period
+            step="BOOK_HOUR",
+            slots=[s.strftime("%H:%M") for s in selected],
+            period=period,
+            hour_page=page,
         )
         rows = [row(f"hour_{s:%H:%M}", f"🕒 {s:%H:%M}") for s in selected]
         return self.result(
@@ -175,16 +193,29 @@ class Turn:
                 "step": f"{mode.upper()}_SELECT",
                 "appointments": [e.gcal_id for e in events],
                 "appointment_labels": [f"{e.start:%d/%m/%Y %H:%M}" for e in events],
+                "appointment_details": [self._appointment_detail(e) for e in events],
             }
         if not self.state["appointments"]:
             return self.result(ui.back(self.cfg.texts.no_bookings), reset=True)
+        self.state["select_page"] = page
+        labels = self.state["appointment_labels"]
+        details = self.state.get("appointment_details", [])
         rows = [
-            row(f"{mode}_appt:{i}", label)
-            for i, label in enumerate(self.state["appointment_labels"])
+            row(f"{mode}_appt:{i}", label, details[i] if i < len(details) else None)
+            for i, label in enumerate(labels)
         ]
         return self.result(
             ui.listing("¿Qué cita quieres elegir?", rows, page=page, prefix=f"{mode}_page")
         )
+
+    def _appointment_detail(self, event: Any) -> str:
+        """Service and weekday shown next to an appointment in the move/cancel list,
+        e.g. 'Corte de pelo · martes'."""
+        service_key, _ = parse_service_title(
+            event.summary, {k: s.name for k, s in self.cfg.services.items()}
+        )
+        service_name = self.cfg.services[service_key].name if service_key else "Cita"
+        return f"{service_name} · {weekday_es(event.start.date())}"
 
     def cancel(self, gcal_id: str) -> PackResult:
         if self.ctx.effects is None:
@@ -247,6 +278,9 @@ class Turn:
         event = booking.calendar(self.ctx).get_event(gcal_id)
         if not self.owns(event):
             return self.result(ui.back(self.cfg.texts.missing), reset=True)
+        assert event is not None
+        if event.start < self.ctx.clock.now():
+            return self.result(ui.back(self.cfg.texts.past_booking), reset=True)
         booking.calendar(self.ctx).patch_description(gcal_id, {"Estado": "confirmada"})
         return self.result(ui.back(self.cfg.texts.confirmed), reset=True)
 
@@ -259,6 +293,14 @@ class Turn:
                 source = booking.calendar(self.ctx).get_event(moving)
                 if source is not None and not self.owns(source):
                     return self.result(ui.back(self.cfg.texts.missing), reset=True)
+                if source is not None and source.start < self.ctx.clock.now():
+                    return self.result(ui.back(self.cfg.texts.past_booking), reset=True)
+                if source is not None and (source.start.date(), source.start.time()) == (day, slot):
+                    # The exact slot it already occupies: `hours()` excludes it, but a
+                    # stale button could still send it here.
+                    result = self.hours(refresh=True)
+                    result.replies.insert(0, Text(self.cfg.texts.move_same_slot))
+                    return result
                 if (
                     source is None
                     and booking.calendar(self.ctx).get_event(booking.event_id(self.ctx, "move"))
@@ -277,7 +319,7 @@ class Turn:
             )
         except booking.SlotTaken:
             result = self.hours(refresh=True)
-            result.replies.insert(0, ui.back(self.cfg.texts.slot_taken))
+            result.replies.insert(0, Text(self.cfg.texts.slot_taken))
             return result
         except TransientError:
             if not self.ctx.last_attempt:
@@ -363,7 +405,8 @@ class Turn:
         if step in _CHOICE_STEPS:
             # Not a menu word: keep the contact's progress and show the step again.
             result = self._redisplay()
-            result.replies.insert(0, Text(self.cfg.texts.list_hint))
+            hint = self.cfg.texts.button_hint if step in _BUTTON_STEPS else self.cfg.texts.list_hint
+            result.replies.insert(0, Text(hint))
             return result
         return self.menu()
 
@@ -398,7 +441,8 @@ class Turn:
     def _on_select(self, message: IncomingMessage, value: str) -> PackResult:
         mode = "cancel" if self.state["step"] == "CANCEL_SELECT" else "move"
         if value.startswith(f"{mode}_page:"):
-            return self.appointments(mode, int(value.rsplit(":", 1)[1]), refresh=False)
+            page = _page(value, f"{mode}_page:")
+            return self.appointments(mode, page, refresh=False) if page is not None else self.menu()
         if not value.startswith(f"{mode}_appt:"):
             return self.menu()
         raw_index = value.rsplit(":", 1)[1]
@@ -423,8 +467,14 @@ class Turn:
         _, title_name = parse_service_title(
             source.summary, {k: s.name for k, s in self.cfg.services.items()}
         )
+        day = source.start.date()
+        # A move only takes the "event" mode when the appointment's own hour only
+        # exists because of the special event (outside, or on a day closed in, the
+        # normal opening hours): otherwise it moves like any other, to any open day.
         in_event = (
-            source.start.date() in self.cfg.special_event.days and self.cfg.special_event.active
+            self.cfg.special_event.active
+            and day in self.cfg.special_event.days
+            and not self.cfg.in_normal_hours(day, source.start.time())
         )
         self.state = {
             "step": "BOOK_SERVICE",
@@ -439,7 +489,12 @@ class Turn:
             or source.summary
             or "Cliente",
         }
-        return self.result(ui.services(self.cfg))
+        result = self.result(ui.services(self.cfg))
+        result.replies.insert(
+            0,
+            Text(f"📦 Vas a mover tu cita del {format_date_es(day)} a las {source.start:%H:%M}."),
+        )
+        return result
 
     def _on_cancel_confirm(self, message: IncomingMessage, value: str) -> PackResult:
         if value == "cancel_yes" and isinstance(self.state.get("target"), str):
@@ -459,7 +514,8 @@ class Turn:
 
     def _on_day(self, message: IncomingMessage, value: str) -> PackResult:
         if value.startswith("days_page:"):
-            return self.days(int(value.split(":")[1]))
+            page = _page(value, "days_page:")
+            return self.days(page) if page is not None else self.menu()
         day = value.removeprefix("day_")
         if day not in self.state.get("days", []):
             return self.menu()
@@ -482,7 +538,10 @@ class Turn:
         if value == "back_to_day":
             return self.days(refresh=True)
         if value.startswith("hours_page:"):
-            return self.hours(period=self.state.get("period"), page=int(value.split(":")[1]))
+            page = _page(value, "hours_page:")
+            if page is None:
+                return self.menu()
+            return self.hours(period=self.state.get("period"), page=page)
         slot = value.removeprefix("hour_")
         if slot not in self.state.get("slots", []):
             return self.menu()
@@ -492,8 +551,13 @@ class Turn:
         return self._name_prompt()
 
     def _known_name(self) -> str | None:
+        """The contact's saved display name, offered as "Usar <nombre>" — never an
+        escape word: a channel profile name can be anything, including one of those,
+        and offering it as a name would let a tap silently leave the booking."""
         assert self.ctx.contact is not None
         known = clean_name(self.ctx.contact.display_name or "")
+        if normalize(known) in _ESCAPE_WORDS:
+            return None
         return known if self._name_problem(known) is None else None
 
     @staticmethod
@@ -508,9 +572,10 @@ class Turn:
 
     def _name_prompt(self, notice: str | None = None) -> PackResult:
         text = self.cfg.texts.name_prompt
-        return self.result(
-            ui.name_prompt(f"{notice}\n\n{text}" if notice else text, self._known_name())
-        )
+        # `notice` and `name_prompt` are each up to 512 chars (SalonTexts): together they
+        # can pass MAX_INTERACTIVE_BODY, so the combined body is cut, never the button.
+        body = trunc(f"{notice}\n\n{text}" if notice else text, MAX_INTERACTIVE_BODY)
+        return self.result(ui.name_prompt(body, self._known_name()))
 
     def _on_name(self, message: IncomingMessage, value: str) -> PackResult:
         if value == "use_name":
@@ -537,15 +602,16 @@ class Turn:
         if step == "BOOK_SERVICE":
             return self.result(ui.services(self.cfg))
         if step == "BOOK_DAY":
-            return self.days()
+            return self.days(self.state.get("day_page", 0))
         if step == "BOOK_PERIOD":
             return self.hours()
         if step == "BOOK_HOUR":
-            return self.hours(period=self.state.get("period"))
+            return self.hours(period=self.state.get("period"), page=self.state.get("hour_page", 0))
         if step == "BOOK_NAME":
             return self._name_prompt()
         if step in ("MOVE_SELECT", "CANCEL_SELECT"):
-            return self.appointments(step.removesuffix("_SELECT").lower(), refresh=False)
+            mode = step.removesuffix("_SELECT").lower()
+            return self.appointments(mode, self.state.get("select_page", 0), refresh=False)
         if step == "CANCEL_CONFIRM":
             return self.result(ui.confirm_cancel(self.state["label"]))
         return self.menu()

@@ -24,6 +24,7 @@ class SalonTexts(BaseModel):
         "No puedo leer audios, imágenes ni stickers 🙂 Usa las opciones o escribe *menú*."
     )
     list_hint: str = "Elige una opción de la lista o escribe *menú*."
+    button_hint: str = "Elige una opción pulsando un botón o escribe *menú*."
     past_booking: str = "Esa cita ya ha pasado, así que no se puede cambiar ni cancelar."
     cancel_kept: str = "Perfecto, tu cita sigue en pie ✅"
     slot_taken: str = "Ese horario ya no está disponible"
@@ -32,6 +33,7 @@ class SalonTexts(BaseModel):
     missing: str = "No se encontró esa cita."
     confirmed: str = "¡Tu cita está confirmada! ✅"
     moved: str = "Tu cita ha sido movida ✅"
+    move_same_slot: str = "Ya tienes la cita a esa hora. Elige otra para moverla."
     booking_confirming: str = (
         "⏳ Estoy confirmando tu cita. Está tardando un poco más de lo normal: "
         "te escribo en unos minutos. No hace falta que la pidas otra vez."
@@ -78,9 +80,17 @@ def owner_notice(title: str, name: str, detail: str) -> str:
     return f"*{title}*\n{name} — {detail}"
 
 
+def format_price_es(price: Decimal) -> str:
+    """'15 €' with no decimals, '15,50 €' otherwise (comma, always two): the Spanish
+    convention, used wherever a service's price is shown."""
+    if price == price.to_integral_value():
+        return f"{int(price)} €"
+    return f"{price:.2f} €".replace(".", ",")
+
+
 def booking_text(prefix: str, service_name: str, price: Decimal | None, at: datetime) -> str:
-    cost = f" — {price:g}€" if price is not None else ""
+    cost = f" — {format_price_es(price)}" if price is not None else ""
     return (
         f"{prefix}\n\n✂️ {service_name}{cost}\n"
-        f"📅 {format_date_es(at.date()).capitalize()}\n🕒 {at:%H:%M}\n\n¡Te esperamos! 💈"
+        f"📅 {format_date_es(at.date()).capitalize()}\n🕒 {at:%H:%M}\n\n¡Te esperamos!"
     )

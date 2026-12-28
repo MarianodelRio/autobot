@@ -10,10 +10,12 @@ from core.dates import (
     WEEKDAY_LABEL,
     WEEKDAYS_ES,
     format_date_es,
+    format_date_es_short,
     minutes_of,
     parse_hhmm,
     weekday_es,
 )
+from core.limits import MAX_ROW_TITLE, utf16_len
 
 
 class TestFormatDateEs:
@@ -56,3 +58,15 @@ def test_parse_hhmm_and_minutes_of() -> None:
 def test_parse_hhmm_rejects_garbage() -> None:
     with pytest.raises(ValueError):
         parse_hhmm("930")
+
+
+class TestFormatDateEsShort:
+    def test_miercoles_septiembre(self) -> None:
+        # The long form ('miércoles 23 de septiembre') would not fit a 24-unit row
+        # title without cutting "septiembre" mid-word (AC-07).
+        assert format_date_es_short(date(2026, 9, 23)) == "mié 23 sep"
+
+    def test_always_fits_a_row_title(self) -> None:
+        for day in range(1, 29):
+            for month in range(1, 13):
+                assert utf16_len(format_date_es_short(date(2026, month, day))) <= MAX_ROW_TITLE

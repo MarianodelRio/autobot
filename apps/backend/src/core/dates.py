@@ -19,6 +19,21 @@ WEEKDAY_LABEL: Mapping[str, str] = {
 }
 
 WEEKDAYS_ES = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+WEEKDAYS_ES_SHORT = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
+MONTHS_ES_SHORT = (
+    "ene",
+    "feb",
+    "mar",
+    "abr",
+    "may",
+    "jun",
+    "jul",
+    "ago",
+    "sep",
+    "oct",
+    "nov",
+    "dic",
+)
 MONTHS_ES = (
     "enero",
     "febrero",
@@ -44,6 +59,12 @@ def weekday_es(d: date) -> str:
 def format_date_es(d: date) -> str:
     """'lunes 23 de marzo' (callers capitalize it when it starts a line)."""
     return f"{weekday_es(d)} {d.day} de {MONTHS_ES[d.month - 1]}"
+
+
+def format_date_es_short(d: date) -> str:
+    """'lun 23 mar': abbreviated form that always fits a row title (24 UTF-16 units),
+    for a day whose `format_date_es` would otherwise be truncated mid-word."""
+    return f"{WEEKDAYS_ES_SHORT[d.weekday()]} {d.day} {MONTHS_ES_SHORT[d.month - 1]}"
 
 
 def parse_hhmm(value: str) -> time:

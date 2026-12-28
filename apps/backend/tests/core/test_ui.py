@@ -121,3 +121,49 @@ class TestPaginate:
     def test_result_is_a_list_reply_row(self) -> None:
         msg = list_msg("x", "Ver", [section(None, paginate(items(2), 0, more_id="m", back_id="b"))])
         assert isinstance(msg, List)
+
+
+class TestPaginateBidirectional:
+    def test_first_page_has_no_prev(self) -> None:
+        rows = paginate(items(20), 0, more_id="more", back_id="back", prev_id="prev")
+        assert "prev" not in [r.id for r in rows]
+        assert [r.id for r in rows] == [*(f"loc:{i}" for i in range(1, 8)), "more", "back"]
+
+    def test_middle_page_has_both_prev_and_more(self) -> None:
+        rows = paginate(items(20), 1, more_id="more", back_id="back", prev_id="prev")
+        assert [r.id for r in rows][0] == "prev"
+        assert [r.id for r in rows][-2] == "more"
+        assert len(rows) <= 10
+
+    def test_last_page_has_prev_but_no_more(self) -> None:
+        rows = paginate(items(20), 2, more_id="more", back_id="back", prev_id="prev")
+        assert [r.id for r in rows][0] == "prev"
+        assert "more" not in [r.id for r in rows]
+
+    def test_per_page_defaults_to_seven_with_prev_id(self) -> None:
+        rows = paginate(items(7), 0, more_id="more", back_id="back", prev_id="prev")
+        # 7 items fit exactly: no "more" on the first page either.
+        assert [r.id for r in rows] == [*(f"loc:{i}" for i in range(1, 8)), "back"]
+
+    def test_pages_lose_or_repeat_nothing_going_forward_and_back(self) -> None:
+        all_items = items(22)
+        forward = [
+            r
+            for page in range(4)
+            for r in paginate(all_items, page, more_id="more", back_id="back", prev_id="prev")
+            if r.id not in ("more", "back", "prev")
+        ]
+        assert forward == all_items
+        backward = [
+            r
+            for page in reversed(range(4))
+            for r in paginate(all_items, page, more_id="more", back_id="back", prev_id="prev")
+            if r.id not in ("more", "back", "prev")
+        ]
+        assert sorted(backward, key=all_items.index) == all_items
+
+    def test_every_page_still_fits_a_list(self) -> None:
+        for page in range(4):
+            rows = paginate(items(22), page, more_id="more", back_id="back", prev_id="prev")
+            assert len(rows) <= 10
+            list_msg("Elige", "Ver", [section("S", rows)])
