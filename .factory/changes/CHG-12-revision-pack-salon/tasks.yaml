@@ -1,0 +1,255 @@
+change: CHG-12
+design_digest: sha256:87f24db571a87007ef067fb3462393bce1e7d538634be79116b303d1adba1dc3
+tasks:
+- id: CHG-12.1
+  title: Motor de calendario, huecos, zona horaria y parser de salon
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/core/phone.py
+  - apps/backend/src/integrations/google_calendar/client.py
+  - apps/backend/src/packs/salon/ports.py
+  - apps/backend/src/packs/salon/testing.py
+  - apps/backend/src/packs/salon/parser.py
+  - apps/backend/src/packs/salon/slots.py
+  - apps/backend/src/packs/salon/booking.py
+  - apps/backend/tests/core/test_phone.py
+  - apps/backend/tests/contract/test_google_calendar.py
+  - apps/backend/tests/packs/salon/test_parser.py
+  - apps/backend/tests/packs/salon/test_slots.py
+  - apps/backend/tests/packs/salon/test_booking.py
+  brief: 'Corrige teléfono multilínea, parser [CFG] HORARIO, Google Calendar, fusión
+    de tramos, DST y
+
+    citas de evento desactivado, y añade calendar_timezone() -> str | None a CalendarPort,
+
+    CalendarClient y FakeCalendar (para que CHG-12.3 lo consuma). Lee primero core/phone.py,
+
+    packs/salon/ports.py, testing.py, parser.py, slots.py, booking.py y client.py.
+    En parse_cfg
+
+    devuelve ("hours", tuple[tuple[str, str], ...]) o ("closed", ()) (si todos los
+    rangos son
+
+    inválidos cierra el día con warning sin reabrir horario normal; si mezcla válidos
+    e inválidos
+
+    conserva los válidos con warning). Fusiona tramos en slots.py sin tocar config.py.
+
+    '
+  integrate: pr
+  acceptance:
+    AC-01: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/core/test_phone.py tests/packs/salon/test_parser.py'
+    AC-02: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/packs/salon/test_parser.py tests/packs/salon/test_slots.py'
+    AC-03: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/contract/test_google_calendar.py'
+    AC-04: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/packs/salon/test_slots.py tests/packs/salon/test_booking.py'
+- id: CHG-12.2
+  title: Conversación, configuración, continuaciones y UX de salon
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/core/ui.py
+  - apps/backend/src/core/dates.py
+  - apps/backend/src/packs/salon/config.py
+  - apps/backend/src/packs/salon/conversation.py
+  - apps/backend/src/packs/salon/interactive.py
+  - apps/backend/src/packs/salon/messages.py
+  - apps/backend/src/packs/salon/continuation.py
+  - apps/backend/tests/core/test_ui.py
+  - apps/backend/tests/core/test_dates.py
+  - apps/backend/tests/packs/salon/test_config.py
+  - apps/backend/tests/packs/salon/test_salon_channels.py
+  - apps/backend/tests/packs/salon/test_salon_hardening.py
+  - apps/backend/tests/packs/salon/test_unconfirmed.py
+  - apps/backend/tests/packs/salon/test_management.py
+  brief: 'Corrige bugs de máquina de estados, compatibilidad/etiquetas de SalonConfig,
+    timeout al mover y
+
+    UX acordada. Lee primero conversation.py, interactive.py, messages.py, config.py,
+    continuation.py,
+
+    core/ui.py y core/dates.py. Usa la regla única de modo evento en _select_appointment
+    (en evento
+
+    solo si la hora cae fuera de las franjas normales del día), fallback hour_ en
+    continuation.expired,
+
+    per_page=7 constante en paginate cuando se pasa prev_id, y mantén SalonConfig
+    tolerante en carga
+
+    (C-04: SpecialEvent.name sigue admitiendo hasta 80 chars al cargar). No toques
+    booking.py ni slots.py.
+
+    '
+  integrate: pr
+  acceptance:
+    AC-05: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/packs/salon/test_salon_hardening.py tests/packs/salon/test_salon_channels.py'
+    AC-06: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/packs/salon/test_salon_hardening.py tests/packs/salon/test_unconfirmed.py'
+    AC-07: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/packs/salon/test_config.py tests/core/test_dates.py tests/packs/salon/test_salon_hardening.py'
+    AC-08: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/core/test_ui.py tests/packs/salon/test_salon_channels.py
+      tests/packs/salon/test_management.py'
+- id: CHG-12.3
+  title: Barrido proactivo, resumen mensual y salud bloqueante
+  depends_on:
+  - CHG-12.1
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/packs/salon/sweep.py
+  - apps/backend/src/packs/salon/summary.py
+  - apps/backend/src/packs/salon/health.py
+  - apps/backend/src/core/pack.py
+  - apps/backend/src/autobot/runtime/summary.py
+  - apps/backend/src/autobot/ops/health.py
+  - apps/backend/src/autobot/ops/check.py
+  - apps/backend/src/autobot/tenancy/activation.py
+  - docs/referencia/alertas.md
+  - apps/backend/tests/packs/salon/test_sweep.py
+  - apps/backend/tests/packs/salon/test_salon_sweep.py
+  - apps/backend/tests/packs/salon/test_summary.py
+  - apps/backend/tests/platform/runtime/test_summary.py
+  - apps/backend/tests/platform/channels/test_channel_health.py
+  - apps/backend/tests/platform/tenancy/test_activation.py
+  - apps/backend/tests/repo/test_docs_coherence.py
+  brief: 'Corrige sweep.py (con reminders_enabled, suprimir confirmacion_cita en el
+    primer barrido y los
+
+    siguientes solo cuando la cita manual se creó en [reminder_window_hours[0]+0.25,
+    [1]],
+
+    manteniendo confirmación para citas creadas con menos antelación como 10 h; ventana
+    dinámica
+
+    hasta 90d o reminder_window_hours[1]; _not_after en _reminder; sanear nombre y
+    día en minúscula),
+
+    summary.py (zona local en month_to_date, borde start==end y filtro cancelled)
+    y salud bloqueante
+
+    (check_access primero para calendar_unavailable, luego check_write_access para
+    calendar_read_only
+
+    o calendar_unavailable, aviso calendar_timezone_mismatch con calendar_timezone()
+    de CHG-12.1,
+
+    revisar HEALTH_BUDGET_S en ops/check.py, components en Meta y docs/referencia/alertas.md).
+    Mantén
+
+    compatibilidad de firma de whatsapp_template_statuses con setup.py hasta CHG-12.4.
+
+    '
+  integrate: pr
+  acceptance:
+    AC-09: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/packs/salon/test_sweep.py tests/packs/salon/test_salon_sweep.py'
+    AC-10: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/packs/salon/test_summary.py tests/platform/runtime/test_summary.py'
+    AC-11: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/channels/test_channel_health.py tests/platform/tenancy/test_activation.py
+      tests/repo/test_docs_coherence.py'
+- id: CHG-12.4
+  title: Plantilla de alta, panel y documentación operativa de salon
+  depends_on:
+  - CHG-12.1
+  - CHG-12.2
+  - CHG-12.3
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/packs/salon/template/document.yaml
+  - apps/backend/src/packs/salon/pack.py
+  - apps/backend/src/autobot/management/commands/seed_demos.py
+  - apps/backend/src/autobot/panel/services/forms.py
+  - apps/backend/src/autobot/panel/services/setup.py
+  - apps/backend/src/autobot/panel/routers/packs.py
+  - apps/backend/tests/packs/salon/test_demo_tenant.py
+  - apps/backend/tests/platform/panel/test_forms.py
+  - apps/backend/tests/platform/panel/test_packs.py
+  - apps/backend/tests/platform/panel/test_setup.py
+  - apps/panel/src/features/onboarding/**
+  - apps/panel/src/features/tenants/config/**
+  - apps/panel/src/lib/api/**
+  - apps/panel/openapi.json
+  - docs/referencia/packs/salon.md
+  - docs/referencia/api-panel.md
+  - docs/procedimientos/alta-baja-negocio.md
+  - docs/procedimientos/alta-whatsapp-meta.md
+  - docs/arquitectura/bot-de-duenos.md
+  brief: 'Limpia template/document.yaml a defaults reales (reminder_window_hours [23,
+    25], subdivision null)
+
+    manteniendo [0, 2] en seed_demos.py para la demo. Arregla _merge_nullable en forms.py
+    (aplanar
+
+    $defs antes de resolver $ref), expón blank_fields en /packs/{pack}/template y
+    úsalo en
+
+    onboarding-page.tsx para no mostrar manual_confirmations_since. Mejora ServicesField
+    (maxLength 24
+
+    y duración), setup.py (privacy ok, pistas en español en _check_calendar, validar
+    components en
+
+    _check_templates) y actualiza docs/ (salon.md, alta-baja-negocio.md, alta-whatsapp-meta.md,
+
+    bot-de-duenos.md). Ejecuta `make api` tras cambiar PackTemplateOut.
+
+    '
+  integrate: pr
+  acceptance:
+    AC-12: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/panel/test_forms.py tests/platform/panel/test_packs.py
+      tests/packs/salon/test_demo_tenant.py && pnpm -C ../../apps/panel test --run
+      src/features/onboarding/onboarding-page.test.tsx'
+    AC-13: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/panel/test_setup.py && pnpm -C ../../apps/panel
+      test --run src/features/tenants/config/config.test.tsx && cd ../.. && make build'
+- id: CHG-12.5
+  title: Verificación integral de extremo a extremo del alta y uso de salon
+  depends_on:
+  - CHG-12.1
+  - CHG-12.2
+  - CHG-12.3
+  - CHG-12.4
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/tests/packs/salon/test_salon_e2e_onboarding.py
+  brief: 'Crea un test de integración de extremo a extremo que una las piezas reales
+    de plataforma y pack
+
+    salon (simulando solo Google Calendar y Meta) para demostrar el alta y operación
+    de una
+
+    peluquería real: creación desde plantilla saneada, bloqueo de activación con Calendar
+    solo
+
+    lectura y paso a verde con escritura y plantillas válidas, reserva con paginación
+    bidireccional
+
+    y [CFG] HORARIO partido, recuperación de SlotTaken, movimiento con timeout de
+    continuación y
+
+    aviso al dueño con fecha/hora real, barrido sobre cita manual multilínea sin doble
+    aviso en dos
+
+    pasadas consecutivas y resumen mensual en cambio de día local. Lee antes test_unconfirmed.py
+    y
+
+    test_salon_sweep.py.
+
+    '
+  integrate: pr
+  acceptance:
+    AC-14: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/packs/salon/test_salon_e2e_onboarding.py'

@@ -1,17 +1,43 @@
 """The dataset library (ADR-013): versioned, tenant-independent datasets, copied
 (never referenced) into a tenant's own `TenantDatasetVersion`."""
 
+import threading
+from datetime import date
 from typing import Any
 
 import pytest
+import yaml
+from django.db import connections
 
+from autobot.owner import actions
 from autobot.tenancy import dataset_library, store
+from autobot.tenancy.models import OwnerBoundedChange, Tenant, TenantDatasetVersion
 from autobot.tenancy.registry import source_from_dir
+from autobot.tenancy.store import datasets as store_datasets
 from packs.registry import PACKS as REGISTERED
 from tests.helpers.integration import tg_tenant
 from tests.platform.tenancy.helpers import PACKS
 
 pytestmark = pytest.mark.django_db(transaction=True, databases=["default", "owner"])
+
+# `posadas-cordoba` sirve el pueblo `posadas` del dataset demo real
+# (`packs/bus/template/datasets/timetable`); `10/01/2027` cae dentro de la
+# vigencia de su calendario (01/01/2026 - 31/08/2027).
+UNA_FECHA = date(2027, 1, 10)
+
+
+def especial_anular_posadas(nombre: str) -> str:
+    return yaml.safe_dump(
+        {
+            "nombre": nombre,
+            "fechas": [UNA_FECHA.strftime("%d/%m/%Y")],
+            "resto": "habitual",
+            "lineas": {"posadas-cordoba": "sin_servicio"},
+        },
+        allow_unicode=True,
+        sort_keys=False,
+    )
+
 
 TOWNS = ["Posadas", "Córdoba"]
 
@@ -264,6 +290,153 @@ def test_apply_to_tenant_reports_no_change_without_creating_a_version() -> None:
         "clientew", "timetable", pack="bus", name="w", version=None, actor="user", comment=""
     )
     assert result is None
+
+
+def test_apply_to_tenant_bloquea_con_cambios_activos() -> None:
+    files = bus_files()
+    v1 = dataset_library.push(
+        pack="bus",
+        dataset="timetable",
+        name="conflicto",
+        files=files,
+        author="a",
+        comment="",
+        base_sha=None,
+    )
+    assert v1 is not None
+    template = bus_template()
+    doc = tg_tenant("clienteconflicto", pack="bus", config=template.document["config"])
+    store.create_tenant(
+        document=doc,
+        datasets={"timetable": v1.files},
+        dataset_origins={"timetable": dataset_library.origin(v1)},
+        actor="user",
+        comment="x",
+    )
+    tenant = Tenant.objects.using("owner").get(slug="clienteconflicto")
+    OwnerBoundedChange.objects.using("owner").create(
+        tenant=tenant,
+        pack="bus",
+        action="anular",
+        target="posadas",
+        date=UNA_FECHA,
+        reason="Fiesta local",
+        special_id="dueno-anular-posadas-20270110",
+        dataset="timetable",
+        path="especiales/dueno-anular-posadas-20270110.yaml",
+        dataset_version=1,
+    )
+    changed = {**files, "note.txt": "cambio"}
+    v2 = dataset_library.push(
+        pack="bus",
+        dataset="timetable",
+        name="conflicto",
+        files=changed,
+        author="a",
+        comment="v2",
+        base_sha=v1.sha256,
+    )
+    assert v2 is not None
+
+    with pytest.raises(dataset_library.LibraryError):
+        dataset_library.apply_to_tenant(
+            "clienteconflicto",
+            "timetable",
+            pack="bus",
+            name="conflicto",
+            version=None,
+            actor="user",
+            comment="",
+        )
+
+    latest = (
+        TenantDatasetVersion.objects.using("owner")
+        .filter(tenant=tenant, name="timetable")
+        .order_by("-version")
+        .first()
+    )
+    assert latest is not None and latest.version == 1
+
+
+def test_apply_to_tenant_carrera_con_cambio_acotado(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AC-05: un `actions.apply` que ya tiene el lock de `validate.lock()` gana la
+    carrera; `apply_to_tenant`, que espera ese mismo lock, ve el `OwnerBoundedChange`
+    ya activo cuando por fin lo adquiere y no deja un dataset sin su fichero."""
+    files = bus_files()
+    v1 = dataset_library.push(
+        pack="bus",
+        dataset="timetable",
+        name="carrera-lib",
+        files=files,
+        author="a",
+        comment="",
+        base_sha=None,
+    )
+    assert v1 is not None
+    template = bus_template()
+    doc = tg_tenant("clientecarrera", pack="bus", config=template.document["config"])
+    store.create_tenant(
+        document=doc,
+        datasets={"timetable": v1.files},
+        dataset_origins={"timetable": dataset_library.origin(v1)},
+        actor="user",
+        comment="x",
+    )
+    tenant = Tenant.objects.using("owner").get(slug="clientecarrera")
+
+    holder_ready, release = threading.Event(), threading.Event()
+    original_latest_version = store_datasets.latest_version
+
+    def paused_latest_version(tenant_id: Any, name: str) -> Any:
+        result = original_latest_version(tenant_id, name)
+        holder_ready.set()
+        release.wait(5)
+        return result
+
+    monkeypatch.setattr(actions, "latest_version", paused_latest_version)
+
+    contenido = especial_anular_posadas("Fiesta local")
+
+    def apply_change() -> None:
+        actions.apply(
+            tenant,
+            pack="bus",
+            action="anular",
+            target="posadas",
+            fecha=UNA_FECHA,
+            reason="Fiesta local",
+            special_id="dueno-anular-posadas-20270110",
+            dataset="timetable",
+            path="especiales/dueno-anular-posadas-20270110.yaml",
+            content=contenido,
+        )
+        connections.close_all()
+
+    thread = threading.Thread(target=apply_change)
+    thread.start()
+    holder_ready.wait(5)
+    threading.Timer(0.3, release.set).start()
+    with pytest.raises(dataset_library.LibraryError):
+        dataset_library.apply_to_tenant(
+            "clientecarrera",
+            "timetable",
+            pack="bus",
+            name="carrera-lib",
+            version=None,
+            actor="user",
+            comment="",
+        )
+    thread.join()
+
+    change = OwnerBoundedChange.objects.using("owner").get(tenant=tenant, reverted_at__isnull=True)
+    version = (
+        TenantDatasetVersion.objects.using("owner")
+        .filter(tenant=tenant, name="timetable")
+        .order_by("-version")
+        .first()
+    )
+    assert version is not None
+    assert version.files.get(change.path) == contenido
 
 
 def test_push_race_on_the_unique_version_becomes_a_clean_library_error(
