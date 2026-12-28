@@ -14,7 +14,7 @@ MAX_CHARS = 40_000
 
 
 def header(now: datetime, note: str | None = None) -> str:
-    release = settings.RELEASE_SHA[:12] or "desconocida"
+    release = settings.RELEASE_SHA or "desconocida"
     generated = now.astimezone(MADRID).strftime("%Y-%m-%d %H:%M:%S %Z")
     line = f"PRODUCCIÓN · release {release} · generado {generated}"
     return line if note is None else f"{line} · {note}"
