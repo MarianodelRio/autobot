@@ -97,8 +97,13 @@ def send_notification(tenant_id: UUID, notification_id: UUID, *, attempts: int =
         owner = tenant.document.owner
         # owner.notify only gates per-event notices; the summary has its own toggle
         # (owner.summary_monthly), already checked when send_owner_summary created this
-        # row.
-        allowed = (row.kind == OWNER_SUMMARY_KIND or row.kind in owner.notify) if owner else False
+        # row. `OWNER_CHANGE_FAILED_KIND` is the answer to an explicit action of the
+        # owner's, not an optional business alert, so it is not gated either (F1).
+        allowed = (
+            (row.kind in (OWNER_SUMMARY_KIND, OWNER_CHANGE_FAILED_KIND) or row.kind in owner.notify)
+            if owner
+            else False
+        )
         chat = links.owner_chat(tenant_id) if allowed else None
         if allowed and chat is None and bot_secrets() is not None:
             # The owner has not linked a chat (yet): keep the notice; `release_held` queues
@@ -143,6 +148,36 @@ def send_notification(tenant_id: UUID, notification_id: UUID, *, attempts: int =
         raise SendRetry(min(wait_s, max(remaining, 1.0)))
     if not isinstance(outcome, Sent):
         log.warning("notification %s failed (%s)", row.id, type(outcome).__name__)
+
+
+# Not gated by `owner.notify` (see `send_notification`): it answers an explicit action of
+# the owner's, not an optional business alert (F1, ADR-035).
+OWNER_CHANGE_FAILED_KIND = "owner_change_failed"
+
+
+def notify_owner_change_failed(tenant_id: UUID, request_id: UUID, reason: str) -> None:
+    """Queue the notice `owner.worker.process_request` sends when it gives up on an
+    `OwnerChangeRequest` (definitive validation error or `OWNER_CHANGE_RETRY` exhausted):
+    one per request (`idem_key`), never the internal exception text, only a short, generic
+    `reason`."""
+    idem_key = f"owner_change_failed:{request_id}"
+    text = f"⚠️ El cambio que pediste no se pudo aplicar: {reason}."
+    with tenant_tx(tenant_id):
+        row = Notification(
+            tenant_id=tenant_id,
+            idem_key=idem_key,
+            audience=Notification.Audience.OWNER,
+            kind=OWNER_CHANGE_FAILED_KIND,
+            text=text,
+        )
+        Notification.objects.bulk_create([row], ignore_conflicts=True)
+        if Notification.objects.filter(id=row.id).exists():
+            enqueue(
+                SEND_NOTIFICATION,
+                {"tenant_id": str(tenant_id), "notification_id": str(row.id)},
+                queue=OUTBOUND,
+                lock=f"owner:{tenant_id}",
+            )
 
 
 def release_held(tenant_id: UUID) -> int:
