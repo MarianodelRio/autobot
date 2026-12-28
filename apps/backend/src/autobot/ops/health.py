@@ -2,6 +2,7 @@
 
 import hashlib
 import logging
+import re
 import socket
 import ssl
 import time
@@ -30,6 +31,7 @@ from autobot.tenancy.schema import (
     WhatsAppChannel,
     WhatsAppSecrets,
 )
+from core.proactive import TemplateSpec
 
 log = logging.getLogger(__name__)
 
@@ -146,15 +148,69 @@ def whatsapp_channel_health(channel: WhatsAppChannel, secrets: WhatsAppSecrets) 
     return issues
 
 
+_SPEC_PLACEHOLDER_RE = re.compile(r"\{(\d+)\}")
+_META_PLACEHOLDER_RE = re.compile(r"\{\{(\d+)\}\}")
+_VALID_SEVERITIES = frozenset({"🔴", "🟠", "🟡"})
+
+
+def _template_specs(
+    templates: Collection[TemplateSpec | tuple[str, str]],
+) -> tuple[set[tuple[str, str]], dict[tuple[str, str], TemplateSpec]]:
+    wanted: set[tuple[str, str]] = set()
+    specs: dict[tuple[str, str], TemplateSpec] = {}
+    for item in templates:
+        if isinstance(item, TemplateSpec):
+            key = (item.name, item.language)
+            wanted.add(key)
+            specs[key] = item
+        else:
+            wanted.add(item)
+    return wanted, specs
+
+
+def _components_match(spec: TemplateSpec, components: Any) -> bool:
+    """Validate that Meta's approved template has the exact BODY placeholders and
+    QUICK_REPLY buttons (count and order) the pack expects."""
+    if not isinstance(components, list):
+        return False
+    body_text: str | None = None
+    quick_replies: list[str] = []
+    for component in components:
+        if not isinstance(component, dict):
+            continue
+        kind = str(component.get("type") or "").upper()
+        if kind == "BODY" and isinstance(component.get("text"), str):
+            body_text = component["text"]
+        elif kind == "BUTTONS" and isinstance(component.get("buttons"), list):
+            for button in component["buttons"]:
+                if (
+                    isinstance(button, dict)
+                    and str(button.get("type") or "").upper() == "QUICK_REPLY"
+                ):
+                    quick_replies.append(str(button.get("text") or "").strip().casefold())
+    if body_text is None:
+        return False
+    expected_vars = {int(m) for m in _SPEC_PLACEHOLDER_RE.findall(spec.text)}
+    actual_vars = {int(m) for m in _META_PLACEHOLDER_RE.findall(body_text)}
+    if actual_vars != expected_vars:
+        return False
+    expected_buttons = [label.strip().casefold() for label in spec.buttons]
+    return quick_replies == expected_buttons
+
+
 def whatsapp_template_statuses(
-    channel: WhatsAppChannel, secrets: WhatsAppSecrets, templates: Collection[tuple[str, str]]
+    channel: WhatsAppChannel,
+    secrets: WhatsAppSecrets,
+    templates: Collection[TemplateSpec | tuple[str, str]],
 ) -> dict[tuple[str, str], str] | Issue:
-    """The live status Meta reports for each of `templates` (`(name, language)`
-    pairs); one missing from the result means Meta has never seen it. Used both by
-    `whatsapp_health` (just whether all are `APPROVED`) and the "Alta" tab's own
-    per-template detail."""
+    """The live status Meta reports for each of `templates` (`TemplateSpec` or
+    `(name, language)` pairs); one missing from the result means Meta has never seen it.
+    When given `TemplateSpec`, also validates `components` (BODY placeholders and
+    QUICK_REPLY buttons in count and order) for approved templates. Used both by
+    `whatsapp_health` and the "Alta" tab's own per-template detail."""
     headers = {"Authorization": f"Bearer {secrets.access_token.get_secret_value()}"}
     base = f"https://graph.facebook.com/{settings.WHATSAPP_GRAPH_VERSION}"
+    wanted, specs = _template_specs(templates)
     try:
         with httpx.Client(timeout=10) as client:
             # A successful authorized read validates this token's access to this number.
@@ -163,12 +219,11 @@ def whatsapp_template_statuses(
             )
             if not response.is_success:
                 return _graph_error(response)
-            wanted = set(templates)
             found: dict[tuple[str, str], str] = {}
             after = None
             seen: set[str] = set()
             while wanted - found.keys():
-                params = {"fields": "name,language,status", "limit": "100"}
+                params = {"fields": "name,language,status,components", "limit": "100"}
                 if after is not None:
                     params["after"] = after
                 response = client.get(
@@ -180,7 +235,20 @@ def whatsapp_template_statuses(
                 for row in data["data"]:
                     key = (row["name"], row["language"])
                     if key in wanted:
-                        found[key] = row.get("status", "UNKNOWN")
+                        status = row.get("status", "UNKNOWN")
+                        spec = specs.get(key)
+                        if (
+                            status == "APPROVED"
+                            and spec is not None
+                            and not _components_match(spec, row.get("components"))
+                        ):
+                            return Issue(
+                                "templates",
+                                f"La plantilla {spec.name} ({spec.language}) en Meta no"
+                                " coincide en variables o botones con lo que espera el pack.",
+                                "🔴",
+                            )
+                        found[key] = status
                 paging = data.get("paging", {})
                 if not paging.get("next"):
                     break
@@ -198,16 +266,19 @@ def whatsapp_template_statuses(
 
 
 def whatsapp_health(
-    channel: WhatsAppChannel, secrets: WhatsAppSecrets, templates: Collection[tuple[str, str]]
+    channel: WhatsAppChannel,
+    secrets: WhatsAppSecrets,
+    templates: Collection[TemplateSpec | tuple[str, str]],
 ) -> list[Issue]:
     """Checked both for a tenant's own number (its pack's templates) and for the demo
     door's number (the templates of every active demo tenant's pack)."""
     result = whatsapp_template_statuses(channel, secrets, templates)
     if isinstance(result, Issue):
         return [result]
+    wanted, _ = _template_specs(templates)
     approved = {key for key, status in result.items() if status == "APPROVED"}
-    if set(templates) - approved:
-        return [Issue("templates", "Faltan plantillas aprobadas del pack.")]
+    if wanted - approved:
+        return [Issue("templates", "Faltan plantillas aprobadas del pack.", "🔴")]
     return []
 
 
@@ -247,11 +318,12 @@ def tenant_health(
                     tenant, channel, contact=None, state={}, event_id=None, calendars=calendars
                 )
                 for issue in tenant.pack.health(ctx):
+                    severity = issue.severity if issue.severity in _VALID_SEVERITIES else "🟡"
                     issues.append(
                         Issue(
                             f"{channel}:{issue.code}",
-                            "Comprobación de salud del pack fallida.",
-                            "🔴" if issue.code == "calendar_unavailable" else "🟡",
+                            issue.message,
+                            severity,
                         )
                     )
             except Exception:
@@ -273,9 +345,7 @@ def tenant_health(
         elif isinstance(tenant.secrets, WhatsAppSecrets) and isinstance(
             tenant.document.channel, WhatsAppChannel
         ):
-            templates = (
-                {(t.name, t.language) for t in tenant.pack.templates} if tenant.pack else set()
-            )
+            templates = list(tenant.pack.templates) if tenant.pack else []
             issues.extend(whatsapp_health(tenant.document.channel, tenant.secrets, templates))
             seen = {i.code for i in issues}
             issues.extend(

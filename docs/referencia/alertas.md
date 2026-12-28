@@ -167,6 +167,8 @@ Códigos:
 | `degraded` | El negocio está degradado (config inválida). | 🔴 | [Un negocio o canal no responde](../incidencias/negocio-o-canal.md) |
 | `channel_disabled` | El canal principal no tiene configuración completa. | 🔴 | [Un negocio o canal no responde](../incidencias/negocio-o-canal.md) |
 | `<canal>:calendar_unavailable` | El pack no puede acceder al calendario. | 🔴 | [Calendar](../incidencias/calendar.md) |
+| `<canal>:calendar_read_only` | El calendario no tiene permiso de escritura para la cuenta de servicio. | 🔴 | [Calendar](../incidencias/calendar.md) |
+| `<canal>:calendar_timezone_mismatch` | La zona horaria del calendario en Google no coincide con la del negocio. | 🟡 | [Calendar](../incidencias/calendar.md) |
 | `<canal>:pack_health` | Falló la propia comprobación de salud del pack. | 🔴 | [Calendar](../incidencias/calendar.md) |
 | `auth` | Telegram o Meta rechazan el token del negocio. | 🔴 | [rotar secretos](../procedimientos/rotar-secretos.md) |
 | `telegram_unavailable` | No se puede consultar a Telegram (error distinto de 401 o 403). | 🔴 | [Un negocio o canal no responde](../incidencias/negocio-o-canal.md) |
@@ -175,7 +177,7 @@ Códigos:
 | `telegram_webhook` | Telegram registra errores del webhook en el último día. | 🔴 | [Un negocio o canal no responde](../incidencias/negocio-o-canal.md) |
 | `whatsapp_unavailable` | No se puede consultar a Meta. | 🔴 | [Alta de WhatsApp en Meta](../procedimientos/alta-whatsapp-meta.md) |
 | `whatsapp_response` | Respuesta de Meta inválida (paginación de plantillas). | 🔴 | [Alta de WhatsApp en Meta](../procedimientos/alta-whatsapp-meta.md) |
-| `templates` | Faltan plantillas de WhatsApp aprobadas del pack. | 🟠 | [Alta de WhatsApp en Meta](../procedimientos/alta-whatsapp-meta.md) |
+| `templates` | Faltan plantillas de WhatsApp aprobadas del pack o su estructura (variables o botones `QUICK_REPLY`) no coincide con la esperada. | 🔴 | [Alta de WhatsApp en Meta](../procedimientos/alta-whatsapp-meta.md) |
 
 `bot:<bot>:<código>` es lo mismo para los bots de la plataforma, sin negocio (`bot:demo_tg:<código>`,
 `bot:notify:<código>` y `bot:demo_wa:<código>`). `<bot>` es

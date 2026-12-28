@@ -46,6 +46,7 @@ class ContactInfo:
 class HealthIssue:
     code: str
     message: str
+    severity: str = "🟡"
 
 
 @dataclass(frozen=True)

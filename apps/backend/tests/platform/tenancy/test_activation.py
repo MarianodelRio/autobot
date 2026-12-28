@@ -82,7 +82,28 @@ def test_whatsapp_templates_and_red_health_block(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(
         health, "tenant_health", lambda tenant: [health.Issue("auth", "Denied", "🔴")]
     )
+    assert activation.checklist("wa").blocking == ["health", "templates"]
+    monkeypatch.setattr(
+        health,
+        "tenant_health",
+        lambda tenant: [health.Issue("whatsapp_unavailable", "Meta down", "🔴")],
+    )
+    assert activation.checklist("wa").blocking == ["health", "templates"]
+    monkeypatch.setattr(
+        health,
+        "tenant_health",
+        lambda tenant: [health.Issue("main:calendar_read_only", "Solo lectura", "🔴")],
+    )
     assert activation.checklist("wa").blocking == ["health"]
+    monkeypatch.setattr(
+        health,
+        "tenant_health",
+        lambda tenant: [health.Issue("main:calendar_timezone_mismatch", "Zona distinta", "🟡")],
+    )
+    assert activation.checklist("wa").blocking == []
+    monkeypatch.setattr(
+        health, "tenant_health", lambda tenant: [health.Issue("auth", "Denied", "🔴")]
+    )
     with pytest.raises(store.StoreError):
         store.change_status("wa", action="activate", actor="user", confirm_slug="wa")
 

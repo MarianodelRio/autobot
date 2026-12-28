@@ -144,9 +144,187 @@ def test_health_reports_access_failure_without_error_details(salon: Conversation
     assert salon.pack.health is not None
     ctx = salon._context(None, {}, IdemKeys(None))
     assert salon.pack.health(ctx) == []
+    assert salon.calendar.calls == ["check_access", "check_write_access", "calendar_timezone"]
+
+    salon.calendar.calls.clear()
     salon.calendar.fail("check_access", PermanentError("credential-value-must-not-appear"))
-    issue = salon.pack.health(ctx)[0]
-    assert issue.code == "calendar_unavailable" and "credential" not in issue.message
+    (issue,) = salon.pack.health(ctx)
+    assert issue.code == "calendar_unavailable"
+    assert issue.severity == "🔴"
+    assert "credential" not in issue.message
+    assert salon.calendar.calls == ["check_access"]
+
+
+def test_health_distinguishes_read_only_transient_write_and_timezone_mismatch(
+    salon: Conversation,
+) -> None:
+    assert salon.pack.health is not None
+    ctx = salon._context(None, {}, IdemKeys(None))
+
+    salon.calendar.fail("check_write_access", PermanentError("403 forbidden secret"))
+    (issue,) = salon.pack.health(ctx)
+    assert issue.code == "calendar_read_only"
+    assert issue.severity == "🔴"
+    assert "403" not in issue.message and "secret" not in issue.message
+
+    salon.calendar.fail("check_write_access", TransientError("timeout secret"))
+    (issue,) = salon.pack.health(ctx)
+    assert issue.code == "calendar_unavailable"
+    assert issue.severity == "🔴"
+    assert "timeout" not in issue.message
+
+    salon.calendar.timezone = "UTC"
+    (issue,) = salon.pack.health(ctx)
+    assert issue.code == "calendar_timezone_mismatch"
+    assert issue.severity == "🟡"
+
+
+def test_manual_created_inside_reminder_window_sends_only_reminder_across_sweeps(
+    salon: Conversation,
+) -> None:
+    """A manual booking created with 24 h lead time under [23, 25] gets only the
+    reminder on the first sweep, and never a confirmation on a later sweep once it drops
+    below 23 h."""
+    salon.config = configuration(
+        reminders_enabled=True,
+        reminder_window_hours=(23, 25),
+        manual_confirmations_enabled=True,
+        manual_confirmations_since=salon.clock.now() - timedelta(hours=2),
+    )
+    now = salon.clock.now()
+    event = CalendarEvent(
+        "manual-24h",
+        "Corte - Lucía",
+        "Nombre: Lucía\nTelefono: +34600000001",
+        now + timedelta(hours=24),
+        now + timedelta(hours=24, minutes=30),
+        created=now,
+        private={},
+    )
+    salon.calendar.add(event)
+
+    first = salon.run_periodic("calendar_sweep")
+    assert [a.idem_key for a in first if isinstance(a, SendProactive)] == [
+        f"reminder:manual-24h:{event.start.isoformat()}"
+    ]
+    assert "Estado:" not in salon.calendar.events["manual-24h"].description
+
+    # Two hours later (22 h left, below reminder_window_hours[0]): still no confirmation.
+    salon.clock.advance(hours=2)
+    second = salon.run_periodic("calendar_sweep")
+    assert second == []
+    assert "Estado:" not in salon.calendar.events["manual-24h"].description
+
+
+@pytest.mark.parametrize("lead_hours", [10.0, 23.1])
+def test_manual_created_below_effective_reminder_floor_still_gets_confirmation(
+    salon: Conversation, lead_hours: float
+) -> None:
+    """Manual bookings created with less lead than reminder_window_hours[0] + 0.25 h
+    still receive confirmacion_cita (when WhatsApp phone recipients are available)."""
+    salon.config = configuration(
+        reminders_enabled=True,
+        reminder_window_hours=(23, 25),
+        manual_confirmations_enabled=True,
+        manual_confirmations_since=salon.clock.now() - timedelta(hours=2),
+    )
+    if salon.channel == "telegram":
+        return
+    now = salon.clock.now()
+    event = CalendarEvent(
+        "manual-short",
+        "Corte - Lucía",
+        "Nombre: Lucía\nTelefono: +34600000001",
+        now + timedelta(hours=lead_hours),
+        now + timedelta(hours=lead_hours, minutes=30),
+        created=now,
+        private={},
+    )
+    salon.calendar.add(event)
+    actions = salon.run_periodic("calendar_sweep")
+    keys = [a.idem_key for a in actions if isinstance(a, SendProactive)]
+    assert "confirm:manual-short" in keys
+
+
+def test_sweep_read_window_covers_manual_90_days_and_wide_reminder_window(
+    salon: Conversation,
+) -> None:
+    now = salon.clock.now()
+    salon.config = configuration(
+        booking_window_days=14,
+        reminders_enabled=True,
+        reminder_window_hours=(23, 40 * 24),
+        manual_confirmations_enabled=True,
+        manual_confirmations_since=now - timedelta(hours=1),
+    )
+    salon.calendar.add(
+        CalendarEvent(
+            "far-reminder",
+            "Corte - Ana",
+            "",
+            now + timedelta(days=38),
+            now + timedelta(days=38, minutes=30),
+            private={"fp_contact": str(salon.contact.id), "fp_key": "booking"},
+        )
+    )
+    salon.calendar.add(
+        CalendarEvent(
+            "far-manual",
+            "Corte - Lucía",
+            "Nombre: Lucía\nTelefono: +34600000001",
+            now + timedelta(days=60),
+            now + timedelta(days=60, minutes=30),
+            created=now,
+            private={},
+        )
+    )
+    actions = salon.run_periodic("calendar_sweep")
+    keys = {a.idem_key for a in actions if isinstance(a, SendProactive)}
+    assert any(k.startswith("reminder:far-reminder:") for k in keys)
+    if salon.channel == "whatsapp":
+        assert "confirm:far-manual" in keys
+
+
+def test_reminder_skipped_when_born_expired(salon: Conversation) -> None:
+    salon.config = configuration(reminders_enabled=True, reminder_window_hours=(0, 2))
+    now = salon.clock.now()
+    salon.calendar.add(
+        CalendarEvent(
+            "too-soon",
+            "Corte - Lucía",
+            "",
+            now + timedelta(minutes=20),
+            now + timedelta(minutes=50),
+            private={"fp_contact": str(salon.contact.id), "fp_key": "booking"},
+        )
+    )
+    assert salon.run_periodic("calendar_sweep") == []
+
+
+def test_template_params_sanitize_name_and_lowercase_weekday(salon: Conversation) -> None:
+    salon.config = configuration(
+        reminders_enabled=False,
+        manual_confirmations_enabled=True,
+        manual_confirmations_since=salon.clock.now() - timedelta(hours=2),
+    )
+    if salon.channel == "telegram":
+        return
+    now = salon.clock.now()
+    salon.calendar.add(
+        CalendarEvent(
+            "dirty-name",
+            "Corte - Ana",
+            "Nombre:   Ana\t\tMaría   López  \nTelefono: +34600000001",
+            now + timedelta(hours=10),
+            now + timedelta(hours=10, minutes=30),
+            created=now,
+            private={},
+        )
+    )
+    (action,) = salon.run_periodic("calendar_sweep")
+    assert isinstance(action, SendProactive)
+    assert action.params[0] == "Ana María López"
+    assert action.params[1] == action.params[1].lower()
 
 
 def test_reminders_and_confirmations_stop_being_useful_30_minutes_before_the_start(

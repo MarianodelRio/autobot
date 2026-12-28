@@ -18,10 +18,15 @@ _DASHES = "-–—"  # hyphen, en dash, em dash
 def summarize(
     ctx: PackContext, start: datetime, end: datetime, recorded: Mapping[str, Decimal]
 ) -> list[SummaryLine]:
+    if start >= end:
+        return [
+            SummaryLine("✂️", "Citas", Decimal(0)),
+            SummaryLine("💶", "Ingresos estimados", Decimal(0), unit="eur"),
+        ]
     cfg = configuration(ctx)
     count, revenue, unpriced = 0, Decimal(0), 0
     for event in calendar(ctx).list_events(start, end):
-        if event.all_day or not (start <= event.start < end):
+        if event.all_day or event.status == "cancelled" or not (start <= event.start < end):
             continue  # list_events also returns events that only overlap the window
         if not is_appointment(event, cfg):
             continue

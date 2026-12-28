@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from autobot.ops import health
 from autobot.tenancy.registry import get_registry
+from autobot.tenancy.schema import WhatsAppChannel, WhatsAppSecrets
 from core.pack import HealthIssue
 from core.proactive import TemplateSpec
 from tests.helpers.integration import wa_tenant
@@ -195,15 +196,132 @@ def test_pack_health_uses_context_and_sanitizes_messages(tenants: Any, monkeypat
 
     def failed_health(ctx: Any) -> list[HealthIssue]:
         seen.append(ctx)
-        return [HealthIssue("calendar_unavailable", "private@example.org secret")]
+        return [
+            HealthIssue(
+                "calendar_read_only",
+                "El calendario no tiene permiso de escritura para la cuenta de servicio.",
+                "🔴",
+            ),
+            HealthIssue(
+                "calendar_timezone_mismatch",
+                "La zona horaria del calendario no coincide con la del negocio.",
+                "🟡",
+            ),
+        ]
 
     object.__setattr__(tenant, "pack", replace(tenant.pack, health=failed_health))
     monkeypatch.setattr(health, "whatsapp_health", lambda channel, secrets, templates: [])
     monkeypatch.setattr(health, "whatsapp_channel_health", lambda channel, secrets: [])
     issues = health.tenant_health(tenant)
     assert len(seen) == 1 and seen[0].contact is None
-    assert issues[0].severity == "🔴" and issues[0].code == "main:calendar_unavailable"
-    assert "private" not in str(issues)
+    assert [(i.code, i.severity, i.message) for i in issues] == [
+        (
+            "main:calendar_read_only",
+            "🔴",
+            "El calendario no tiene permiso de escritura para la cuenta de servicio.",
+        ),
+        (
+            "main:calendar_timezone_mismatch",
+            "🟡",
+            "La zona horaria del calendario no coincide con la del negocio.",
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("components", "expected_ok"),
+    [
+        (
+            [
+                {"type": "BODY", "text": "Cita el {{1}} a las {{2}}."},
+                {
+                    "type": "BUTTONS",
+                    "buttons": [
+                        {"type": "QUICK_REPLY", "text": "Confirmar"},
+                        {"type": "QUICK_REPLY", "text": "Cancelar"},
+                    ],
+                },
+            ],
+            True,
+        ),
+        # Missing placeholder {{2}}
+        (
+            [
+                {"type": "BODY", "text": "Cita el {{1}}."},
+                {
+                    "type": "BUTTONS",
+                    "buttons": [
+                        {"type": "QUICK_REPLY", "text": "Confirmar"},
+                        {"type": "QUICK_REPLY", "text": "Cancelar"},
+                    ],
+                },
+            ],
+            False,
+        ),
+        # Wrong number of QUICK_REPLY buttons
+        (
+            [
+                {"type": "BODY", "text": "Cita el {{1}} a las {{2}}."},
+                {
+                    "type": "BUTTONS",
+                    "buttons": [{"type": "QUICK_REPLY", "text": "Confirmar"}],
+                },
+            ],
+            False,
+        ),
+        # Reversed order of QUICK_REPLY buttons
+        (
+            [
+                {"type": "BODY", "text": "Cita el {{1}} a las {{2}}."},
+                {
+                    "type": "BUTTONS",
+                    "buttons": [
+                        {"type": "QUICK_REPLY", "text": "Cancelar"},
+                        {"type": "QUICK_REPLY", "text": "Confirmar"},
+                    ],
+                },
+            ],
+            False,
+        ),
+    ],
+)
+def test_whatsapp_template_components_validation(
+    tenants: Any, responses: Any, components: list[dict[str, Any]], expected_ok: bool
+) -> None:
+    tenants(wa_tenant())
+    tenant = get_registry().by_slug["wa"]
+    spec = TemplateSpec(
+        name="recordatorio_cita",
+        language="es_ES",
+        text="Recuerda que tienes cita el {1} a las {2}.",
+        buttons=["Confirmar", "Cancelar"],
+    )
+    requests = responses(
+        (200, {"id": "number"}),
+        (
+            200,
+            {
+                "data": [
+                    {
+                        "name": "recordatorio_cita",
+                        "language": "es_ES",
+                        "status": "APPROVED",
+                        "components": components,
+                    }
+                ]
+            },
+        ),
+    )
+    assert isinstance(tenant.document.channel, WhatsAppChannel)
+    assert isinstance(tenant.secrets, WhatsAppSecrets)
+    issues = health.whatsapp_health(tenant.document.channel, tenant.secrets, [spec])
+    assert "components" in requests[1].url.params["fields"]
+    if expected_ok:
+        assert issues == []
+    else:
+        assert len(issues) == 1
+        assert issues[0].code == "templates"
+        assert issues[0].severity == "🔴"
 
 
 def test_cached_result_survives_day_deadline(tenants: Any, monkeypatch: Any) -> None:
