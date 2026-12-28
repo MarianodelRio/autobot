@@ -280,7 +280,7 @@ def test_purge_platform_history_clamps_cutoff_to_a_year(tenants: Any) -> None:
         at=NOW - timedelta(days=10), actor="sys", action="x", summary="s"
     )
     with connection.cursor() as cursor:
-        cursor.execute("SELECT purge_platform_history('infinity')")
+        cursor.execute("SELECT purge_platform_history('infinity', 'infinity')")
     assert set(AuditEvent.objects.using("owner").values_list("id", flat=True)) == {recent_audit.id}
     assert not AuditEvent.objects.using("owner").filter(id=old_audit.id).exists()
 

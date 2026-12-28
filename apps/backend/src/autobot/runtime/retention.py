@@ -21,7 +21,6 @@ from autobot.runtime.models import (
     MetricEvent,
     Notification,
     OutboundMessage,
-    OwnerChangeRequest,
     OwnerDialogState,
     OwnerEvent,
 )
@@ -45,10 +44,12 @@ DEMO_RETENTION_DAYS = 30
 # How long a revoked or expired invite stays visible in the panel before it is
 # purged, so a recent "código revocado"/"caducado" is still explainable there.
 INVITE_RETENTION_DAYS = 30
-# How long a terminal OwnerChangeRequest or an expired OwnerDialogState stays before
-# being purged: neither carries RLS (ADR-035), only ids and what the owner already saw
-# applied or reverted, but both would grow without bound otherwise.
-OWNER_CHANGE_RETENTION_DAYS = 7
+# How long an expired OwnerDialogState stays before being purged: no RLS (ADR-035),
+# only the chat's in-progress answers, but it would grow without bound otherwise. A
+# terminal OwnerChangeRequest gets the same window, hardcoded inside
+# `purge_platform_history` (0045_purge_owner_change_request.py) since `fp_app` has no
+# DELETE on that table.
+OWNER_DIALOG_RETENTION_DAYS = 7
 
 
 def year_before(now: datetime) -> datetime:
@@ -154,21 +155,18 @@ def cleanup(*, now: datetime | None = None) -> None:
                 revoked_at__isnull=True,
             )
         ),
-        # `fp_app` solo inserta owner_change_request (ADR-035, autobot/db/grants.py);
-        # purgar las terminales necesita fp_owner, como una migración o un comando.
-        OwnerChangeRequest.objects.using("owner").filter(
-            status__in=(OwnerChangeRequest.Status.DONE, OwnerChangeRequest.Status.FAILED),
-            processed_at__lte=now - timedelta(days=OWNER_CHANGE_RETENTION_DAYS),
-        ),
         OwnerDialogState.objects.filter(
-            expires_at__lte=now - timedelta(days=OWNER_CHANGE_RETENTION_DAYS)
+            expires_at__lte=now - timedelta(days=OWNER_DIALOG_RETENTION_DAYS)
         ),
     ):
         while apply_batches(query):
             pass
-    # SECURITY DEFINER (autobot/db/grants.py): fp_app has no DELETE on ops_alert or audit_event.
+    # SECURITY DEFINER (autobot/db/grants.py): fp_app has no DELETE on ops_alert or
+    # audit_event, and (ADR-035) only INSERT/SELECT on owner_change_request — it also
+    # purges its terminal rows, with their own 7-day window (`owner_change_cutoff`).
+    owner_change_cutoff = now - timedelta(days=OWNER_DIALOG_RETENTION_DAYS)
     with connection.cursor() as cursor:
-        cursor.execute("SELECT purge_platform_history(%s)", [annual])
+        cursor.execute("SELECT purge_platform_history(%s, %s)", [annual, owner_change_cutoff])
     if failed:
         raise RetentionError(f"retention failed for {len(failed)} tenant(s): {', '.join(failed)}")
 
