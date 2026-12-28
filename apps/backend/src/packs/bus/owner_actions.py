@@ -33,6 +33,7 @@ from core.pack import (
 from packs.bus.datos import Datos
 from packs.bus.formato.especiales import MAX_NOMBRE_ESPECIAL
 from packs.bus.loader import Horarios
+from packs.bus.modelo import Calendario
 
 # Mismo valor que `TIMETABLE_DATASET` de `packs/bus/pack.py`; no se importa de
 # allí para no crear un import circular (`pack.py` importa este módulo).
@@ -93,6 +94,24 @@ def _requerir_lineas(horarios: Horarios, pueblo_id: str) -> tuple[str, ...]:
     return lineas
 
 
+def _vigencia(ctx: PackContext) -> tuple[date, date] | None:
+    """Rango de vigencia del calendario del negocio (paso `fecha`, F2)."""
+    calendario: Calendario | None = _horarios(ctx).modelo.calendario
+    if calendario is None:
+        return None
+    return calendario.vigencia_inicio, calendario.vigencia_fin
+
+
+def _lineas_afectadas_anular(ctx: PackContext, answers: OwnerActionAnswers) -> list[str]:
+    """Líneas que quedarían `sin_servicio` al anular el pueblo elegido
+    (confirmación de `ANULAR_ID`, F8)."""
+    if answers.target is None:
+        return []
+    horarios = _horarios(ctx)
+    lineas = _lineas_de_pueblo(horarios, answers.target)
+    return [horarios.modelo.lineas[lid].titulo for lid in lineas]
+
+
 def anular_pueblo(ctx: PackContext, pueblo_id: str, fecha: date, motivo: str) -> OwnerActionWrite:
     """Anula el servicio de `pueblo_id` en `fecha`: las líneas que pasan por
     él quedan `sin_servicio`, con `motivo` como nombre del especial (AC-01).
@@ -144,9 +163,11 @@ CATALOGO: tuple[OwnerAction, ...] = (
         title="Anular por pueblo",
         steps=(
             OwnerActionTargetStep(label="¿Qué pueblo?", options=pueblos_servidos),
-            OwnerActionDateStep(label="¿Qué día?"),
+            OwnerActionDateStep(label="¿Qué día?", valid_range=_vigencia),
             OwnerActionTextStep(label="¿Por qué motivo?", max_length=MAX_MOTIVO),
-            OwnerActionConfirmStep(label="¿Confirmas que anulas el servicio?"),
+            OwnerActionConfirmStep(
+                label="¿Confirmas que anulas el servicio?", details=_lineas_afectadas_anular
+            ),
         ),
         apply=_apply_anular,
     ),
@@ -155,7 +176,7 @@ CATALOGO: tuple[OwnerAction, ...] = (
         title="Festivo → día normal",
         steps=(
             OwnerActionTargetStep(label="¿Qué pueblo?", options=pueblos_servidos),
-            OwnerActionDateStep(label="¿Qué día festivo?"),
+            OwnerActionDateStep(label="¿Qué día festivo?", valid_range=_vigencia),
             OwnerActionConfirmStep(label="¿Confirmas que ese día es normal?"),
         ),
         apply=_apply_festivo_normal,
