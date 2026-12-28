@@ -8,6 +8,7 @@ import logging
 import re
 from collections.abc import Mapping
 
+from core.dates import minutes_of
 from core.phone import description_phone
 from core.text import fold as _norm
 from core.text import strip_html as _strip_html
@@ -47,14 +48,19 @@ def parse_status(text: str | None) -> str | None:
     return None
 
 
-def parse_cfg(title: str | None) -> dict[str, str] | None:
+_TIME_PAIR = re.compile(r"(\d{1,2}:\d{2})\s*[-\u2013\u2014]\s*(\d{1,2}:\d{2})")
+
+
+def parse_cfg(title: str | None) -> tuple[str, tuple[tuple[str, str], ...]] | None:
     """
     Parse [CFG] event titles.
-    Returns dict with key 'type' and optional 'start'/'end' strings.
-    Types: 'cerrado', 'vacaciones', 'horario'
-    A closing time of '24:00' means the end of the day; an impossible time gives 'cerrado'.
-    Example: {'type': 'horario', 'start': '10:00', 'end': '13:00'}
-    Tolerant of: accents, extra spaces, en-dash vs hyphen, no space before time.
+    Returns ('hours', (('HH:MM', 'HH:MM'), ...)) for one or more valid ranges (a split
+    schedule like '10:00-14:00, 17:00-20:00' gives more than one), or ('closed', ()) for
+    [CFG] CERRADO/VACACIONES, or when every range of a [CFG] HORARIO is invalid (the day
+    is treated as closed, without reopening the normal schedule). When a title mixes
+    valid and invalid ranges, the valid ones are kept and the rest discarded.
+    A valid schedule wins over a «cerrado»/«vacaciones» note in the same title.
+    Tolerant of: accents, extra spaces, hyphen/en-dash/em-dash, no space before time.
     """
     if not title:
         return None
@@ -62,25 +68,22 @@ def parse_cfg(title: str | None) -> dict[str, str] | None:
     if "[cfg]" not in title_norm:
         return None
 
-    # [CFG] HORARIO HH:MM-HH:MM  (space optional, separator: hyphen or en-dash).
-    # A valid schedule wins over a «cerrado»/«vacaciones» note in the same title.
-    _pat = r"horario\s*(\d{1,2}:\d{2})\s*[-\u2013]\s*(\d{1,2}:\d{2})"
-    match = re.search(_pat, title_norm)
-    if match:
-        start, end = match.group(1), match.group(2)
-        if _valid_hhmm(start) and _valid_hhmm(end, end_of_day=True):
-            return {"type": "horario", "start": start, "end": end}
-        # An impossible time closes only that day; the title may hold free text, so
-        # only the matched times are logged.
-        log.warning(
-            "[CFG] HORARIO con hora no válida (%s-%s): el día se trata como cerrado", start, end
-        )
-        return {"type": "cerrado"}
+    idx = title_norm.find("horario")
+    if idx != -1:
+        pairs = _TIME_PAIR.findall(title_norm[idx + len("horario") :])
+        if pairs:
+            valid = tuple((start, end) for start, end in pairs if _valid_range(start, end))
+            if valid:
+                return ("hours", valid)
+            # An impossible time closes only that day; the title may hold free text, so
+            # the warning never includes it.
+            log.warning("[CFG] HORARIO con hora no válida: el día se trata como cerrado")
+            return ("closed", ())
 
     if "cerrado" in title_norm:
-        return {"type": "cerrado"}
+        return ("closed", ())
     if "vacaciones" in title_norm:
-        return {"type": "vacaciones"}
+        return ("closed", ())
 
     return None
 
@@ -91,6 +94,13 @@ def _valid_hhmm(value: str, *, end_of_day: bool = False) -> bool:
     if end_of_day and (hour, minute) == (24, 0):
         return True
     return hour <= 23 and minute <= 59
+
+
+def _valid_range(start: str, end: str) -> bool:
+    """A range is valid when both times are valid and it starts before it ends."""
+    if not (_valid_hhmm(start) and _valid_hhmm(end, end_of_day=True)):
+        return False
+    return minutes_of(start) < minutes_of(end)
 
 
 def parse_service_title(

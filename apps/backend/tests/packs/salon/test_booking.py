@@ -94,6 +94,31 @@ def test_a_replay_after_a_cancelled_own_event_is_resolved_as_before(salon: Conve
     assert len(salon.calendar.created) == 1
 
 
+def test_a_special_event_booking_stays_listable_after_the_owner_turns_it_off(
+    salon: Conversation,
+) -> None:
+    """A client's appointment made while `special_event` was active, on a day beyond the
+    normal booking window, must still show up to move or cancel after the owner
+    deactivates it — it is a real booking, not a dangling reference to the event."""
+    salon.config = configuration(
+        special_event={"active": True, "name": "Boda", "days": {"2026-04-20": ["10:00-12:00"]}}
+    )
+    salon.send("hola")
+    salon.press("menu_book_event")
+    salon.press("service_corte")
+    salon.press("day_2026-04-20")
+    salon.press("hour_10:00")
+    salon.send("Lucía").expect(text_contains="¡Tu cita está confirmada!")
+    assert len(salon.calendar.created) == 1
+
+    salon.config = configuration(
+        special_event={"active": False, "name": "Boda", "days": {"2026-04-20": ["10:00-12:00"]}}
+    )
+    salon.send("hola")
+    salon.press("menu_cancel")
+    assert salon.state["appointments"] != []
+
+
 def test_limit_failure_is_open_and_a_creation_failure_waits_for_confirmation(
     salon: Conversation,
 ) -> None:

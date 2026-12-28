@@ -250,7 +250,7 @@ class CalendarClient:
             self._http.close()
             self._http.timeout = timeout
 
-    def _call(self, operation: str, **kwargs: Any) -> Any:
+    def _call(self, operation: str, *, resource: str = "events", **kwargs: Any) -> Any:
         for attempt in range(MAX_ATTEMPTS):
             base_delay = 0.2
             timeout = self._attempt_timeout()
@@ -272,7 +272,9 @@ class CalendarClient:
                 # one a previous message left on this thread.
                 api = self.api
                 self._apply_timeout(timeout)
-                request = getattr(api.events(), operation)(calendarId=self._calendar_id, **kwargs)
+                request = getattr(getattr(api, resource)(), operation)(
+                    calendarId=self._calendar_id, **kwargs
+                )
                 result = request.execute(num_retries=0)
                 judge(True)
                 self._observe("ok")
@@ -287,9 +289,11 @@ class CalendarClient:
                 if status not in (500, 502, 503, 504):
                     # Google answered: a refusal, not an outage. An event-level 404/410
                     # can mean either a missing event or no access, so it is no evidence
-                    # of recovery from a prior denial.
+                    # of recovery from a prior denial. A 409 on insert may still resolve
+                    # idempotently (the id already exists because a retry's answer was
+                    # lost): the caller judges it, not this generic "error" signal.
                     judge(True)
-                    if status not in (404, 410) or operation == "list":
+                    if status not in (404, 409, 410) or operation == "list":
                         self._observe("denied" if status in (401, 403, 404) else "error")
                     raise
                 judge(False)
@@ -369,6 +373,7 @@ class CalendarClient:
             raw = self._request(
                 "list",
                 **bounds,
+                maxResults=2500,
                 singleEvents=True,
                 orderBy="startTime",
                 pageToken=token,
@@ -438,8 +443,15 @@ class CalendarClient:
         description = str(raw.get("description") or "")
         for key, value in fields.items():
             # The value runs to the end of the line, or to the next block tag (`<br>`).
-            value_re = r"(?:[^\n<]|<(?!/?(?:br|p|div|li)\b)[^\n>]*>)*"
-            line = re.compile(rf"(?im)(?:^|(?<=>))([ \t]*){re.escape(key)}[ \t]*:{value_re}")
+            inline_tag_re = r"<(?!/?(?:br|p|div|li)\b)[^\n>]*>"
+            value_re = rf"(?:[^\n<]|{inline_tag_re})*"
+            # The label itself may carry inline formatting (e.g. '<b>Estado</b>:'): any
+            # number of the same inline tags, before or inside it, are tolerated so the
+            # line is still found and updated instead of duplicated below.
+            line = re.compile(
+                rf"(?im)(?:^|(?<=>))([ \t]*)(?:{inline_tag_re})*{re.escape(key)}"
+                rf"(?:{inline_tag_re})*[ \t]*:{value_re}"
+            )
             new_line = f"{key}: {value}"
 
             def put(match: re.Match[str], new_line: str = new_line) -> str:
@@ -498,6 +510,18 @@ class CalendarClient:
 
     def check_access(self) -> None:
         self._request("list", maxResults=1, singleEvents=True, fields="items(id)")
+
+    def calendar_timezone(self) -> str | None:
+        """The calendar's own time zone (an IANA name, e.g. 'Europe/Madrid'), read with
+        the same `calendar.events` scope as everything else. `None` on any failure
+        (missing calendar, outage) or when Google reports no zone: purely advisory,
+        never worth raising for."""
+        try:
+            raw = self._call("get", resource="calendars", fields="timeZone")
+        except HttpError, CalendarTransientError, CalendarPermanentError:
+            return None
+        tz = raw.get("timeZone")
+        return str(tz) if tz else None
 
     def check_write_access(self) -> None:
         """Proves the service account can actually write to this calendar, not

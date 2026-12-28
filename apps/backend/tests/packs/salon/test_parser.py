@@ -137,6 +137,21 @@ class TestParsePhone:
     def test_html_in_description(self) -> None:
         assert parse_phone("Telefono: 34600000001<br>Estado: confirmada") == "34600000001"
 
+    def test_does_not_join_a_number_split_by_a_later_line(self) -> None:
+        """A short value followed by a line break and another field never gets glued
+        into a single, longer, wrong number."""
+        assert parse_phone("Telefono: 123\n456789") is None
+        assert parse_phone("Telefono: 600\nEstado: confirmada") is None
+
+    def test_dot_separator_stripped(self) -> None:
+        assert parse_phone("Telefono: 600.11.22.33") == "34600112233"
+
+    def test_parentheses_around_country_code_stripped(self) -> None:
+        assert parse_phone("Telefono: (34) 600 11 22 33") == "34600112233"
+
+    def test_0034_prefix_normalised_like_plus_34(self) -> None:
+        assert parse_phone("Telefono: 0034600112233") == "34600112233"
+
 
 class TestParseStatus:
     def test_confirmada(self) -> None:
@@ -163,28 +178,36 @@ class TestParseStatus:
 
 class TestParseCfg:
     def test_cerrado(self) -> None:
-        assert parse_cfg("[CFG] CERRADO") == {"type": "cerrado"}
+        assert parse_cfg("[CFG] CERRADO") == ("closed", ())
 
     def test_vacaciones(self) -> None:
-        assert parse_cfg("[CFG] Vacaciones") == {"type": "vacaciones"}
+        assert parse_cfg("[CFG] Vacaciones") == ("closed", ())
 
     def test_horario(self) -> None:
         result = parse_cfg("[CFG] HORARIO 10:00-14:00")
-        assert result == {"type": "horario", "start": "10:00", "end": "14:00"}
+        assert result == ("hours", (("10:00", "14:00"),))
 
     def test_horario_no_space(self) -> None:
         result = parse_cfg("[CFG] HORARIO10:00-14:00")
-        assert result == {"type": "horario", "start": "10:00", "end": "14:00"}
+        assert result == ("hours", (("10:00", "14:00"),))
 
     def test_horario_en_dash(self) -> None:
         result = parse_cfg("[CFG] HORARIO 10:00–14:00")
-        assert result == {"type": "horario", "start": "10:00", "end": "14:00"}
+        assert result == ("hours", (("10:00", "14:00"),))
+
+    def test_horario_em_dash(self) -> None:
+        result = parse_cfg("[CFG] HORARIO 10:00—14:00")
+        assert result == ("hours", (("10:00", "14:00"),))
+
+    def test_horario_split_schedule_with_two_ranges(self) -> None:
+        result = parse_cfg("[CFG] HORARIO 10:00-14:00, 17:00-20:00")
+        assert result == ("hours", (("10:00", "14:00"), ("17:00", "20:00")))
 
     def test_cfg_lowercase(self) -> None:
-        assert parse_cfg("[cfg] cerrado") == {"type": "cerrado"}
+        assert parse_cfg("[cfg] cerrado") == ("closed", ())
 
     def test_cfg_with_accents(self) -> None:
-        assert parse_cfg("[CFG] Vacáciones") == {"type": "vacaciones"}
+        assert parse_cfg("[CFG] Vacáciones") == ("closed", ())
 
     def test_no_cfg_tag(self) -> None:
         assert parse_cfg("CERRADO") is None
@@ -200,11 +223,14 @@ class TestParseCfg:
 
     def test_horario_single_digit_hour(self) -> None:
         result = parse_cfg("[CFG] HORARIO 9:00-13:00")
-        assert result == {"type": "horario", "start": "9:00", "end": "13:00"}
+        assert result == ("hours", (("9:00", "13:00"),))
 
     def test_horario_24_00_is_the_end_of_the_day(self) -> None:
         result = parse_cfg("[CFG] HORARIO 10:00-24:00")
-        assert result == {"type": "horario", "start": "10:00", "end": "24:00"}
+        assert result == ("hours", (("10:00", "24:00"),))
+
+    def test_horario_start_equal_to_end_is_invalid(self) -> None:
+        assert parse_cfg("[CFG] HORARIO 10:00-10:00") == ("closed", ())
 
     @pytest.mark.parametrize(
         "title",
@@ -220,9 +246,16 @@ class TestParseCfg:
         self, title: str, caplog: pytest.LogCaptureFixture
     ) -> None:
         with caplog.at_level("WARNING", logger="packs.salon.parser"):
-            assert parse_cfg(title) == {"type": "cerrado"}
+            assert parse_cfg(title) == ("closed", ())
         assert "no válida" in caplog.text
         assert "[CFG]" in caplog.text and title not in caplog.text
+
+    def test_horario_with_one_invalid_range_keeps_the_valid_one(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level("WARNING", logger="packs.salon.parser"):
+            result = parse_cfg("[CFG] HORARIO 10:00-14:00, 20:00-19:00")
+        assert result == ("hours", (("10:00", "14:00"),))
 
     @pytest.mark.parametrize(
         "title",
@@ -232,10 +265,10 @@ class TestParseCfg:
         ],
     )
     def test_a_valid_schedule_wins_over_a_cerrado_note(self, title: str) -> None:
-        assert parse_cfg(title) == {"type": "horario", "start": "10:00", "end": "13:00"}
+        assert parse_cfg(title) == ("hours", (("10:00", "13:00"),))
 
     def test_a_title_with_only_cerrado_still_closes(self) -> None:
-        assert parse_cfg("[CFG] cerrado por obras") == {"type": "cerrado"}
+        assert parse_cfg("[CFG] cerrado por obras") == ("closed", ())
 
 
 class TestParseServiceFromTitle:
