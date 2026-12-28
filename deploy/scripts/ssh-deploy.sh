@@ -4,8 +4,10 @@
 # through is `deploy/scripts/deploy.sh <full-sha>` of a commit that is on `main`.
 set -euo pipefail
 original=${SSH_ORIGINAL_COMMAND:-}
-if [[ ! $original =~ ^deploy/scripts/deploy[.]sh[[:space:]]([0-9a-f]{40})$ ]]; then
-  echo 'Only a full-SHA deployment is allowed with this key' >&2
+# Puente de transición (oleada 1 de CHG-11): acepta tanto un SHA de 40 hex como un tag
+# semver (vMAJOR.MINOR.PATCH); la oleada 3 retira el formato SHA.
+if [[ ! $original =~ ^deploy/scripts/deploy[.]sh[[:space:]]([0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+  echo 'Only a full-SHA or vMAJOR.MINOR.PATCH deployment is allowed with this key' >&2
   exit 2
 fi
 sha=${BASH_REMATCH[1]}
