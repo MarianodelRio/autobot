@@ -14,22 +14,48 @@ from django.utils import timezone
 
 from autobot.ops.logging import bind, contextual
 from autobot.owner import actions
+from autobot.runtime import notifications
 from autobot.runtime.jobs import RETRYABLE
 from autobot.runtime.models import OwnerChangeRequest
 
 log = logging.getLogger(__name__)
 MAX_ERROR_LENGTH = 500
+# El dueño nunca ve el mensaje interno de la excepción (p. ej. `StoreError`): motivos
+# cortos y genéricos (F1).
+_VALIDATION_REASON = "no cumple las condiciones del negocio en este momento"
+_RETRIES_EXHAUSTED_REASON = "ha fallado varias veces seguidas"
+
+
+def _mark_failed_and_notify(
+    request_id: UUID, tenant_id: UUID | None, error: str, reason: str
+) -> None:
+    """Marca `failed` la petición (si seguía `pending`) y, solo entonces, encola el aviso al
+    dueño: nunca dos veces para la misma fila."""
+    updated = (
+        OwnerChangeRequest.objects.using("owner")
+        .filter(pk=request_id, status=OwnerChangeRequest.Status.PENDING)
+        .update(
+            status=OwnerChangeRequest.Status.FAILED,
+            error=error,
+            processed_at=timezone.now(),
+        )
+    )
+    if updated and tenant_id is not None:
+        notifications.notify_owner_change_failed(tenant_id, request_id, reason)
 
 
 @contextual
-def process_request(request_id: UUID) -> None:
+def process_request(request_id: UUID, *, last_attempt: bool = False) -> None:
     """Aplica o revierte una `OwnerChangeRequest` pendiente usando la conexión `"owner"`.
 
     Idempotente: si la fila no existe (p. ej. negocio purgado) o ya no está `pending`,
     no hace nada. Los errores transitorios (`RETRYABLE`) se propagan sin marcar `failed`
-    para que Procrastinate reintente; los definitivos marcan `status="failed"` fuera de la
-    transacción abortada y se relanzan para abrir incidencia `failed_job`."""
+    para que Procrastinate reintente, salvo que `last_attempt` (ya agotó
+    `OWNER_CHANGE_RETRY`): entonces también marca `failed` y avisa al dueño. Los errores
+    definitivos marcan `status="failed"` fuera de la transacción abortada, avisan al dueño y
+    se relanzan para abrir incidencia `failed_job`."""
     bind(request_id=str(request_id))
+    tenant_id: UUID | None = None
     try:
         with transaction.atomic(using="owner"):
             req = (
@@ -44,6 +70,7 @@ def process_request(request_id: UUID) -> None:
                 return
             if req.status != OwnerChangeRequest.Status.PENDING:
                 return
+            tenant_id = req.tenant_id
             bind(tenant=req.tenant.slug)
             if req.kind == OwnerChangeRequest.Kind.APPLY:
                 if req.date is None:
@@ -78,14 +105,15 @@ def process_request(request_id: UUID) -> None:
                 using="owner",
                 update_fields=["bounded_change", "status", "error", "processed_at"],
             )
-    except RETRYABLE:
+    except RETRYABLE as exc:
+        if not last_attempt:
+            raise
+        _mark_failed_and_notify(
+            request_id, tenant_id, str(exc)[:MAX_ERROR_LENGTH], _RETRIES_EXHAUSTED_REASON
+        )
         raise
     except Exception as exc:
-        OwnerChangeRequest.objects.using("owner").filter(
-            pk=request_id, status=OwnerChangeRequest.Status.PENDING
-        ).update(
-            status=OwnerChangeRequest.Status.FAILED,
-            error=str(exc)[:MAX_ERROR_LENGTH],
-            processed_at=timezone.now(),
+        _mark_failed_and_notify(
+            request_id, tenant_id, str(exc)[:MAX_ERROR_LENGTH], _VALIDATION_REASON
         )
         raise

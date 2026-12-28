@@ -16,9 +16,10 @@ from __future__ import annotations
 
 import ast
 import json
+import logging
 import threading
 import time
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -28,13 +29,21 @@ from django.test.utils import CaptureQueriesContext
 from procrastinate.contrib.django.django_connector import DjangoConnector
 
 from autobot.owner import actions, requests, worker
+from autobot.runtime import notifications
 from autobot.runtime.jobs import OWNER_CHANGES, PROCESS_OWNER_CHANGE, app
-from autobot.runtime.models import OwnerChangeRequest
+from autobot.runtime.models import Notification, OwnerChangeRequest
 from autobot.tenancy.models import OwnerBoundedChange, Tenant, TenantDatasetVersion
 from autobot.tenancy.store import StoreError
+from core.idem import IdemKeys
+from core.pack import OwnerActionWrite, PackContext
+from core.testing.clock import FixedClock
+from core.testing.harness import sample_tenant
+from packs.bus import owner_actions as bus_owner_actions
+from packs.bus.config import BusConfig
+from packs.bus.datos import cargar as cargar_bus_datos
 from packs.registry import PACKS as REGISTERED
 from tests.helpers.integration import tg_tenant
-from tests.platform.tenancy.helpers import PACKS, seed_db
+from tests.platform.tenancy.helpers import PACKS, TG_SECRETS, seed_db
 
 pytestmark = [
     pytest.mark.django_db(transaction=True, databases=["default", "owner"]),
@@ -42,6 +51,7 @@ pytestmark = [
 ]
 
 OWNER_SRC = Path(__file__).resolve().parents[3] / "src" / "autobot" / "owner"
+BUS_TEMPLATE = Path(__file__).resolve().parents[3] / "src" / "packs" / "bus" / "template"
 
 
 @pytest.fixture(autouse=True)
@@ -53,6 +63,54 @@ def seed(slug: str = "tg") -> Tenant:
     doc = tg_tenant(slug)
     seed_db(doc, datasets={slug: {"horarios": {"base.yaml": "linea: 1\n"}}})
     return Tenant.objects.using("owner").get(slug=slug)
+
+
+def _bus_files() -> dict[str, str]:
+    """El mismo dataset demo real de `bus` (`packs/bus/template`), para reproducir F1 con
+    el pack real, no uno de juguete (AC-07)."""
+    root = BUS_TEMPLATE / "datasets" / "timetable"
+    return {
+        str(p.relative_to(root).as_posix()): p.read_text(encoding="utf-8")
+        for p in sorted(root.rglob("*"))
+        if p.is_file()
+    }
+
+
+def seed_bus(slug: str = "bustgac07") -> Tenant:
+    doc = tg_tenant(
+        slug,
+        pack="bus",
+        config={
+            "business_name": "Autobuses de prueba",
+            "contact_phone": "600000000",
+            "start_menu_towns": ["Posadas"],
+        },
+    )
+    seed_db(doc, secrets={slug: TG_SECRETS}, datasets={slug: {"timetable": _bus_files()}})
+    return Tenant.objects.using("owner").get(slug=slug)
+
+
+def _anular_pueblo_write(pueblo_id: str, fecha: date, motivo: str) -> OwnerActionWrite:
+    """Construye el YAML real de «Anular por pueblo» (`packs/bus/owner_actions.py`) sobre
+    el mismo dataset demo, sin tocar la base de datos."""
+    datos = cargar_bus_datos(BUS_TEMPLATE / "datasets" / "timetable", ["Posadas", "Córdoba"])
+    ctx = PackContext(
+        tenant=sample_tenant(),
+        config=BusConfig(
+            business_name="Negocio de prueba",
+            contact_phone="600000000",
+            start_menu_towns=["Posadas"],
+        ),
+        data=datos,
+        contact=None,
+        state={},
+        clock=FixedClock(datetime(2027, 1, 1, 9, tzinfo=UTC), sample_tenant().timezone),
+        calendar=None,
+        lock=lambda key: None,  # type: ignore[arg-type,return-value]
+        idem=IdemKeys(None),
+        log=logging.getLogger("packs.bus"),
+    )
+    return bus_owner_actions.anular_pueblo(ctx, pueblo_id, fecha, motivo)
 
 
 def latest(tenant: Tenant, name: str = "horarios") -> TenantDatasetVersion:
@@ -379,3 +437,98 @@ def test_worker_owner_marks_non_retryable_error_as_failed_and_retries_transient(
     req_retry.refresh_from_db(using="owner")
     assert req_retry.status == OwnerChangeRequest.Status.PENDING
     assert req_retry.processed_at is None
+
+
+def test_worker_owner_validacion_definitiva_marca_failed_y_envia_aviso_al_fallar() -> None:
+    """AC-07: reproducido con el dataset demo real de `bus` (Posadas y Córdoba comparten
+    las mismas líneas). La segunda anulación de pueblo para el mismo día choca con la
+    primera en `tenancy.store.validate` (`StoreError`, no retryable): la petición queda
+    `failed` y se encola un aviso al dueño que no expone el mensaje interno."""
+    tenant = seed_bus()
+    fecha = date(2027, 4, 7)
+
+    write_posadas = _anular_pueblo_write("posadas", fecha, "Feria 1")
+    req_posadas = requests.enqueue_apply(
+        tenant.id,
+        pack="bus",
+        action=bus_owner_actions.ANULAR_ID,
+        target="posadas",
+        fecha=fecha,
+        reason="Feria 1",
+        special_id=Path(write_posadas.path).stem,
+        dataset=write_posadas.dataset,
+        path=write_posadas.path,
+        content=write_posadas.content,
+    )
+    run_owner_worker()
+    req_posadas.refresh_from_db(using="owner")
+    assert req_posadas.status == OwnerChangeRequest.Status.DONE
+
+    write_cordoba = _anular_pueblo_write("cordoba", fecha, "Feria 2")
+    req_cordoba = requests.enqueue_apply(
+        tenant.id,
+        pack="bus",
+        action=bus_owner_actions.ANULAR_ID,
+        target="cordoba",
+        fecha=fecha,
+        reason="Feria 2",
+        special_id=Path(write_cordoba.path).stem,
+        dataset=write_cordoba.dataset,
+        path=write_cordoba.path,
+        content=write_cordoba.content,
+    )
+    run_owner_worker()
+
+    req_cordoba.refresh_from_db(using="owner")
+    assert req_cordoba.status == OwnerChangeRequest.Status.FAILED
+    assert req_cordoba.processed_at is not None
+    assert req_cordoba.error == "La configuración no es válida"
+
+    notif = Notification.objects.using("owner").get(tenant_id=tenant.id)
+    assert notif.kind == notifications.OWNER_CHANGE_FAILED_KIND
+    assert notif.idem_key == f"owner_change_failed:{req_cordoba.id}"
+    assert req_cordoba.error not in notif.text
+
+
+def test_worker_owner_marca_failed_y_avisa_cuando_los_reintentos_agotados(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """AC-08: un error `RETRYABLE` deja la petición `pending` mientras quedan reintentos,
+    pero en el último intento (`last_attempt`, como decide `runtime/jobs.py` a partir de
+    `OWNER_CHANGE_RETRY`) también la marca `failed` y avisa al dueño: nunca `pending` para
+    siempre."""
+    tenant = seed()
+    req = requests.enqueue_apply(
+        tenant.id,
+        pack="toy",
+        action="anular_pueblo",
+        target="Villanueva",
+        fecha=date(2027, 1, 10),
+        reason="Motivo",
+        special_id="dueno-anular_pueblo-villanueva-20270110",
+        dataset="horarios",
+        path="especiales/dueno-anular_pueblo-villanueva-20270110.yaml",
+        content="resto: sin_servicio\n",
+    )
+
+    def fail_db(*args: Any, **kwargs: Any) -> OwnerBoundedChange:
+        raise OperationalError("connection lost")
+
+    monkeypatch.setattr(actions, "apply", fail_db)
+
+    with pytest.raises(OperationalError, match="connection lost"):
+        worker.process_request(req.id, last_attempt=False)
+    req.refresh_from_db(using="owner")
+    assert req.status == OwnerChangeRequest.Status.PENDING
+    assert Notification.objects.using("owner").filter(tenant_id=tenant.id).count() == 0
+
+    with pytest.raises(OperationalError, match="connection lost"):
+        worker.process_request(req.id, last_attempt=True)
+
+    req.refresh_from_db(using="owner")
+    assert req.status == OwnerChangeRequest.Status.FAILED
+    assert req.processed_at is not None
+
+    notif = Notification.objects.using("owner").get(tenant_id=tenant.id)
+    assert notif.kind == notifications.OWNER_CHANGE_FAILED_KIND
+    assert notif.idem_key == f"owner_change_failed:{req.id}"
