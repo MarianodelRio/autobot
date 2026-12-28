@@ -140,7 +140,7 @@ if [[ -f var/.restore-incomplete ]]; then
   fi
   # A failed start can leave services running. Never run pg_restore --clean
   # while web or worker might still be using the database.
-  for service in web web-panel worker-inbound worker-calendar worker-periodic worker-outbound panel caddy; do
+  for service in web web-panel worker-inbound worker-calendar worker-periodic worker-outbound worker-owner panel caddy; do
     containers=$(docker ps -q --filter "label=com.docker.compose.project=$project" \
       --filter "label=com.docker.compose.service=$service") || {
         echo 'Could not enumerate running services; refusing restore' >&2
@@ -215,11 +215,11 @@ if [[ ${AUTOBOT_RESTORE_DB_ONLY:-false} != true ]]; then
   # restore-test.sh): a *second* run of this script, after var/.deployed-sha is
   # already written, is refused above ("Existing deployment"). To start the
   # workers later, once verified, use `deploy/scripts/compose.sh up -d
-  # worker-inbound worker-calendar worker-periodic worker-outbound` instead of
-  # re-running this script.
+  # worker-inbound worker-calendar worker-periodic worker-outbound worker-owner`
+  # instead of re-running this script.
   "${compose[@]}" up -d web web-panel panel victorialogs caddy
   if [[ ${AUTOBOT_RESTORE_START_WORKERS:-false} == true ]]; then
-    # The workers the restored SHA's compose file defines (four since ADR-023).
+    # The workers the restored SHA's compose file defines (five since ADR-035).
     mapfile -t workers < <("${compose[@]}" config --services | grep '^worker-')
     "${compose[@]}" up -d "${workers[@]}"
   fi

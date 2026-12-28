@@ -156,7 +156,7 @@ ideas importantes:
   tendría que esperar un candado, falla y el despliegue aborta. Después, `apply_grants`,
   `tenant_config validate --all` y `seed_demos`, todo desde `web-panel`, el único servicio
   con la conexión `owner` ([ADR-020](../arquitectura/adr/ADR-020-api-del-panel-aparte.md)).
-- **Cambio de imagen** de `web`, `web-panel`, los cuatro workers y `panel`, y
+- **Cambio de imagen** de `web`, `web-panel`, los cinco workers y `panel`, y
   **comprobación de salud**: `/health/internal` sin más negocios degradados que antes,
   workers sin reinicios durante ~10 s y `panel`/`web-panel` sanos.
 - **Caddy** se recarga solo si cambió `deploy/caddy/Caddyfile`. Ese Caddy público solo
@@ -193,9 +193,9 @@ Verificación:
 1. El job de GitHub termina en verde y `deploys.jsonl` tiene una línea `deployed`
    (también en el panel, Sistema, historial de despliegues).
 2. `curl https://<PUBLIC_HOST>/health` devuelve 200 desde fuera.
-3. `make prod-compose ARGS="ps"` muestra los diez servicios (`caddy`, `web`,
+3. `make prod-compose ARGS="ps"` muestra los once servicios (`caddy`, `web`,
    `web-panel`, `worker-inbound`, `worker-calendar`, `worker-periodic`, `worker-outbound`,
-   `panel`, `db`, `victorialogs`) en marcha.
+   `worker-owner`, `panel`, `db`, `victorialogs`) en marcha.
 4. Una consulta al bot de demo responde.
 
 ### Cambiar `.env` sin desplegar
@@ -206,9 +206,9 @@ cambió:
 
 ```bash
 # en la VPS, como deploy, en /srv/autobot
-deploy/scripts/compose.sh up -d --no-deps web web-panel worker-inbound worker-calendar worker-periodic worker-outbound
+deploy/scripts/compose.sh up -d --no-deps web web-panel worker-inbound worker-calendar worker-periodic worker-outbound worker-owner
 # o, desde el portátil
-make prod-compose ARGS="up -d --no-deps web web-panel worker-inbound worker-calendar worker-periodic worker-outbound"
+make prod-compose ARGS="up -d --no-deps web web-panel worker-inbound worker-calendar worker-periodic worker-outbound worker-owner"
 ```
 
 ### Comandos de operación en el servidor
