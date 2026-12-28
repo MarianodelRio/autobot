@@ -210,7 +210,7 @@ demo). Los códigos son los de la tabla anterior que aplican a Telegram (`auth`,
 | `container_down:<servicio>` | 🔴 (🟠 si es `victorialogs`) El contenedor no existe, está parado o se reinicia en bucle. | Condición: se cierra sola | [Contenedor caído](../incidencias/contenedor-caido.md) |
 | `container_unhealthy:<servicio>` | 🔴 El contenedor está en marcha pero su healthcheck falla. | Condición: se cierra sola | [Contenedor caído](../incidencias/contenedor-caido.md) |
 | `container_restarted:<servicio>` | 🟠 El número de reinicios del contenedor creció respecto al que guardó su última incidencia (`details.restart_count`); sin incidencia previa, un reinicio en los últimos 30 minutos. Un contenedor recreado (recuento a 0) solo baja el número guardado; si su incidencia sigue abierta, conserva los reinicios ya contados. | Evento: «Lo he revisado»; un reinicio nuevo la reabre | [Contenedor caído](../incidencias/contenedor-caido.md) |
-| `container_image:<servicio>` | 🟠 La imagen de `web`, `web-panel`, de cualquiera de los cuatro workers o de `panel` no es la del SHA desplegado. | Condición: se cierra sola | [Contenedor caído](../incidencias/contenedor-caido.md) |
+| `container_image:<servicio>` | 🟠 La imagen de `web`, `web-panel`, de cualquiera de los cinco workers o de `panel` no es la del SHA desplegado. | Condición: se cierra sola | [Contenedor caído](../incidencias/contenedor-caido.md) |
 | `container_unexpected:<servicio>` | 🟠 Hay un contenedor que no debería existir (¿huérfano de un despliegue?). | Condición: se cierra sola | [Contenedor caído](../incidencias/contenedor-caido.md) |
 | `deploy_aborted` | 🔴 El despliegue se abortó antes de cambiar la imagen. Lo emite `deploy/scripts/deploy.sh`; cada llamada es un caso más y avisa por Telegram. | Evento: «Lo he revisado» | [Volver atrás un despliegue](../incidencias/volver-atras.md) |
 | `deploy_rollback` | 🔴 El despliegue falló y se revirtió automáticamente. Lo emite `deploy/scripts/deploy.sh`; cada llamada es un caso más y avisa por Telegram. | Evento: «Lo he revisado» | [Volver atrás un despliegue](../incidencias/volver-atras.md) |
@@ -218,7 +218,7 @@ demo). Los códigos son los de la tabla anterior que aplican a Telegram (`auth`,
 
 Mientras hay un despliegue en curso (`maintenance = deploy`) no se generan incidencias de
 contenedores. Los servicios esperados son `caddy`, `web`, `web-panel`, `worker-inbound`,
-`worker-calendar`, `worker-periodic`, `worker-outbound`, `panel`, `db` y `victorialogs`. La evaluación está en
+`worker-calendar`, `worker-periodic`, `worker-outbound`, `worker-owner`, `panel`, `db` y `victorialogs`. La evaluación está en
 `apps/backend/src/autobot/ops/containers.py`.
 
 ## Dónde está el código
