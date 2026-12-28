@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from core.replies import Buttons, List, Row
 from core.ui import button, buttons_msg, list_msg, paginate, row, section, trunc
 from packs.salon.config import SalonConfig
+from packs.salon.messages import format_price_es
 
 FOOTER = "Cualquier texto te llevará de vuelta al menú principal"
 # Steps that wait for a choice: free text re-shows the step, it does not leave it.
@@ -44,18 +45,26 @@ def listing(
     back_id: str = "back_to_menu",
     header: str | None = None,
 ) -> List:
-    return list_msg(
-        body,
-        "Ver opciones",
-        [section(None, paginate(rows, page, more_id=f"{prefix}:{page + 1}", back_id=back_id))],
-        header=header,
-        footer=FOOTER_STEP,
+    # `prev_id` is always given (even on page 0, where `paginate` never shows it): that
+    # keeps `per_page` the same 7 on every page, so paging back never skips or repeats
+    # an item.
+    paged = paginate(
+        rows,
+        page,
+        more_id=f"{prefix}:{page + 1}",
+        back_id=back_id,
+        prev_id=f"{prefix}:{page - 1}",
     )
+    return list_msg(body, "Ver opciones", [section(None, paged)], header=header, footer=FOOTER_STEP)
 
 
 def services(cfg: SalonConfig) -> List:
     rows = [
-        row(f"service_{key}", s.name, f"{s.price_eur:g} €" if s.price_eur is not None else None)
+        row(
+            f"service_{key}",
+            s.name,
+            format_price_es(s.price_eur) if s.price_eur is not None else None,
+        )
         for key, s in cfg.services.items()
     ]
     # Up to nine services plus back, without pagination.

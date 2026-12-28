@@ -32,11 +32,8 @@ def expired(ctx: PackContext, message: IncomingMessage) -> PackResult:
         return result
     name = _name(ctx, message)
     try:
-        when = (
-            f"{format_date_es(date.fromisoformat(ctx.state['day']))} "
-            f"{time.fromisoformat(ctx.state['slot']):%H:%M}"
-        )
-    except KeyError, ValueError:
+        when = f"{format_date_es(date.fromisoformat(ctx.state['day']))} {_slot(ctx, message):%H:%M}"
+    except KeyError, ValueError, TypeError:
         when = "fecha desconocida"
     action = "mover una cita" if moving else "una cita nueva"
     # With the kind the owner already chose to receive: a new one has no notice of its own.
@@ -53,6 +50,20 @@ def expired(ctx: PackContext, message: IncomingMessage) -> PackResult:
         )
     )
     return result
+
+
+def _slot(ctx: PackContext, message: IncomingMessage) -> time:
+    """The hour the booking was for. When moving, the run that asked to continue later
+    picked it on the very message that starts this continuation (`create()` sets
+    `slot` on the state it is given, so it is not yet in `ctx.state`): read it instead
+    from that message's own payload (`hour_HH:MM`)."""
+    slot = ctx.state.get("slot")
+    if isinstance(slot, str):
+        return time.fromisoformat(slot)
+    payload = message.payload or ""
+    if not payload.startswith("hour_"):
+        raise KeyError("slot")
+    return time.fromisoformat(payload.removeprefix("hour_"))
 
 
 def _name(ctx: PackContext, message: IncomingMessage) -> str:

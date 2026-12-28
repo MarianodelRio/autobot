@@ -16,6 +16,7 @@ from core.limits import (
 from core.replies import Button, Buttons, List, Reply, Row, Section
 
 PER_PAGE = 8  # 8 rows + "more" + "back" = 10, the list limit
+PER_PAGE_BIDIRECTIONAL = 7  # 7 rows + "prev" + "more" + "back" = 10, every page the same size
 
 
 def trunc(text: str, max_len: int) -> str:
@@ -60,16 +61,23 @@ def list_msg(
 def paginate(
     items: Sequence[Row],
     page: int,
-    per_page: int = PER_PAGE,
+    per_page: int | None = None,
     *,
     more_id: str,
     back_id: str,
+    prev_id: str | None = None,
     more_title: str = "➡️ Ver más",
     back_title: str = "↩️ Volver",
+    prev_title: str = "⬅️ Ver anteriores",
 ) -> list[Row]:
     """Rows of `page` (0-based; out of range = first page), followed by a "more" row
     with `more_id` if there are later pages and always a "back" row with `back_id`.
-    The caller encodes the next page in `more_id` (e.g. `lines:3`)."""
+    The caller encodes the next page in `more_id` (e.g. `lines:3`). With `prev_id`,
+    every page (including the first) uses `per_page=7` (not the default 8) so the
+    same items always land on the same page, whether reached going forward or back;
+    a "prev" row with `prev_id` is added before the items, except on the first page."""
+    if per_page is None:
+        per_page = PER_PAGE_BIDIRECTIONAL if prev_id else PER_PAGE
     if per_page <= 0:
         raise ValueError("per_page must be positive")
     pages = max(1, -(-len(items) // per_page))
@@ -77,6 +85,8 @@ def paginate(
         page = 0
     start = page * per_page
     rows = list(items[start : start + per_page])
+    if prev_id and page > 0:
+        rows.insert(0, row(prev_id, prev_title))
     if page + 1 < pages:
         rows.append(row(more_id, more_title))
     rows.append(row(back_id, back_title))

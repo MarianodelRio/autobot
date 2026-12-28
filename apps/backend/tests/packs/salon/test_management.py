@@ -29,6 +29,51 @@ def move(salon: Conversation) -> None:
     salon.press("hour_11:00")
 
 
+def test_appointment_list_shows_the_service_and_weekday(salon: Conversation) -> None:
+    book(salon)  # corte, martes 24/03/2026 10:00
+    salon.press("back_to_menu")
+    turn = salon.press("menu_move")
+    (listing,) = [r for r in turn.replies if hasattr(r, "sections")]
+    (row,) = listing.sections[0].rows[:1]
+    assert row.title == "24/03/2026 10:00"
+    assert row.description == "Corte de pelo · martes"
+
+
+def test_selecting_an_appointment_to_move_reminds_its_origin(salon: Conversation) -> None:
+    book(salon)  # corte, martes 24/03/2026 10:00
+    salon.press("back_to_menu")
+    salon.press("menu_move")
+    turn = salon.press("move_appt:0")
+    assert any("martes 24 de marzo" in r.body and "10:00" in r.body for r in turn.replies)
+
+
+def test_confirmation_shows_the_price_in_spanish_format_without_a_fixed_barber_emoji(
+    salon: Conversation,
+) -> None:
+    choose(salon)
+    turn = salon.send("Lucía")
+    (text,) = [r.body for r in turn.replies if "confirmada" in r.body]
+    assert "10 €" in text  # corte: price_eur: 10, no decimals to show
+    assert "💈" not in text
+
+
+def test_confirmation_shows_decimal_prices_with_a_comma(salon: Conversation) -> None:
+    salon.config = configuration(
+        services={
+            "corte": {
+                "name": "Corte",
+                "price_eur": "12.50",
+                "duration_min": 30,
+                "client_presence_min": 30,
+            }
+        }
+    )
+    choose(salon)
+    turn = salon.send("Lucía")
+    (text,) = [r.body for r in turn.replies if "confirmada" in r.body]
+    assert "12,50 €" in text
+
+
 def test_cancel(salon: Conversation) -> None:
     gcal_id = book(salon)
     salon.press("back_to_menu")
@@ -213,6 +258,41 @@ def test_event_active_and_inactive(salon: Conversation) -> None:
     assert salon.state == {}
 
 
+def test_moving_from_an_event_only_hour_stays_in_event_mode(salon: Conversation) -> None:
+    """The appointment's own hour (21:00) only exists because of the special event: the
+    move must stay restricted to the event's own days (AC-06)."""
+    salon.config = configuration(
+        special_event={"active": True, "name": "Feria", "days": {"2026-03-24": ["21:00-22:00"]}}
+    )
+    salon.send("hola")
+    salon.press("menu_book_event")
+    salon.press("service_corte")
+    salon.press("day_2026-03-24")
+    salon.press("hour_21:00")
+    salon.send("Lucía").expect(text_contains="confirmada")
+    salon.send("menú")
+    salon.press("menu_move")
+    salon.press("move_appt:0")
+    assert salon.state["mode"] == "event"
+
+
+def test_moving_a_normal_hour_on_an_event_day_is_a_normal_move(salon: Conversation) -> None:
+    """The appointment's own hour (10:00) is within the normal opening hours of its
+    day, even though the special event also covers that day: it must move like any
+    other appointment, to any open weekday, not just the event's own days (AC-06)."""
+    salon.config = configuration(
+        special_event={"active": True, "name": "Feria", "days": {"2026-03-24": ["10:00-14:00"]}}
+    )
+    choose(salon)
+    salon.send("Lucía")
+    salon.send("menú")
+    salon.press("menu_move")
+    salon.press("move_appt:0")
+    assert salon.state["mode"] == "move"
+    salon.press("service_corte")
+    assert "2026-03-25" in salon.state["days"]  # not restricted to the event's own days
+
+
 def test_event_disabled_mid_conversation(salon: Conversation) -> None:
     salon.config = configuration(
         special_event={"active": True, "name": "Feria", "days": {"2026-03-29": ["10:00-11:00"]}}
@@ -266,3 +346,20 @@ def test_a_new_inbound_cannot_reuse_cancellation_evidence(salon: Conversation) -
     salon.press(f"booking_cancel:{gcal_id}", check=False).expect(text_contains="cancelada")
     salon.press(f"booking_cancel:{gcal_id}", check=False).expect(text_contains="No se encontró")
     assert len([n for n in salon.notifications if n.kind == "booking_cancelled"]) == 1
+
+
+def test_free_text_at_book_period_hints_a_button_not_a_list(salon: Conversation) -> None:
+    salon.send("hola")
+    salon.press("menu_book")
+    salon.press("service_corte")
+    salon.press("day_2026-03-24")
+    assert salon.state["step"] == "BOOK_PERIOD"
+    salon.send("mañana").expect(text_contains="pulsando un botón")
+
+
+def test_free_text_at_cancel_confirm_hints_a_button_not_a_list(salon: Conversation) -> None:
+    book(salon)
+    salon.press("back_to_menu")
+    salon.press("menu_cancel")
+    salon.press("cancel_appt:0").expect(text_contains="¿Cancelar")
+    salon.send("sí").expect(text_contains="pulsando un botón")

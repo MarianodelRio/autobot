@@ -105,6 +105,7 @@ defecto en `packs/salon/messages.py` (`SalonTexts`):
 | `no_days` | No queda ningún día con huecos (se añade el teléfono). |
 | `unsupported` | Audio, imagen o sticker en un paso de lista. |
 | `list_hint` | Texto libre donde se espera elegir de una lista. |
+| `button_hint` | Texto libre donde se espera pulsar un botón (no una lista). |
 | `past_booking` | La cita ya pasó: no se puede mover ni cancelar. |
 | `cancel_kept` | El cliente respondió «No» al confirmar la cancelación. |
 | `slot_taken` | Otro cliente ocupó el hueco (`SlotTaken`). |
@@ -113,6 +114,7 @@ defecto en `packs/salon/messages.py` (`SalonTexts`):
 | `missing` | No se encontró la cita, o no es del contacto. |
 | `confirmed` | Reserva creada o recordatorio confirmado. |
 | `moved` | Cita movida. |
+| `move_same_slot` | Al mover, la hora elegida es la misma que ya tenía la cita. |
 | `move_cancel_failed` | Al mover, la nueva se creó pero no se pudo cancelar la anterior. |
 | `booking_confirming` | Google no ha confirmado la cita a tiempo: se está confirmando (nunca dice que ha fallado). |
 | `move_confirming` | Lo mismo, al mover una cita. |
