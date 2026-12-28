@@ -119,6 +119,31 @@ def test_revert_removes_the_file_marks_reverted_at_and_is_idempotent() -> None:
     assert latest(tenant).version == 3
 
 
+def test_apply_retried_with_the_same_special_id_but_motivo_distinto_rewrites_the_change() -> None:
+    tenant = seed()
+    kwargs: dict[str, Any] = dict(
+        pack="toy",
+        action="anular_pueblo",
+        target="Villanueva",
+        fecha=date(2027, 1, 10),
+        special_id="dueno-anular_pueblo-villanueva-20270110",
+        dataset="horarios",
+        path="especiales/dueno-anular_pueblo-villanueva-20270110.yaml",
+    )
+    first = actions.apply(tenant, reason="Fiesta local", content="resto: sin_servicio\n", **kwargs)
+    second = actions.apply(tenant, reason="Avería del autobús", content="resto: avisar\n", **kwargs)
+
+    assert first.pk == second.pk
+    assert OwnerBoundedChange.objects.using("owner").filter(tenant=tenant).count() == 1
+    assert second.reason == "Avería del autobús"
+    version = latest(tenant)
+    assert version.version == 3
+    assert version.files["especiales/dueno-anular_pueblo-villanueva-20270110.yaml"] == (
+        "resto: avisar\n"
+    )
+    assert second.dataset_version == version.version
+
+
 def test_a_reverted_change_can_be_applied_again_as_a_new_change() -> None:
     tenant = seed()
     kwargs: dict[str, Any] = dict(
