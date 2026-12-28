@@ -8,13 +8,13 @@ from typing import Any
 from core.actions import ContinueLater, NotifyOwner, UpdateContact
 from core.dates import format_date_es, format_date_es_short, weekday_es
 from core.errors import PermanentError, TransientError
-from core.limits import MAX_ID_BYTES, MAX_ROW_TITLE, utf16_len
+from core.limits import MAX_ID_BYTES, MAX_INTERACTIVE_BODY, MAX_ROW_TITLE, utf16_len
 from core.messages import IncomingMessage
 from core.pack import PackContext, PackResult
 from core.phone import event_belongs
 from core.replies import Reply, Row, Text
 from core.text import fold, normalize
-from core.ui import button, buttons_msg, row
+from core.ui import button, buttons_msg, row, trunc
 from packs.salon import booking
 from packs.salon import interactive as ui
 from packs.salon.config import SalonConfig
@@ -65,6 +65,13 @@ _BUTTON_STEPS = frozenset({"BOOK_PERIOD", "CANCEL_CONFIRM"})
 def clean_name(raw: str) -> str:
     """The name as it will be stored: no markup characters or line breaks, one space."""
     return " ".join(re.sub(r"[*_`~\r\n\t]", " ", raw).split())
+
+
+def _page(value: str, prefix: str) -> int | None:
+    """The page number after `prefix` (e.g. `"days_page:"`), or `None` for a
+    malformed payload (not a plain, bounded decimal): never raises `ValueError`."""
+    raw = value.removeprefix(prefix)
+    return int(raw) if raw.isdecimal() and len(raw) <= 4 else None
 
 
 def _day_row(d: date) -> Row:
@@ -434,7 +441,8 @@ class Turn:
     def _on_select(self, message: IncomingMessage, value: str) -> PackResult:
         mode = "cancel" if self.state["step"] == "CANCEL_SELECT" else "move"
         if value.startswith(f"{mode}_page:"):
-            return self.appointments(mode, int(value.rsplit(":", 1)[1]), refresh=False)
+            page = _page(value, f"{mode}_page:")
+            return self.appointments(mode, page, refresh=False) if page is not None else self.menu()
         if not value.startswith(f"{mode}_appt:"):
             return self.menu()
         raw_index = value.rsplit(":", 1)[1]
@@ -506,7 +514,8 @@ class Turn:
 
     def _on_day(self, message: IncomingMessage, value: str) -> PackResult:
         if value.startswith("days_page:"):
-            return self.days(int(value.split(":")[1]))
+            page = _page(value, "days_page:")
+            return self.days(page) if page is not None else self.menu()
         day = value.removeprefix("day_")
         if day not in self.state.get("days", []):
             return self.menu()
@@ -529,7 +538,10 @@ class Turn:
         if value == "back_to_day":
             return self.days(refresh=True)
         if value.startswith("hours_page:"):
-            return self.hours(period=self.state.get("period"), page=int(value.split(":")[1]))
+            page = _page(value, "hours_page:")
+            if page is None:
+                return self.menu()
+            return self.hours(period=self.state.get("period"), page=page)
         slot = value.removeprefix("hour_")
         if slot not in self.state.get("slots", []):
             return self.menu()
@@ -560,9 +572,10 @@ class Turn:
 
     def _name_prompt(self, notice: str | None = None) -> PackResult:
         text = self.cfg.texts.name_prompt
-        return self.result(
-            ui.name_prompt(f"{notice}\n\n{text}" if notice else text, self._known_name())
-        )
+        # `notice` and `name_prompt` are each up to 512 chars (SalonTexts): together they
+        # can pass MAX_INTERACTIVE_BODY, so the combined body is cut, never the button.
+        body = trunc(f"{notice}\n\n{text}" if notice else text, MAX_INTERACTIVE_BODY)
+        return self.result(ui.name_prompt(body, self._known_name()))
 
     def _on_name(self, message: IncomingMessage, value: str) -> PackResult:
         if value == "use_name":

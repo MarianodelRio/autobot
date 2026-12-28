@@ -346,3 +346,20 @@ def test_a_new_inbound_cannot_reuse_cancellation_evidence(salon: Conversation) -
     salon.press(f"booking_cancel:{gcal_id}", check=False).expect(text_contains="cancelada")
     salon.press(f"booking_cancel:{gcal_id}", check=False).expect(text_contains="No se encontró")
     assert len([n for n in salon.notifications if n.kind == "booking_cancelled"]) == 1
+
+
+def test_free_text_at_book_period_hints_a_button_not_a_list(salon: Conversation) -> None:
+    salon.send("hola")
+    salon.press("menu_book")
+    salon.press("service_corte")
+    salon.press("day_2026-03-24")
+    assert salon.state["step"] == "BOOK_PERIOD"
+    salon.send("mañana").expect(text_contains="pulsando un botón")
+
+
+def test_free_text_at_cancel_confirm_hints_a_button_not_a_list(salon: Conversation) -> None:
+    book(salon)
+    salon.press("back_to_menu")
+    salon.press("menu_cancel")
+    salon.press("cancel_appt:0").expect(text_contains="¿Cancelar")
+    salon.send("sí").expect(text_contains="pulsando un botón")

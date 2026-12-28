@@ -108,7 +108,64 @@ def test_the_days_list_offers_going_back_and_keeps_the_page_on_an_unsupported_me
     salon.press("day_2026-04-03")
 
 
+@pytest.mark.parametrize("payload", ["days_page:abc", "days_page:", "days_page:-1x"])
+def test_a_malformed_days_page_payload_returns_to_the_menu(
+    salon: Conversation, payload: str
+) -> None:
+    open_booking(salon)
+    salon.press(payload, check=False).expect(list_includes="Pedir cita")
+
+
+@pytest.mark.parametrize("payload", ["hours_page:abc", "hours_page:", "hours_page:99999"])
+def test_a_malformed_hours_page_payload_returns_to_the_menu(
+    salon: Conversation, payload: str
+) -> None:
+    open_booking(salon)
+    salon.press("day_2026-03-24")
+    salon.press(payload, check=False).expect(list_includes="Pedir cita")
+
+
+@pytest.mark.parametrize("payload", ["move_page:abc", "move_page:"])
+def test_a_malformed_move_page_payload_returns_to_the_menu(
+    salon: Conversation, payload: str
+) -> None:
+    book(salon)
+    salon.press("back_to_menu")
+    salon.press("menu_move")
+    salon.press(payload, check=False).expect(list_includes="Pedir cita")
+
+
+@pytest.mark.parametrize("payload", ["cancel_page:abc", "cancel_page:"])
+def test_a_malformed_cancel_page_payload_returns_to_the_menu(
+    salon: Conversation, payload: str
+) -> None:
+    book(salon)
+    salon.press("back_to_menu")
+    salon.press("menu_cancel")
+    salon.press(payload, check=False).expect(list_includes="Pedir cita")
+
+
 # ── The name step ──────────────────────────────────────────────────────
+
+
+def test_the_name_prompt_never_exceeds_the_interactive_body_with_512_char_texts(
+    salon: Conversation,
+) -> None:
+    salon.config = configuration(
+        texts={"name_text_only": "N" * 512, "name_prompt": "P" * 512},
+    )
+    salon.send("hola")
+    salon.press("menu_book")
+    salon.press("service_corte")
+    salon.press("day_2026-03-24")
+    if salon.state["step"] == "BOOK_PERIOD":
+        salon.press("period_morning")
+    salon.press("hour_10:00")
+    # Not a text message: `_name_prompt(name_text_only)` concatenates both 512-char
+    # texts, which on their own would pass MAX_INTERACTIVE_BODY (1024).
+    turn = salon.unsupported()
+    buttons = [r for r in turn.replies if isinstance(r, Buttons)][-1]
+    assert len(buttons.body) <= 1024
 
 
 def test_the_name_prompt_offers_cancel_and_the_known_name(salon: Conversation) -> None:
