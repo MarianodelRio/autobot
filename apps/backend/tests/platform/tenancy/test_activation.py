@@ -151,6 +151,10 @@ def test_degraded_tenant_never_passes_templates(
     monkeypatch.setattr(health, "tenant_health", lambda t: [])
     result = activation.checklist(tenant.slug)
     assert not next(item for item in result.items if item.key == "templates").ok
+    # A degraded tenant's cached result must cover no template (never "every one"),
+    # so fixing its config does not let a stale, unchecked result pass as "ok".
+    snapshot = health.read_snapshot(tenant.id)
+    assert snapshot is not None and snapshot.covered == frozenset()
 
 
 def test_wa_channel_without_display_phone_blocks_activation(

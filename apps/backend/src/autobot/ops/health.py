@@ -428,10 +428,22 @@ def ttl_s(name: UUID | str, snapshot: HealthSnapshot) -> int:
     return RETRY_FAILED_S if snapshot.issues else success_ttl_s(name)
 
 
-def overdue_s(name: UUID | str, snapshot: HealthSnapshot | None, now: datetime) -> float:
-    """How late is the check of `name` (negative: not due yet). A never-checked one is the
-    most overdue, in the stable order of its offset."""
-    if snapshot is None:
+def overdue_s(
+    name: UUID | str,
+    snapshot: HealthSnapshot | None,
+    now: datetime,
+    *,
+    required: Collection[tuple[str, str]] | None = None,
+) -> float:
+    """How late is the check of `name` (negative: not due yet). A never-checked one, or
+    one whose cached result never covered `required` (AC-05), is the most overdue, in
+    the stable order of its offset: it must not sit last in line should `HealthBudget`
+    run out before reaching it."""
+    if snapshot is None or (
+        required is not None
+        and snapshot.covered is not None
+        and not set(required) <= snapshot.covered
+    ):
         return float(10 * DAY_S - spread_s(name))
     return (now - snapshot.checked_at).total_seconds() - ttl_s(name, snapshot)
 
@@ -559,6 +571,19 @@ def daily(
     return list(snapshot.issues)
 
 
+def tenant_required_template_keys(tenant: LoadedTenant) -> frozenset[tuple[str, str]] | None:
+    """The WhatsApp template keys this tenant's current config needs (AC-05); `None`
+    when coverage does not apply (not a WhatsApp tenant). A tenant with no pack loaded
+    (degraded) needs an empty set, never `None`: a `None` covered written for it would
+    be read back as "covers everything", wrongly accepted once the pack loads again
+    without a fresh check."""
+    if not isinstance(tenant.document.channel, WhatsAppChannel):
+        return None
+    if tenant.pack is None:
+        return frozenset()
+    return frozenset((t.name, t.language) for t in tenant.pack.templates_for(tenant.config))
+
+
 def daily_tenant_health(
     tenant: LoadedTenant,
     *,
@@ -569,14 +594,11 @@ def daily_tenant_health(
     """`daily` for a tenant's own health, always telling it which WhatsApp templates the
     tenant's current config needs (AC-05): the one place every caller goes through, so
     none of them forgets to pass `required` and leaves a stale coverage uncaught."""
-    required = None
-    if tenant.pack is not None and isinstance(tenant.document.channel, WhatsAppChannel):
-        required = {(t.name, t.language) for t in tenant.pack.templates_for(tenant.config)}
     return daily(
         tenant.id,
         lambda: tenant_health(tenant),
         force=force,
         budget=budget,
         snapshots=snapshots,
-        required=required,
+        required=tenant_required_template_keys(tenant),
     )

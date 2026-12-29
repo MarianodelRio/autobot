@@ -869,7 +869,12 @@ def collect(now: datetime | None = None) -> list[Finding]:
     )
     budget = health.HealthBudget(HEALTH_BUDGET_S)
     ordered = sorted(
-        registry.tenants, key=lambda t: -health.overdue_s(t.id, snapshots.get(t.id), now)
+        registry.tenants,
+        key=lambda t: (
+            -health.overdue_s(
+                t.id, snapshots.get(t.id), now, required=health.tenant_required_template_keys(t)
+            )
+        ),
     )
     for tenant in ordered:
         # One tenant's exception must not abort the check of the others nor the heartbeat.
