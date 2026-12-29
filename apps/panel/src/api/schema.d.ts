@@ -1196,6 +1196,13 @@ export interface components {
             /** Version */
             version?: number | null;
         };
+        /** ApplyDatasetOut */
+        ApplyDatasetOut: {
+            /** Owner Dates Kept */
+            owner_dates_kept: string[];
+            /** Version */
+            version: number;
+        };
         /** AuditEventOut */
         AuditEventOut: {
             /** Action */
@@ -3720,7 +3727,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["VersionOut"];
+                    "application/json": components["schemas"]["ApplyDatasetOut"];
                 };
             };
         };

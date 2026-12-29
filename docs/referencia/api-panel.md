@@ -254,7 +254,7 @@ Parámetros y cuerpos:
 | GET | `/api/panel/tenants/{slug}` | Tenant Detail | TenantDetail |
 | GET | `/api/panel/tenants/{slug}/activation-checklist` | Tenant Checklist | ChecklistItemOut[] |
 | GET | `/api/panel/tenants/{slug}/datasets/{dataset}` | Tenant Dataset Status | DatasetStatusOut |
-| POST | `/api/panel/tenants/{slug}/datasets/{dataset}/apply` | Apply Dataset | VersionOut |
+| POST | `/api/panel/tenants/{slug}/datasets/{dataset}/apply` | Apply Dataset | ApplyDatasetOut |
 | POST | `/api/panel/tenants/{slug}/delete` | Delete Tenant | DeleteTenantOut |
 | PUT | `/api/panel/tenants/{slug}/document` | Publish Document | VersionOut |
 | POST | `/api/panel/tenants/{slug}/export` | Tenant Export | ExportOut |

@@ -57,6 +57,13 @@ deliberada de un commit cualquiera.
        persona, porque ningún agente despliega a producción y `swfactory` no modela esa
        dependencia operativa.
 
+**Actualización (2026-12-29):** las tres oleadas se integraron en `main` sin desplegar
+ninguna, así que el puente nunca llegó al servidor. En su lugar, el primer tag lo despliega
+la persona a mano en el servidor
+([despliegue.md](../../procedimientos/despliegue.md#2-de-make-deploy-a-la-vps)) y `deploy.sh`
+acepta un SHA solo como versión **anterior**, nunca como destino: hace falta para partir de
+lo desplegado hasta ahora y para que el rollback automático pueda volver ahí.
+
 ## Alternativas consideradas
 
 - **Un solo commit que cambie todo a la vez:** más simple de leer, pero es justo la opción

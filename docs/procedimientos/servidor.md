@@ -28,14 +28,14 @@ la recuperación en [restaurar.md](restaurar.md). Decisión: ADR-017.
 flowchart LR
     OP(("operador<br/>una clave SSH")) --> DE["deploy<br/>sin sudo · grupo docker<br/>contenedores, deploy.sh, timers"]
     OP --> AD["admin<br/>sudo<br/>paquetes, sshd, bootstrap"]
-    CI(("CI de GitHub<br/>clave propia")) -->|solo deploy.sh &lt;sha&gt;| DE
+    CI(("CI de GitHub<br/>clave propia")) -->|solo deploy.sh &lt;tag&gt;| DE
 ```
 
 Ambas entran **solo** con la misma clave SSH del operador (sin contraseña, sin root).
 
 | Cuenta | Para qué | sudo |
 |---|---|---|
-| `deploy` | Dueña del clon en `/srv/autobot` y de los contenedores; ejecuta `deploy.sh`, `manage.sh`, `compose.sh` y los timers; también acepta la clave de CI, limitada a `deploy.sh <sha>` | No (pero está en el grupo `docker`, que equivale a root: no es una frontera de seguridad, solo evita accidentes) |
+| `deploy` | Dueña del clon en `/srv/autobot` y de los contenedores; ejecuta `deploy.sh`, `manage.sh`, `compose.sh` y los timers; también acepta la clave de CI, limitada a `deploy.sh <tag>` | No (pero está en el grupo `docker`, que equivale a root: no es una frontera de seguridad, solo evita accidentes) |
 | `admin` | Mantenimiento del sistema: actualizar paquetes, reiniciar `sshd`, repetir el bootstrap | Sí |
 
 Los comandos de `deploy/scripts/` se ejecutan como `deploy` en `/srv/autobot`; los que
@@ -60,7 +60,7 @@ necesitan `sudo`, como `admin`.
     - Sin `--operator-key`, usa la única clave de `~/.ssh/authorized_keys` del usuario que
       ejecuta `sudo`; con varias, pasa `--operator-key <fichero.pub>`.
     - Sin Google todavía: `--no-google-sa` (Calendar no funcionará hasta subir el real).
-    - Opciones útiles: `--sha`, `--only paso`, `--skip paso`, `--yes`, `--check`.
+    - Opciones útiles: `--tag`, `--only paso`, `--skip paso`, `--yes`, `--check`.
 
     El instalador ejecuta estos pasos en orden; cada uno comprueba antes si ya está hecho,
     así que se puede repetir el comando entero:
@@ -75,7 +75,7 @@ necesitan `sudo`, como `admin`.
     | `ci-key` | Genera dentro de la VM la clave ed25519 de CI; la privada queda en `/root/autobot-ci-deploy-key` (solo root) |
     | `base` | `bootstrap-server.sh --base`: paquetes, Docker, swap, cuentas `deploy` y `admin`, clon en `/srv/autobot`, timers de systemd, reloj sincronizado (`systemd-timesyncd` activo y NTP encendido), `unattended-upgrades` (también con el repositorio de Docker; reinicio automático a las 03:30 hora del servidor si hace falta) y `autobot-docker-firewall.service`. La clave de CI se instala en `deploy` con `restrict,command=".../ssh-deploy.sh"` |
     | `env` | `.env` (valores explícitos y `ensure-env.sh`, que genera los secretos internos y nunca inventa los externos; la clave de cifrado solo se genera en la primera instalación: **cópiala al gestor de contraseñas** al terminar, ADR-022) y `var/google_sa.json` |
-    | `deploy` | Primer despliegue del commit del clon (o `--sha`) por el mismo `ssh-deploy.sh` que usa el CI |
+    | `deploy` | Primer despliegue del tag de versión del clon (o `--tag vX.Y.Z`) por el mismo `ssh-deploy.sh` que usa el CI |
     | `health` | Comprueba web, web-panel, panel, workers, HTTPS, timers y que el reloj esté sincronizado (aviso, no fallo, si aún no lo está) |
     | `harden-ssh` | `bootstrap-server.sh --harden-ssh`: cierra root y contraseña, solo `admin` y `deploy`, `MaxAuthTries 4` y `LoginGraceTime 30`, `ufw` en 22/80/443 y `fail2ban`. **Pide confirmar** que has abierto otra sesión como `admin@` y `deploy@`; rechaza seguir si `sshd` no escucha solo en el 22 o la clave no está en ambas cuentas. Sin terminal y sin `--yes`, se omite y queda pendiente |
     | `marker` | Escribe `/var/lib/autobot/bootstrap-complete`, que exige `restore.sh`; solo con SSH endurecido |
@@ -140,7 +140,7 @@ necesitan `sudo`, como `admin`.
 - `sudo deploy/scripts/install-vm.sh --check` sin pendientes; repetir `install-vm.sh` no
   cambia nada.
 - Sesiones de `deploy@` y `admin@` funcionando; la clave de CI rechaza cualquier orden
-  distinta de `deploy.sh <sha>`.
+  distinta de `deploy.sh <tag>`.
 - `systemctl list-timers 'autobot-*'` muestra los tres timers, y `systemctl is-active
   autobot-docker-firewall.service` está activo: `sudo iptables -S DOCKER-USER` muestra que solo
   pasan las conexiones a los puertos 80 y 443 (`--ctorigdstport`) y se descarta el resto con

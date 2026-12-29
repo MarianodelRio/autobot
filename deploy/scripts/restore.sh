@@ -124,9 +124,14 @@ export SHA
 sha_file=$stage/var/backups/deployed-sha
 [[ -s $sha_file ]] || sha_file=$stage/var/.deployed-sha
 SHA=$(cat "$sha_file")
-if [[ ! $SHA =~ ^[0-9a-f]{40}$ ]]; then
+# Un tag desde ADR-037; un SHA de 40 hex en las copias anteriores.
+if [[ ! $SHA =~ ^(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$ ]]; then
   echo 'Snapshot has no valid deployed SHA' >&2
   exit 1
+fi
+# El clon puede ser anterior al tag de la copia. Si no se puede traer, falla el checkout.
+if [[ -d .git && $SHA == v* ]] && ! git rev-parse --quiet --verify "refs/tags/$SHA" >/dev/null; then
+  git fetch --quiet origin "refs/tags/$SHA:refs/tags/$SHA" || true
 fi
 # match the code to the data being restored, same as a normal deploy does.
 if [[ -d .git ]] && ! git checkout --quiet --detach "$SHA"; then

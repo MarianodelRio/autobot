@@ -37,7 +37,8 @@ def test_unknown_option_and_step_are_rejected_before_anything_runs() -> None:
 
 def test_invalid_values_are_rejected() -> None:
     assert run("--public-host", "bad host").returncode == 2
-    assert run("--sha", "abc").returncode == 2
+    assert run("--tag", "abc").returncode == 2
+    assert run("--tag", "a" * 40).returncode == 2  # ADR-037: ssh-deploy.sh solo admite un tag
     assert run("--operator-key", "/nonexistent.pub").returncode == 2
     assert run("--google-sa", "/nonexistent.json").returncode == 2
 

@@ -157,7 +157,8 @@ def test_apply_dataset_updates_an_existing_tenant_and_audits_it(
         {"name": "prueba"},
     )
     assert response.status_code == 200, response.content
-    assert response.json()["version"] == 2  # v1 imported directly, v2 applied here
+    # v1 imported directly, v2 applied here; no change of the owner to keep.
+    assert response.json() == {"version": 2, "owner_dates_kept": []}
     assert AuditEvent.objects.using("owner").filter(action="dataset.import").exists()
 
 

@@ -7,6 +7,7 @@ import { StatusDot } from "@/components/status-dot";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
 import { errorDetail } from "@/lib/errors";
+import { formatDate } from "@/lib/format";
 import { qk } from "@/lib/queries";
 import { clearSetupResults } from "@/lib/setup-checks";
 import { useApiMutation } from "@/lib/use-api-mutation";
@@ -45,7 +46,10 @@ export function DatasetSection({
         }),
       );
     },
-    success: "Horarios actualizados.",
+    success: ({ owner_dates_kept: kept }) =>
+      kept.length === 0
+        ? "Horarios actualizados."
+        : `Horarios actualizados. Se mantienen los cambios del dueño: ${kept.map(formatDate).join(", ")}.`,
     tenant: detail.slug,
     onSuccess: () => {
       clearSetupResults(client, detail.slug);

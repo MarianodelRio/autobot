@@ -44,7 +44,7 @@ El esquema de la base nunca vuelve atrás: solo el código.
     make rollback HOST=<host>
     ```
 
-    Lee del servidor el `previous` del último despliegue correcto, pide confirmación y lo redespliega con `make deploy TAG=<previous>`. Se niega a encadenar un segundo `make rollback` sobre el mismo despliegue (volvería a la versión rota); para ir más atrás usa un tag concreto.
+    Lee del servidor el `previous` del último despliegue correcto, pide confirmación y lo redespliega con `make deploy TAG=<previous>`. Se niega a encadenar un segundo `make rollback` sobre el mismo despliegue (volvería a la versión rota); para ir más atrás usa un tag concreto. Si el `previous` es un SHA (el primer despliegue por tag, [ADR-037](../arquitectura/adr/ADR-037-desplegar-por-tag-de-version.md)), ni `make rollback` ni el paso 3 sirven: corrige con una versión nueva.
 2. Para una versión concreta, desde el portátil:
 
     ```bash

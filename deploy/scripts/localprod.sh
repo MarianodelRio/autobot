@@ -34,7 +34,7 @@ export RESTIC_BIN=${RESTIC_BIN:-restic}
 compose_down() {
   local sha
   sha=$(cat "$srv_dir/var/.deployed-sha" 2>/dev/null || true)
-  [[ $sha =~ ^[0-9a-f]{40}$ ]] || sha=0000000000000000000000000000000000000000
+  [[ $sha =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || sha=0000000000000000000000000000000000000000
   SHA="$sha" compose_in "$srv_dir" "$AUTOBOT_PROJECT" down -v
 }
 
@@ -97,7 +97,7 @@ cmd_up() {
   ensure_registry
   sync_srv
   local sha
-  sha=$(printf 'localprod-%s' "$(date -u +%s)" | sha256sum | cut -c1-40)
+  sha=v0.0.$(date -u +%s)  # deploy.sh solo acepta un tag de versión (ADR-037)
   build_and_push "$sha"
   write_env "$sha"
   (cd "$srv_dir" && deploy/scripts/deploy.sh "$sha")

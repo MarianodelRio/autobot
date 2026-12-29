@@ -140,7 +140,7 @@ quieres el flujo de despliegue completo, `make localprod-up`.
    (`docker run --rm -v autobot_pgdata:/from:ro -v autobot_pgdata_old:/to <imagen> cp -a
    /from/. /to/`) y borra `autobot_pgdata` con `docker volume rm`. Si no hay espacio para la
    copia, no sigas: amplía el disco antes.
-5. Despliega el SHA que lleva el dígest nuevo (`make deploy` desde el portátil). `deploy.sh`
+5. Despliega la versión que lleva el dígest nuevo (`make deploy TAG=…` desde el portátil). `deploy.sh`
    crea la `db` nueva y vacía (la imagen ejecuta `init-roles.sh`), migra el esquema y
    arranca la aplicación sobre una base sin datos de clientes.
 6. Inmediatamente, vuelve a parar `caddy`, los workers, `web`, `web-panel` y `panel` (paso 2) y restaura
@@ -165,8 +165,8 @@ quieres el flujo de despliegue completo, `make localprod-up`.
    si lo citan.
 
 **Si algo sale mal antes del paso 8:** vuelve a la versión anterior restaurando el volumen
-guardado (`autobot_pgdata_old` a `autobot_pgdata`) y desplegando el SHA anterior
-(`make deploy SHA=<anterior>`), o restaura el snapshot de restic con
+guardado (`autobot_pgdata_old` a `autobot_pgdata`) y desplegando la versión anterior
+(`make deploy TAG=<anterior>`), o restaura el snapshot de restic con
 [restaurar.md](restaurar.md).
 
 **Verificación:** `/health` 200, conteos por negocio iguales, un flujo por el bot de demo,

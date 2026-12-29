@@ -275,7 +275,7 @@ test("offers Aplicar when a newer library version exists", async () => {
   const user = userEvent.setup();
   setup(<DatasetSection detail={busDetail} dataset="timetable" />, (url) =>
     url.pathname.endsWith("/apply")
-      ? { version: 2 }
+      ? { version: 2, owner_dates_kept: [] }
       : {
           version: 1,
           author: "op",
@@ -297,13 +297,38 @@ test("offers Aplicar when a newer library version exists", async () => {
   expect(confirmApplied).toHaveBeenCalledWith(expect.anything(), "bus");
 });
 
+test("says which changes of the owner stay after applying", async () => {
+  const toastSpy = vi.spyOn(toast, "success");
+  const user = userEvent.setup();
+  setup(<DatasetSection detail={busDetail} dataset="timetable" />, (url) =>
+    url.pathname.endsWith("/apply")
+      ? { version: 3, owner_dates_kept: ["2027-01-06", "2027-01-10"] }
+      : {
+          version: 2,
+          author: "owner:bounded_change",
+          comment: "",
+          created_at: "2026-11-01T00:00:00Z",
+          source_name: "linea-cordoba",
+          source_version: 1,
+          newer_version_available: 2,
+        },
+  );
+  await user.click(await screen.findByRole("button", { name: "Aplicar" }));
+  await user.click(screen.getByRole("button", { name: "Confirmar" }));
+  await waitFor(() =>
+    expect(toastSpy).toHaveBeenCalledWith(
+      "Horarios actualizados. Se mantienen los cambios del dueño: 06/01/2027, 10/01/2027.",
+    ),
+  );
+});
+
 test("applying a dataset forgets the stored «Comprobar» results", async () => {
   const user = userEvent.setup();
   const { client } = setup(
     <DatasetSection detail={busDetail} dataset="timetable" />,
     (url) =>
       url.pathname.endsWith("/apply")
-        ? { version: 2 }
+        ? { version: 2, owner_dates_kept: [] }
         : {
             version: 1,
             author: "op",

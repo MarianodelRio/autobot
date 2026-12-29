@@ -97,8 +97,8 @@ Uso: sudo deploy/scripts/install-vm.sh [opciones]
                          Healthchecks, restic...); solo se aceptan claves conocidas
   --image-owner OWNER    propietario en GHCR (por defecto, el de la URL del repositorio)
   --repo-url URL         por defecto, el origin de este clon
-  --sha SHA              commit a desplegar (por defecto, HEAD de este clon; debe estar en
-                         origin/main y con su imagen ya publicada por el CI)
+  --tag vX.Y.Z           versión a desplegar (por defecto, el tag de HEAD de este clon; debe
+                         estar en origin/main y con su imagen ya publicada por release.yml)
   --restore-target       prepara la VM solo para restaurar un backup (sin .env ni despliegue);
                          lo que espera server-migrate.sh y restaurar.md
   --rotate-ci-key        genera una clave de CI nueva (la anterior deja de valer)
@@ -129,7 +129,7 @@ env_file=''
 image_owner=''
 image_owner_given=false
 repo_url=''
-sha=''
+tag=''
 restore_target=false
 rotate_ci_key=false
 assume_yes=false
@@ -153,7 +153,7 @@ while (($#)); do
   --env-file) env_file=${2:?--env-file needs a file}; shift 2 ;;
   --image-owner) image_owner=${2:?--image-owner needs a value}; image_owner_given=true; shift 2 ;;
   --repo-url) repo_url=${2:?--repo-url needs a value}; shift 2 ;;
-  --sha) sha=${2:?--sha needs a value}; shift 2 ;;
+  --tag) tag=${2:?--tag needs a value}; shift 2 ;;
   --restore-target) restore_target=true; shift ;;
   --rotate-ci-key) rotate_ci_key=true; shift ;;
   --yes) assume_yes=true; shift ;;
@@ -180,8 +180,8 @@ if [[ -n $public_host && ! $public_host =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9
   echo "--public-host no es un nombre de host válido: $public_host" >&2
   exit 2
 fi
-if [[ -n $sha && ! $sha =~ ^[0-9a-f]{40}$ ]]; then
-  echo '--sha debe ser un SHA completo de 40 caracteres' >&2
+if [[ -n $tag && ! $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo '--tag debe ser un tag de versión (vMAJOR.MINOR.PATCH)' >&2
   exit 2
 fi
 for file in "$operator_key_file" "$google_sa" "$env_file"; do
@@ -242,8 +242,9 @@ preflight() {
   if [[ -z $public_host && $restore_target != true ]] && step_wanted env; then
     die 'Falta --public-host (se guarda en .env la primera vez)'
   fi
-  if [[ -z $sha ]]; then
-    sha=$(git -c safe.directory="$root" -C "$root" rev-parse HEAD 2>/dev/null || true)
+  if [[ -z $tag ]]; then
+    tag=$(git -c safe.directory="$root" -C "$root" describe --tags --exact-match \
+      --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD 2>/dev/null || true)
   fi
 }
 
@@ -430,21 +431,21 @@ do_env() {
 
 deployed_sha() { cat "$srv/var/.deployed-sha" 2>/dev/null || true; }
 
-check_deploy() { [[ -n $sha && $(deployed_sha) == "$sha" ]]; }
+check_deploy() { [[ -n $tag && $(deployed_sha) == "$tag" ]]; }
 
 do_deploy() {
-  [[ -n $sha ]] || die 'No sé qué commit desplegar: pasa --sha'
+  [[ -n $tag ]] || die 'No sé qué versión desplegar: HEAD no tiene un tag vX.Y.Z; pasa --tag'
   [[ -f $srv/.env ]] || die 'Falta .env: ejecuta antes el paso env'
   local image
   for image in autobot autobot-panel; do
-    if ! docker manifest inspect "ghcr.io/$image_owner/$image:$sha" >/dev/null 2>&1; then
-      die "La imagen ghcr.io/$image_owner/$image:$sha no está publicada (o el paquete es privado). Espera a que el CI de $sha termine en verde y que los paquetes de GHCR sean públicos; luego repite este paso."
+    if ! docker manifest inspect "ghcr.io/$image_owner/$image:$tag" >/dev/null 2>&1; then
+      die "La imagen ghcr.io/$image_owner/$image:$tag no está publicada (o el paquete es privado). Espera a que release.yml termine para $tag en verde y que los paquetes de GHCR sean públicos; luego repite este paso."
     fi
   done
-  say "Desplegando $sha (puede tardar unos minutos: descarga de imágenes y migraciones)"
+  say "Desplegando $tag (puede tardar unos minutos: descarga de imágenes y migraciones)"
   # Through the same forced command GitHub's CI uses: it checks that the commit is on
   # origin/main, takes the deploy lock *before* the checkout and runs deploy.sh.
-  as_deploy "SSH_ORIGINAL_COMMAND='deploy/scripts/deploy.sh $sha' $srv/deploy/scripts/ssh-deploy.sh"
+  as_deploy "SSH_ORIGINAL_COMMAND='deploy/scripts/deploy.sh $tag' $srv/deploy/scripts/ssh-deploy.sh"
 }
 
 # --- step: health ----------------------------------------------------------------------

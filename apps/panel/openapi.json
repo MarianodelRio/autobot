@@ -249,6 +249,28 @@
         "title": "ApplyDatasetIn",
         "type": "object"
       },
+      "ApplyDatasetOut": {
+        "properties": {
+          "owner_dates_kept": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Owner Dates Kept",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "owner_dates_kept"
+        ],
+        "title": "ApplyDatasetOut",
+        "type": "object"
+      },
       "AuditEventOut": {
         "properties": {
           "action": {
@@ -6285,7 +6307,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VersionOut"
+                  "$ref": "#/components/schemas/ApplyDatasetOut"
                 }
               }
             },

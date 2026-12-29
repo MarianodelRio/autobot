@@ -163,18 +163,23 @@ nada.
    `DEPLOY_SSH_KEY`.
 4. **`ssh-deploy.sh`:** la clave de CI va en `authorized_keys` con
    `restrict,command=".../ssh-deploy.sh"`, así que solo puede ejecutar
-   `deploy.sh <tag>`. Antes toma el candado `var/.deploy.lock`, exige un árbol limpio y
-   hace `git checkout --detach <tag>`, para que scripts, compose y Caddyfile sean los de
+   `deploy.sh <tag>`. Antes toma el candado `var/.deploy.lock`, exige un árbol limpio, se
+   trae de `origin` ese tag y hace `git checkout --detach <tag>`, para que scripts, compose y Caddyfile sean los de
    ese commit.
 
-!!! note "Puente transitorio (se cierra en CHG-11.6)"
-    Mientras dure la transición de CHG-11, `deploy.sh` y `ssh-deploy.sh` siguen aceptando
-    también un SHA de 40 hex, además del tag, para no dejar el servidor sin ninguna
-    combinación válida mientras se despliega cada oleada. `make deploy` y `deploy.yml` ya
-    solo envían tags. Una vez confirmado en producción el primer despliegue real por tag
-    (`v1.0.0`), una tarea de cierre retira la aceptación del SHA, dejando un único formato
-    válido — el estado final que describe el resto de esta página
-    ([ADR-037](../arquitectura/adr/ADR-037-desplegar-por-tag-de-version.md)).
+!!! note "Primer despliegue por tag de un servidor desplegado por SHA"
+    El `ssh-deploy.sh` instalado antes de [ADR-037](../arquitectura/adr/ADR-037-desplegar-por-tag-de-version.md)
+    solo admite un SHA y rechaza lo que envía `deploy.yml`. Esa primera vez, la persona
+    despliega a mano, como `deploy` en el servidor, cuando `release.yml` haya terminado:
+
+    ```bash
+    cd /srv/autobot && git fetch origin main --tags && git checkout --detach v1.0.0 && deploy/scripts/deploy.sh v1.0.0
+    ```
+
+    `deploy.sh` admite un SHA solo como versión **anterior** (`var/.deployed-sha`), así que
+    si el tag falla vuelve solo a esa versión. Una vez desplegado el tag, `make rollback` no
+    puede volver a un SHA: un problema posterior se corrige con una versión nueva. Los
+    siguientes despliegues van con `make deploy TAG=…`.
 
 ## 3. Qué hace `deploy.sh`
 

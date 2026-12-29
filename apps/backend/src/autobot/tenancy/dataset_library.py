@@ -8,10 +8,13 @@ import json
 import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date, datetime
 from pathlib import Path
 from uuid import uuid7
+from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, connections, transaction
+from django.utils import timezone
 
 from autobot.ops.audit import record
 from autobot.tenancy.models import DatasetLibraryVersion, OwnerBoundedChange
@@ -153,6 +156,12 @@ def origin(entry: DatasetLibraryVersion) -> tuple[str, int, str]:
     return (entry.name, entry.version, entry.sha256)
 
 
+@dataclass(frozen=True)
+class ApplyResult:
+    version: int | None  # `None`: the tenant already has this exact content
+    owner_dates_kept: tuple[date, ...]  # days whose owner change stays on top of the entry
+
+
 @transaction.atomic(using="owner")
 def apply_to_tenant(
     slug: str,
@@ -163,34 +172,46 @@ def apply_to_tenant(
     version: int | None,
     actor: str,
     comment: str,
-) -> int | None:
-    """Copies a library entry's files into the tenant's own dataset
-    (the panel's "Aplicar"). `None` when the tenant already has this exact content.
-    Raises `LibraryError` without writing anything if the tenant has an active
-    `OwnerBoundedChange` over this dataset: its file would otherwise disappear from
-    the dataset while the change keeps looking active."""
+    now: datetime | None = None,
+) -> ApplyResult:
+    """Copies a library entry's files into the tenant's own dataset (the panel's
+    "Aplicar"). The files of the owner's own changes for today or later
+    (`OwnerBoundedChange`, ADR-035) are kept on top, so applying new timetables never
+    undoes them silently; those of past days are dropped. The result is validated as a
+    whole before anything is written."""
     from autobot.tenancy import store
     from autobot.tenancy.store import validate
+    from autobot.tenancy.store.datasets import latest_version
 
     validate.lock()
-    if (
-        OwnerBoundedChange.objects.using("owner")
-        .filter(tenant__slug=slug, dataset=dataset, reverted_at__isnull=True)
-        .exists()
-    ):
-        raise LibraryError(
-            "El dueño tiene cambios propios activos sobre este dataset; revísalos antes"
-            " de aplicar la biblioteca."
-        )
     entry = get(pack, dataset, name, version)
-    return store.import_dataset(
+    source = validate.require_source(slug)
+    tenant_id = source.document["id"]
+    today = (now or timezone.now()).astimezone(ZoneInfo(source.document["timezone"])).date()
+    current = latest_version(tenant_id, dataset)
+    current_files = current.files if current else {}
+    files = dict(entry.files)
+    kept: set[date] = set()
+    for change in OwnerBoundedChange.objects.using("owner").filter(
+        tenant_id=tenant_id, dataset=dataset, reverted_at__isnull=True, date__gte=today
+    ):
+        if change.path not in current_files:
+            # Dropping it would break the promise made to the owner without a word.
+            raise LibraryError(
+                f"Falta el fichero del cambio del dueño del {change.date:%d/%m/%Y}:"
+                " no se ha aplicado nada."
+            )
+        files[change.path] = current_files[change.path]
+        kept.add(change.date)
+    applied = store.import_dataset(
         slug,
         dataset,
-        entry.files,
+        files,
         actor=actor,
         comment=comment or f"Aplicado de la biblioteca: {name} v{entry.version}",
         library_origin=origin(entry),
     )
+    return ApplyResult(version=applied, owner_dates_kept=tuple(sorted(kept)))
 
 
 def preview(*, pack: str, dataset: str, name: str, files: Mapping[str, str]) -> DiffResult:
