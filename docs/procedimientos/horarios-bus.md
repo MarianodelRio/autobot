@@ -60,7 +60,10 @@ Subir a la biblioteca **no cambia ningún cliente**: cada uno se queda con su co
 7. **Aplicar a cada cliente** que use la entrada: panel, ficha, Configuración, Horarios,
    «Aplicar» cuando avise de la versión nueva. Crea una versión auditada del dataset de ese
    cliente; los procesos la aplican en unos dos segundos (sondeo del registro, ADR-030), sin commit
-   ni despliegue.
+   ni despliegue. Los [cambios que haya hecho el dueño](../referencia/packs/bus.md#cambios-acotados-del-dueno)
+   para hoy o más adelante se mantienen encima de los horarios nuevos, y el panel dice de qué
+   días son; si los horarios nuevos traen algo especial para uno de esos días, manda el
+   cambio del dueño hasta que lo deshaga.
 8. Comprueba el resultado con las consultas de prueba del negocio.
 
 Si la entrada en vigor es futura, prepara y revisa las copias locales, pero espera a esa

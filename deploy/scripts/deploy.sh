@@ -46,6 +46,9 @@ fi
 # Solo un tag de versión (vMAJOR.MINOR.PATCH) es un identificador válido: cierre del
 # puente de CHG-11 (la oleada 1 aceptó también un SHA de 40 hex durante la transición).
 identifier_re='^v[0-9]+\.[0-9]+\.[0-9]+$'
+# La versión *anterior* sí puede ser un SHA: es lo que dejó en var/.deployed-sha el último
+# despliegue previo a ADR-037, y a donde vuelve el rollback del primer tag.
+previous_re='^(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$'
 if [[ $# -ne 1 || ! $1 =~ $identifier_re ]]; then
   echo 'Usage: deploy/scripts/deploy.sh <vMAJOR.MINOR.PATCH-tag>' >&2
   exit 2
@@ -54,7 +57,7 @@ target=$1
 via=deploy
 previous=$(cat var/.deployed-sha 2>/dev/null || true)
 previous_valid=true
-if [[ -n $previous && ! $previous =~ $identifier_re ]]; then
+if [[ -n $previous && ! $previous =~ $previous_re ]]; then
   previous='' previous_valid=false
 fi
 

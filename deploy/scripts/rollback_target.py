@@ -29,7 +29,7 @@ def rollback_target(lines: list[str]) -> tuple[str | None, str | None]:
     if last.get("via") == "rollback":
         return None, (
             "The running deployment is itself a rollback; "
-            "use `make deploy SHA=<sha>` to go further back"
+            "use `make deploy TAG=<tag>` to go further back"
         )
     previous = last.get("previous") or None
     if not previous:

@@ -555,6 +555,31 @@ def test_an_invalid_deployed_sha_is_recorded_and_never_checked_out(tmp_path: Pat
     assert (entry["result"], entry["previous"]) == ("aborted", "")
 
 
+def test_first_deploy_by_tag_starts_from_a_server_deployed_by_sha(tmp_path: Path) -> None:
+    """Producción se desplegó por SHA hasta ADR-037: el primer tag parte de ahí."""
+    script, binaries = setup(tmp_path)
+    old_sha = "a" * 40
+    (tmp_path / "var" / ".deployed-sha").write_text(old_sha + "\n")
+    result = invoke(script, binaries)
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "var" / ".deployed-sha").read_text().strip() == NEW
+    [entry] = deploy_entries(tmp_path)
+    assert (entry["result"], entry["previous"]) == ("deployed", old_sha)
+
+
+def test_a_failed_first_deploy_by_tag_rolls_back_to_the_sha(tmp_path: Path) -> None:
+    script, binaries = setup(tmp_path)
+    fake_git(tmp_path, binaries)
+    old_sha = "a" * 40
+    (tmp_path / "var" / ".deployed-sha").write_text(old_sha + "\n")
+    result = invoke(script, binaries, BROKEN_SHA=NEW)
+    assert result.returncode == 1
+    assert deploy_results(tmp_path) == ["rolled_back"]
+    log = (tmp_path / "docker.log").read_text()
+    assert f"git checkout --quiet --detach {old_sha}" in log
+    assert any(line.startswith(old_sha) and " up " in line for line in log.splitlines())
+
+
 def test_failure_before_switch_restores_previous_checkout(tmp_path: Path) -> None:
     script, binaries = setup(tmp_path)
     fake_git(tmp_path, binaries)

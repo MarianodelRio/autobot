@@ -105,19 +105,17 @@ def tenant_dataset_status(
     return service.tenant_dataset_status(slug, dataset)
 
 
-@router.post("/tenants/{slug}/datasets/{dataset}/apply", response=VersionOut)
+@router.post("/tenants/{slug}/datasets/{dataset}/apply", response=service.ApplyDatasetOut)
 def apply_dataset(
     request: HttpRequest, slug: str, dataset: str, payload: ApplyDatasetIn
-) -> VersionOut:
-    return VersionOut(
-        version=service.tenant_apply_dataset(
-            slug,
-            dataset,
-            name=payload.name,
-            version=payload.version,
-            comment=payload.comment,
-            actor=request.user.username,
-        )
+) -> service.ApplyDatasetOut:
+    return service.tenant_apply_dataset(
+        slug,
+        dataset,
+        name=payload.name,
+        version=payload.version,
+        comment=payload.comment,
+        actor=request.user.username,
     )
 
 

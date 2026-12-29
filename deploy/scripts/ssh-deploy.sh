@@ -29,7 +29,8 @@ flock -w "${AUTOBOT_DEPLOY_LOCK_TIMEOUT:-120}" 9 || {
 export AUTOBOT_DEPLOY_LOCK_HELD=1
 git diff --quiet
 git diff --cached --quiet
-git fetch --quiet origin main
+# Con un refspec explícito, git no se trae los tags: hay que pedir el que se despliega.
+git fetch --quiet origin main "refs/tags/$sha:refs/tags/$sha"
 git merge-base --is-ancestor "$sha" origin/main
 git cat-file -e "$sha:deploy/scripts/deploy.sh"
 git cat-file -e "$sha:deploy/compose/compose.prod.yaml"

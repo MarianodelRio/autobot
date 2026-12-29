@@ -39,9 +39,11 @@ def setup(tmp_path: Path) -> tuple[Path, str, str]:
     git(origin, "add", "-A")
     git(origin, "commit", "-qm", "two")
     second = git(origin, "rev-parse", "HEAD")
-    git(origin, "tag", "v1.0.0", second)
     srv = tmp_path / "srv"
     subprocess.run(["git", "clone", "-q", str(origin), str(srv)], check=True)
+    # Como en producción: la versión se corta después de clonar, así que el servidor
+    # todavía no tiene el tag que se le pide desplegar.
+    git(origin, "tag", "v1.0.0", second)
     git(srv, "checkout", "-q", "--detach", first)
     return srv, first, second
 

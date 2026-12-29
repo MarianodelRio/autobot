@@ -2,7 +2,7 @@
 (never referenced) into a tenant's own `TenantDatasetVersion`."""
 
 import threading
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
@@ -10,6 +10,7 @@ import yaml
 from django.db import connections
 
 from autobot.owner import actions
+from autobot.panel.services.tenants import tenant_dataset_status
 from autobot.tenancy import dataset_library, store
 from autobot.tenancy.models import OwnerBoundedChange, Tenant, TenantDatasetVersion
 from autobot.tenancy.registry import source_from_dir
@@ -256,10 +257,10 @@ def test_apply_to_tenant_copies_a_newer_version(settings: Any) -> None:
         base_sha=v1.sha256,
     )
     assert v2 is not None
-    version = dataset_library.apply_to_tenant(
+    result = dataset_library.apply_to_tenant(
         "clientez", "timetable", pack="bus", name="z", version=None, actor="user", comment=""
     )
-    assert version == 2
+    assert result.version == 2
     row = TenantDatasetVersion.objects.using("owner").get(tenant__slug="clientez", version=2)
     assert (row.source_name, row.source_version) == ("z", 2)
 
@@ -289,23 +290,27 @@ def test_apply_to_tenant_reports_no_change_without_creating_a_version() -> None:
     result = dataset_library.apply_to_tenant(
         "clientew", "timetable", pack="bus", name="w", version=None, actor="user", comment=""
     )
-    assert result is None
+    assert result.version is None
 
 
-def test_apply_to_tenant_bloquea_con_cambios_activos() -> None:
+RUTA_DUENO = "especiales/dueno-anular-posadas-20270110.yaml"
+
+
+def cliente_con_cambio_del_dueno(slug: str) -> tuple[Tenant, dict[str, str]]:
+    """Un negocio con la v1 de la biblioteca y un cambio del dueño el `UNA_FECHA`; en la
+    biblioteca ya hay una v2. Devuelve el negocio y los ficheros de la v2."""
     files = bus_files()
     v1 = dataset_library.push(
         pack="bus",
         dataset="timetable",
-        name="conflicto",
+        name=slug,
         files=files,
         author="a",
         comment="",
         base_sha=None,
     )
     assert v1 is not None
-    template = bus_template()
-    doc = tg_tenant("clienteconflicto", pack="bus", config=template.document["config"])
+    doc = tg_tenant(slug, pack="bus", config=bus_template().document["config"])
     store.create_tenant(
         document=doc,
         datasets={"timetable": v1.files},
@@ -313,55 +318,104 @@ def test_apply_to_tenant_bloquea_con_cambios_activos() -> None:
         actor="user",
         comment="x",
     )
-    tenant = Tenant.objects.using("owner").get(slug="clienteconflicto")
-    OwnerBoundedChange.objects.using("owner").create(
-        tenant=tenant,
+    tenant = Tenant.objects.using("owner").get(slug=slug)
+    actions.apply(
+        tenant,
         pack="bus",
         action="anular",
         target="posadas",
-        date=UNA_FECHA,
+        fecha=UNA_FECHA,
         reason="Fiesta local",
         special_id="dueno-anular-posadas-20270110",
         dataset="timetable",
-        path="especiales/dueno-anular-posadas-20270110.yaml",
-        dataset_version=1,
+        path=RUTA_DUENO,
+        content=especial_anular_posadas("Fiesta local"),
     )
     changed = {**files, "note.txt": "cambio"}
     v2 = dataset_library.push(
         pack="bus",
         dataset="timetable",
-        name="conflicto",
+        name=slug,
         files=changed,
         author="a",
         comment="v2",
         base_sha=v1.sha256,
     )
     assert v2 is not None
+    return tenant, changed
 
-    with pytest.raises(dataset_library.LibraryError):
-        dataset_library.apply_to_tenant(
-            "clienteconflicto",
-            "timetable",
-            pack="bus",
-            name="conflicto",
-            version=None,
-            actor="user",
-            comment="",
-        )
 
-    latest = (
-        TenantDatasetVersion.objects.using("owner")
-        .filter(tenant=tenant, name="timetable")
-        .order_by("-version")
-        .first()
+def aplicar(slug: str, now: datetime) -> dataset_library.ApplyResult:
+    return dataset_library.apply_to_tenant(
+        slug,
+        "timetable",
+        pack="bus",
+        name=slug,
+        version=None,
+        actor="user",
+        comment="",
+        now=now,
     )
-    assert latest is not None and latest.version == 1
+
+
+def vigente(tenant: Tenant) -> TenantDatasetVersion:
+    version = store_datasets.latest_version(tenant.id, "timetable")
+    assert version is not None
+    return version
+
+
+def test_aplicar_conserva_los_cambios_del_dueno_de_hoy_en_adelante() -> None:
+    tenant, v2 = cliente_con_cambio_del_dueno("conserva")
+    # El mismo día en Madrid, aunque en UTC todavía sea el anterior al siguiente.
+    result = aplicar("conserva", datetime(2027, 1, 10, 22, 30, tzinfo=UTC))
+    assert result.version == 3
+    assert result.owner_dates_kept == (UNA_FECHA,)
+    assert vigente(tenant).files == {**v2, RUTA_DUENO: especial_anular_posadas("Fiesta local")}
+
+
+def test_aplicar_descarta_los_cambios_del_dueno_ya_pasados() -> None:
+    tenant, v2 = cliente_con_cambio_del_dueno("pasado")
+    # 23:30 UTC del día 10 ya es día 11 en Madrid.
+    result = aplicar("pasado", datetime(2027, 1, 10, 23, 30, tzinfo=UTC))
+    assert result.version == 3
+    assert result.owner_dates_kept == ()
+    assert vigente(tenant).files == v2
+
+
+def test_revertir_despues_de_aplicar_deja_los_horarios_nuevos() -> None:
+    tenant, v2 = cliente_con_cambio_del_dueno("revierte")
+    aplicar("revierte", datetime(2027, 1, 2, tzinfo=UTC))
+    change = OwnerBoundedChange.objects.using("owner").get(tenant=tenant)
+    actions.revert(change)
+    assert vigente(tenant).files == v2
+    assert vigente(tenant).source_version == 2
+
+
+def test_aplicar_no_pierde_en_silencio_un_cambio_sin_fichero() -> None:
+    tenant, _v2 = cliente_con_cambio_del_dueno("sinfichero")
+    OwnerBoundedChange.objects.using("owner").filter(tenant=tenant).update(path="especiales/x.yaml")
+    with pytest.raises(dataset_library.LibraryError, match="10/01/2027"):
+        aplicar("sinfichero", datetime(2027, 1, 2, tzinfo=UTC))
+    assert vigente(tenant).version == 2
+
+
+def test_un_cambio_del_dueno_no_quita_el_boton_aplicar() -> None:
+    """La copia sigue sabiendo de qué entrada viene, y solo hay versión más nueva si la hay
+    en la biblioteca, no porque el fichero del dueño cambie el contenido."""
+    tenant, _v2 = cliente_con_cambio_del_dueno("boton")
+    status = tenant_dataset_status("boton", "timetable")
+    assert (status.source_name, status.source_version) == ("boton", 1)
+    assert status.newer_version_available == 2
+    aplicar("boton", datetime(2027, 1, 2, tzinfo=UTC))
+    status = tenant_dataset_status("boton", "timetable")
+    assert (status.source_version, status.newer_version_available) == (2, None)
+    assert RUTA_DUENO in vigente(tenant).files
 
 
 def test_apply_to_tenant_carrera_con_cambio_acotado(monkeypatch: pytest.MonkeyPatch) -> None:
     """AC-05: un `actions.apply` que ya tiene el lock de `validate.lock()` gana la
     carrera; `apply_to_tenant`, que espera ese mismo lock, ve el `OwnerBoundedChange`
-    ya activo cuando por fin lo adquiere y no deja un dataset sin su fichero."""
+    ya activo cuando por fin lo adquiere y conserva su fichero."""
     files = bus_files()
     v1 = dataset_library.push(
         pack="bus",
@@ -416,17 +470,18 @@ def test_apply_to_tenant_carrera_con_cambio_acotado(monkeypatch: pytest.MonkeyPa
     thread.start()
     holder_ready.wait(5)
     threading.Timer(0.3, release.set).start()
-    with pytest.raises(dataset_library.LibraryError):
-        dataset_library.apply_to_tenant(
-            "clientecarrera",
-            "timetable",
-            pack="bus",
-            name="carrera-lib",
-            version=None,
-            actor="user",
-            comment="",
-        )
+    result = dataset_library.apply_to_tenant(
+        "clientecarrera",
+        "timetable",
+        pack="bus",
+        name="carrera-lib",
+        version=None,
+        actor="user",
+        comment="",
+        now=datetime(2027, 1, 2, tzinfo=UTC),
+    )
     thread.join()
+    assert result.owner_dates_kept == (UNA_FECHA,)
 
     change = OwnerBoundedChange.objects.using("owner").get(tenant=tenant, reverted_at__isnull=True)
     version = (

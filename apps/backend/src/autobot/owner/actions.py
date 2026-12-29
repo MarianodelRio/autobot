@@ -13,13 +13,23 @@ from datetime import date
 from django.db import transaction
 from django.utils import timezone
 
-from autobot.tenancy.models import OwnerBoundedChange, Tenant
+from autobot.tenancy.models import OwnerBoundedChange, Tenant, TenantDatasetVersion
 from autobot.tenancy.store import validate
-from autobot.tenancy.store.datasets import import_dataset, latest_version
+from autobot.tenancy.store.datasets import LibraryOrigin, import_dataset, latest_version
 
 # El autor que queda en `tenant_dataset_version.author` y en `audit_event`: identifica
 # que la escritura vino del propio dueño, nunca su teléfono ni su nombre (AC-07).
 ACTOR = "owner:bounded_change"
+
+
+def _library_origin(current: TenantDatasetVersion | None) -> LibraryOrigin | None:
+    """La procedencia de la versión vigente: un cambio del dueño va encima de la entrada de
+    la biblioteca, no la sustituye. Sin ella el panel dejaría de ofrecer «Aplicar»."""
+    if current is None or not current.source_name or current.source_version is None:
+        return None
+    if not current.source_sha:
+        return None
+    return (current.source_name, current.source_version, current.source_sha)
 
 
 @transaction.atomic(using="owner")
@@ -55,7 +65,12 @@ def apply(
     files = dict(current.files) if current else {}
     files[path] = content
     version = import_dataset(
-        tenant.slug, dataset, files, actor=ACTOR, comment=f"Cambio del dueño: {action}"
+        tenant.slug,
+        dataset,
+        files,
+        actor=ACTOR,
+        comment=f"Cambio del dueño: {action}",
+        library_origin=_library_origin(current),
     )
     resolved_version = version if version is not None else (current.version if current else 1)
     if existing is not None:
@@ -99,6 +114,7 @@ def revert(change: OwnerBoundedChange) -> OwnerBoundedChange:
         files,
         actor=ACTOR,
         comment=f"Revertido: {change.action}",
+        library_origin=_library_origin(current),
     )
     change.reverted_at = timezone.now()
     change.save(using="owner", update_fields=["reverted_at"])

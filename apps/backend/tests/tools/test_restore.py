@@ -170,6 +170,17 @@ def test_the_sha_staged_with_the_dump_wins_over_the_one_in_the_same_snapshot(
     assert f"git checkout --quiet --detach {staged}" in (tmp_path / "docker.log").read_text()
 
 
+def test_restores_a_snapshot_deployed_by_tag(tmp_path: Path) -> None:
+    """ADR-037: desde v1.0.0, var/.deployed-sha contiene un tag."""
+    script, binaries = setup(tmp_path)
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "snapshot" / "var" / ".deployed-sha").write_text("v1.2.3\n")
+    result = invoke(script, binaries, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert "git checkout --quiet --detach v1.2.3" in (tmp_path / "docker.log").read_text()
+    assert (tmp_path / "var" / ".deployed-sha").read_text().strip() == "v1.2.3"
+
+
 def test_checks_out_the_snapshot_sha(tmp_path: Path) -> None:
     """T1: the restored data must match the code that produced it."""
     script, binaries = setup(tmp_path)

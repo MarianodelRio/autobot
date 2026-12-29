@@ -8,7 +8,7 @@ build_summary`). Everywhere else, cross-tenant tables (`tenant_document_version`
 `tenancy.store` (AGENTS.md, ADR-009): they carry no `tenant_id` RLS of their own.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
@@ -67,12 +67,19 @@ def resolve_dataset_choices(
     return datasets, origins
 
 
+class ApplyDatasetOut(Schema):
+    version: int
+    # Days on which a change made by the owner stays on top of what was applied.
+    owner_dates_kept: list[date]
+
+
 def tenant_apply_dataset(
     slug: str, dataset: str, *, name: str, version: int | None, comment: str, actor: str
-) -> int:
+) -> ApplyDatasetOut:
     """Copies a library entry into an existing tenant's dataset (the "Aplicar" button),
     returning its resulting version — the dataset's current one when the content was
-    already identical, since `import_dataset` then creates nothing."""
+    already identical, since `import_dataset` then creates nothing — and the owner's own
+    changes kept on top of it."""
     tenant = get_tenant_or_404(slug)
     try:
         result = dataset_library.apply_to_tenant(
@@ -86,15 +93,16 @@ def tenant_apply_dataset(
         )
     except dataset_library.LibraryError as error:
         raise ApiError("bad_request", error.message, 400) from None
-    if result is not None:
-        return result
+    kept = list(result.owner_dates_kept)
+    if result.version is not None:
+        return ApplyDatasetOut(version=result.version, owner_dates_kept=kept)
     current = (
         TenantDatasetVersion.objects.using("owner")
         .filter(tenant_id=tenant.id, name=dataset)
         .order_by("-version")
         .first()
     )
-    return current.version if current else 0
+    return ApplyDatasetOut(version=current.version if current else 0, owner_dates_kept=kept)
 
 
 class DatasetStatusOut(Schema):
@@ -122,7 +130,9 @@ def tenant_dataset_status(slug: str, dataset: str) -> DatasetStatusOut:
     newer = None
     if current is not None and current.source_name:
         latest = dataset_library.latest(tenant.document.pack, dataset, current.source_name)
-        if latest is not None and latest.sha256 != current.sha256:
+        # Our content may be the entry's plus the owner's own changes on top (ADR-035): then
+        # only the content it was copied from says whether the library has something newer.
+        if latest is not None and latest.sha256 not in (current.sha256, current.source_sha):
             newer = latest.version
     if current is None:
         return DatasetStatusOut(
