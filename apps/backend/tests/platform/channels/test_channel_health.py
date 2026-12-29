@@ -441,6 +441,11 @@ def test_daily_old_cache_entry_without_covered_is_accepted(tenants: Any, monkeyp
     from django.core.cache import cache
 
     cache.set("health:old", {"checked_at": now.timestamp(), "issues": []}, timeout=None)
-    calls = []
-    issues = health.daily("old", lambda: calls.append(1) or [], required={("a", "es")})
+    calls: list[int] = []
+
+    def check() -> list[Any]:
+        calls.append(1)
+        return []
+
+    issues = health.daily("old", check, required={("a", "es")})
     assert issues == [] and not calls

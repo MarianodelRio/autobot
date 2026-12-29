@@ -351,7 +351,9 @@ def test_setup_templates_step_pends_when_a_new_notice_needs_checking(
     from autobot.tenancy import store
 
     monkeypatch.setattr("packs.registry.PACKS", PACKS | REGISTERED)
-    config = source_from_dir(REGISTERED["salon"].template).document["config"]
+    template = REGISTERED["salon"].template
+    assert template is not None
+    config = source_from_dir(template).document["config"]
     tenants(_no_notices_salon_wa_document("busi", config=config))
     tenant = get_registry().by_slug["busi"]
     health.write_snapshot(
@@ -360,6 +362,7 @@ def test_setup_templates_step_pends_when_a_new_notice_needs_checking(
 
     doc = tenant.document.model_dump(mode="json")
     doc["config"] = config | {"reminders_enabled": True}
+    assert tenant.version is not None
     store.publish(
         "busi", document=doc, base_version=tenant.version, actor="test", comment="enciende avisos"
     )
