@@ -522,6 +522,10 @@ class Turn:
         return self.days(refresh=True)
 
     def _on_day(self, message: IncomingMessage, value: str) -> PackResult:
+        if value == "back_to_period":
+            # A duplicate delivery of the "Cambiar turno" press: this step is already
+            # where it led (the day filled up), so it just repeats it, never the menu.
+            return self.days(refresh=True)
         if value.startswith("days_page:"):
             page = _page(value, "days_page:")
             return self.days(page) if page is not None else self.menu()
@@ -539,6 +543,11 @@ class Turn:
     def _on_period(self, message: IncomingMessage, value: str) -> PackResult:
         if value == "back_to_day":
             return self.days(refresh=True)
+        if value == "back_to_period":
+            # A duplicate delivery of the "Cambiar turno" press: this step is already
+            # where it led (the question was asked again), so it just repeats it,
+            # never the menu.
+            return self.hours(refresh=True)
         if value in ("period_morning", "period_afternoon"):
             return self.hours(period=value.removeprefix("period_"))
         return self.menu()

@@ -132,10 +132,16 @@ def test_cambiar_turno_recalcula_cuando_el_dia_se_llena(salon: Conversation) -> 
     assert salon.state["step"] == "BOOK_DAY"
     turn.expect(text_contains=configuration().texts.no_slots)
 
+    # Una entrega duplicada del mismo payload (el día ya está lleno): repite la lista
+    # de días, nunca el menú.
+    turn = salon.press("back_to_period")
+    assert salon.state["step"] == "BOOK_DAY"
+
 
 def test_cambiar_turno_repetido_no_vuelve_al_menu(salon: Conversation) -> None:
-    """AC-08: pulsar «Cambiar turno», elegir el otro turno y volver a pulsarlo repite la
-    pregunta del turno, nunca el menú."""
+    """AC-08: una entrega duplicada del mismo payload «Cambiar turno» (p. ej. un reintento
+    del canal) repite lo último que se mostró, nunca el menú, tanto si eso deja al
+    cliente en la pregunta del turno como si lo deja en la lista de días."""
     salon.send("hola")
     salon.press("menu_book")
     salon.press("service_corte")
@@ -144,6 +150,12 @@ def test_cambiar_turno_repetido_no_vuelve_al_menu(salon: Conversation) -> None:
 
     salon.press("back_to_period").expect(text_contains="mañana o tarde")
     assert salon.state["step"] == "BOOK_PERIOD"
+
+    # La misma pulsación llega dos veces seguidas: sigue en la pregunta del turno.
+    turn = salon.press("back_to_period")
+    assert salon.state["step"] == "BOOK_PERIOD"
+    turn.expect(text_contains="mañana o tarde")
+
     salon.press("period_afternoon")
     assert salon.state["step"] == "BOOK_HOUR"
 
