@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Forced command for the CI key in deploy's authorized_keys (installed by
 # install-vm.sh): `restrict,command=".../ssh-deploy.sh"`. The only thing it lets
-# through is `deploy/scripts/deploy.sh <full-sha>` of a commit that is on `main`.
+# through is `deploy/scripts/deploy.sh <vMAJOR.MINOR.PATCH-tag>` of a commit that is on
+# `main`.
 set -euo pipefail
 original=${SSH_ORIGINAL_COMMAND:-}
-# Puente de transición (oleada 1 de CHG-11): acepta tanto un SHA de 40 hex como un tag
-# semver (vMAJOR.MINOR.PATCH); la oleada 3 retira el formato SHA.
-if [[ ! $original =~ ^deploy/scripts/deploy[.]sh[[:space:]]([0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-  echo 'Only a full-SHA or vMAJOR.MINOR.PATCH deployment is allowed with this key' >&2
+# Solo un tag de versión (vMAJOR.MINOR.PATCH) es un identificador válido: cierre del
+# puente de CHG-11 (la oleada 1 aceptó también un SHA de 40 hex durante la transición).
+if [[ ! $original =~ ^deploy/scripts/deploy[.]sh[[:space:]](v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+  echo 'Only a vMAJOR.MINOR.PATCH deployment is allowed with this key' >&2
   exit 2
 fi
 sha=${BASH_REMATCH[1]}

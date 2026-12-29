@@ -43,11 +43,11 @@ if [[ ${AUTOBOT_DEPLOY_LOCK_HELD:-} != 1 ]]; then
   }
 fi
 
-# Puente de transición (oleada 1 de CHG-11): acepta tanto un SHA de 40 hex como un tag
-# semver (vMAJOR.MINOR.PATCH); la oleada 3 retira el formato SHA.
-identifier_re='^([0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)$'
+# Solo un tag de versión (vMAJOR.MINOR.PATCH) es un identificador válido: cierre del
+# puente de CHG-11 (la oleada 1 aceptó también un SHA de 40 hex durante la transición).
+identifier_re='^v[0-9]+\.[0-9]+\.[0-9]+$'
 if [[ $# -ne 1 || ! $1 =~ $identifier_re ]]; then
-  echo 'Usage: deploy/scripts/deploy.sh <full-40-character-sha-or-vMAJOR.MINOR.PATCH-tag>' >&2
+  echo 'Usage: deploy/scripts/deploy.sh <vMAJOR.MINOR.PATCH-tag>' >&2
   exit 2
 fi
 target=$1

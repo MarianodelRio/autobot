@@ -39,6 +39,7 @@ def setup(tmp_path: Path) -> tuple[Path, str, str]:
     git(origin, "add", "-A")
     git(origin, "commit", "-qm", "two")
     second = git(origin, "rev-parse", "HEAD")
+    git(origin, "tag", "v1.0.0", second)
     srv = tmp_path / "srv"
     subprocess.run(["git", "clone", "-q", str(origin), str(srv)], check=True)
     git(srv, "checkout", "-q", "--detach", first)
@@ -57,17 +58,6 @@ def invoke(srv: Path, tmp_path: Path, command: str) -> subprocess.CompletedProce
 
 def test_checks_out_and_deploys_with_the_lock_handed_on(tmp_path: Path) -> None:
     srv, _first, second = setup(tmp_path)
-    result = invoke(srv, tmp_path, f"deploy/scripts/deploy.sh {second}")
-    assert result.returncode == 0, result.stderr
-    assert git(srv, "rev-parse", "HEAD") == second
-    assert (tmp_path / "log").read_text().strip() == f"deployed {second} lock=1"
-
-
-def test_checks_out_and_deploys_a_version_tag(tmp_path: Path) -> None:
-    """AC-06 (CHG-11.1, puente): a version tag works exactly like a SHA; `git
-    checkout --detach` resolves it the same way."""
-    srv, _first, second = setup(tmp_path)
-    git(srv, "tag", "v1.0.0", second)
     result = invoke(srv, tmp_path, "deploy/scripts/deploy.sh v1.0.0")
     assert result.returncode == 0, result.stderr
     assert git(srv, "rev-parse", "HEAD") == second
@@ -75,7 +65,7 @@ def test_checks_out_and_deploys_a_version_tag(tmp_path: Path) -> None:
 
 
 def test_a_running_deploy_blocks_the_checkout(tmp_path: Path) -> None:
-    srv, first, second = setup(tmp_path)
+    srv, first, _second = setup(tmp_path)
     (srv / "var").mkdir()
     lock = open(srv / "var/.deploy.lock", "w")  # noqa: SIM115
     fcntl.flock(lock, fcntl.LOCK_EX)
@@ -85,7 +75,7 @@ def test_a_running_deploy_blocks_the_checkout(tmp_path: Path) -> None:
             ["bash", "-c", f"cd {srv} && timeout 30 bash deploy/scripts/ssh-deploy.sh"],
             env={
                 **os.environ,
-                "SSH_ORIGINAL_COMMAND": f"deploy/scripts/deploy.sh {second}",
+                "SSH_ORIGINAL_COMMAND": "deploy/scripts/deploy.sh v1.0.0",
                 "AUTOBOT_DEPLOY_LOCK_TIMEOUT": "1",
             },
             capture_output=True,
@@ -99,12 +89,13 @@ def test_a_running_deploy_blocks_the_checkout(tmp_path: Path) -> None:
     assert git(srv, "rev-parse", "HEAD") == first
 
 
-def test_anything_but_a_full_sha_deploy_is_refused(tmp_path: Path) -> None:
-    srv, _first, _second = setup(tmp_path)
+def test_anything_but_a_version_tag_deploy_is_refused(tmp_path: Path) -> None:
+    srv, _first, second = setup(tmp_path)
     for command in (
         "bash",
         "deploy/scripts/deploy.sh main",
-        "deploy/scripts/deploy.sh " + "a" * 40 + "; id",
+        f"deploy/scripts/deploy.sh {second}",  # AC-13: a full SHA is no longer valid
+        "deploy/scripts/deploy.sh v1.0.0; id",
     ):
         result = invoke(srv, tmp_path, command)
         assert result.returncode == 2
