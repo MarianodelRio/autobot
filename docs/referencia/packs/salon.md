@@ -178,7 +178,9 @@ stateDiagram-v2
     BOOK_DAY --> BOOK_HOUR: 8 huecos o menos, o un solo periodo
     BOOK_PERIOD --> BOOK_HOUR: Mañana o Tarde
     BOOK_PERIOD --> BOOK_DAY: Cambiar dia
-    BOOK_HOUR --> BOOK_DAY: Cambiar dia
+    BOOK_HOUR --> BOOK_DAY: Cambiar dia (no se preguntó el turno)
+    BOOK_HOUR --> BOOK_PERIOD: Cambiar turno (se preguntó el turno)
+    BOOK_HOUR --> BOOK_DAY: Cambiar turno, dia lleno
     BOOK_HOUR --> BOOK_NAME: elegir hora (reserva nueva)
     BOOK_NAME --> MENU: reservar (create)
     BOOK_HOUR --> MENU: elegir hora (mover, create directo)
@@ -199,7 +201,7 @@ stateDiagram-v2
 | `BOOK_SERVICE` | Elegir uno de los servicios (hasta 9, sin paginación). | `BOOK_DAY`. |
 | `BOOK_DAY` | Lista de días con hueco, paginada. | `BOOK_PERIOD` o `BOOK_HOUR`. |
 | `BOOK_PERIOD` | Botones Mañana, Tarde y Cambiar día. | `BOOK_HOUR`. |
-| `BOOK_HOUR` | Lista de horas libres, paginada. | `BOOK_NAME`, o crea directamente al mover. |
+| `BOOK_HOUR` | Lista de horas libres, paginada; la fila de vuelta es «↩️ Cambiar turno» si se preguntó el turno, si no «↩️ Volver». | `BOOK_NAME`, o crea directamente al mover. |
 | `BOOK_NAME` | Escribir el nombre (texto), o «Usar {nombre}» si el contacto ya tiene uno. | Reserva y `MENU`. |
 | `MOVE_SELECT` | Elegir la cita a mover. | `BOOK_SERVICE`. |
 | `CANCEL_SELECT` | Elegir la cita a cancelar. | `CANCEL_CONFIRM`. |
@@ -210,6 +212,11 @@ stateDiagram-v2
 - **Mañana o tarde.** Si el día tiene más de 8 huecos y existen huecos de mañana y de tarde,
   se pregunta el periodo (`BOOK_PERIOD`). Con 8 o menos, o con un solo periodo, la lista de
   horas sale directamente.
+- **Cambiar turno.** Quien llegó a `BOOK_HOUR` tras elegir Mañana o Tarde ve «↩️ Cambiar turno»
+  en vez de «↩️ Volver»; al pulsarla se recalculan los huecos del día y se repite la pregunta
+  del turno. Si ya no hace falta preguntar (un turno se vació), sale la lista completa con
+  «↩️ Volver»; si el día se llenó entero, el aviso de siempre y otros días. Se conserva igual
+  al mover una cita y en el modo evento.
 - **Tope de citas.** Al empezar una reserva se cuentan las citas futuras del contacto; si ya
   tiene `max_active_bookings`, se le dice que es el máximo y se vuelve al menú. Si Calendar
   falla al contarlas, la reserva sigue (el tope falla abierto; el hueco se revalida después).
