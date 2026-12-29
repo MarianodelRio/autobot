@@ -113,7 +113,7 @@ PLATFORM_SECTIONS: tuple[Section, ...] = (
         "legal",
         "Privacidad",
         "El enlace a la política de privacidad que el bot muestra en su línea de"
-        " privacidad. Es obligatorio para activar.",
+        " privacidad. Es recomendable, pero no hace falta para activar.",
         ("privacy",),
         summary=("privacy.policy_url",),
         docs="arquitectura/packs.md#aviso-inicial",
