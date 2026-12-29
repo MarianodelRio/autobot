@@ -48,9 +48,9 @@ class Horarios:
     # locales que aplica cada línea. Una línea aplica los de una
     # localidad si alguno de sus viajes tiene una parada en ella.
     festivos_por_linea: dict[str, dict[date, tuple[str, str]]] = field(default_factory=dict)
-    # línea -> fechas en las que un especial marca la línea como `no_festivo`
-    # (se aplica la clase del día de la semana real aunque sea festivo).
-    no_festivo_por_linea: dict[str, frozenset[date]] = field(default_factory=dict)
+    # Fechas con `horario_normal`: mandan sobre festivos, especiales y el sin
+    # servicio general, en todas las líneas.
+    fechas_horario_normal: frozenset[date] = frozenset()
     # línea -> ids de las localidades por las que pasa (excluidas las aldeas
     # pendientes), en orden alfabético por nombre normalizado. El propio dict
     # está ordenado por título de línea normalizado.
@@ -153,21 +153,15 @@ def calcular_especiales_por_linea(
     return resultado
 
 
-def calcular_no_festivo_por_linea(
-    modelo: Modelo,
-) -> dict[str, frozenset[date]]:
-    """línea -> fechas en las que un especial declara `no_festivo` para esa
-    línea. Único sitio que lo decide; lo usa `cargar()`."""
-    por_linea: dict[str, set[date]] = {}
-    for eid in sorted(modelo.especiales):
-        especial = modelo.especiales[eid]
-        if not especial.fechas:
-            continue
-        for lid in especial.no_festivo:
-            if lid not in modelo.lineas:
-                continue
-            por_linea.setdefault(lid, set()).update(especial.fechas)
-    return {lid: frozenset(fechas) for lid, fechas in por_linea.items()}
+def calcular_fechas_horario_normal(modelo: Modelo) -> frozenset[date]:
+    """Fechas en las que algún especial declara `horario_normal`. Único sitio que
+    lo decide; lo usa `cargar()`."""
+    return frozenset(
+        fecha
+        for especial in modelo.especiales.values()
+        if especial.horario_normal
+        for fecha in especial.fechas
+    )
 
 
 def cargar(directorio: Path | str) -> Horarios:
@@ -210,7 +204,7 @@ def cargar(directorio: Path | str) -> Horarios:
         viajes=tuple(todos),
         localidad_viajes_idx={lid: tuple(indices) for lid, indices in localidad_idx.items()},
         festivos_por_linea=calcular_festivos_por_linea(modelo),
-        no_festivo_por_linea=calcular_no_festivo_por_linea(modelo),
+        fechas_horario_normal=calcular_fechas_horario_normal(modelo),
         lineas_pueblos=calcular_lineas_pueblos(modelo),
         especiales_por_linea=calcular_especiales_por_linea(modelo),
     )

@@ -1,8 +1,7 @@
 """apps/backend/tests/packs/bus/test_owner_actions.py — catálogo de acciones
-acotadas del dueño (CHG-7.2): las dos acciones de `bus` resuelven pueblo ->
-líneas y devuelven un YAML de `especiales/<id>.yaml` válido con el efecto
-esperado (AC-01, AC-02, AC-03), y un pack que no declara ninguna (`salon`)
-sigue sin ofrecer nada (AC-06). No usa bot ni base de datos: construye el
+acotadas del dueño: cada acción de `bus` devuelve un YAML de
+`especiales/<id>.yaml` válido con el efecto esperado, y un pack que no declara
+ninguna (`salon`) sigue sin ofrecer nada (AC-06). No usa bot ni base de datos: construye el
 YAML y lo valida con `formato.validar`, como pide CHG-7.2."""
 
 from __future__ import annotations
@@ -15,7 +14,15 @@ from pathlib import Path
 import pytest
 
 from core.idem import IdemKeys
-from core.pack import OwnerActionAnswers, OwnerActionError, PackContext
+from core.limits import MAX_BUTTON_TITLE, MAX_ROW_TITLE, utf16_len
+from core.pack import (
+    OwnerActionAnswers,
+    OwnerActionConfirmStep,
+    OwnerActionDateStep,
+    OwnerActionError,
+    OwnerActionWrite,
+    PackContext,
+)
 from core.testing.clock import FixedClock
 from core.testing.harness import sample_tenant
 from packs.bus import formato, loader, owner_actions
@@ -75,8 +82,6 @@ def test_pueblos_servidos_incluye_los_pueblos_con_alguna_linea(datos: Datos) -> 
 
 
 def test_pueblos_servidos_titulos_caben_en_un_boton(datos: Datos) -> None:
-    from core.limits import MAX_BUTTON_TITLE, utf16_len
-
     for opcion in owner_actions.pueblos_servidos(contexto(datos)):
         assert utf16_len(opcion.title) <= MAX_BUTTON_TITLE
 
@@ -129,40 +134,90 @@ def test_anular_pueblo_motivo_invalido_falla(datos: Datos, motivo: str) -> None:
         owner_actions.anular_pueblo(contexto(datos), PUEBLO_A, NAVIDAD_2026, motivo)
 
 
-# ── festivo_normal_pueblo (AC-02) ───────────────────────────────────────────
+# ── horario_normal ───────────────────────────────────────────────────────────
+
+ESPECIALES_MOTOR = FIXTURES / "horarios_especiales_motor"
+DIA_DE_FERIA = date(2027, 3, 11)
 
 
-def test_festivo_normal_pueblo_genera_un_especial_valido_con_no_festivo(
+def _aplicar(origen: Path, tmp_path: Path, escritura: OwnerActionWrite) -> Path:
+    destino = tmp_path / "horarios"
+    shutil.copytree(origen, destino)
+    (destino / "especiales").mkdir(exist_ok=True)
+    (destino / escritura.path).write_text(escritura.content, encoding="utf-8")
+    return destino
+
+
+def _con_festivo_local(tmp_path: Path) -> Datos:
+    destino = tmp_path / "local"
+    shutil.copytree(HORARIOS_MOTOR, destino)
+    with (destino / "calendario.yaml").open("a", encoding="utf-8") as f:
+        f.write("\nfestivos_locales:\n  pueblo-a:\n    12/03/2027: Patrona\n")
+    return cargar_datos(destino, ["Pueblo A", "Pueblo E"])
+
+
+def _paso_fecha() -> OwnerActionDateStep:
+    (accion,) = bus_pack.owner_actions
+    paso = accion.steps[0]
+    assert isinstance(paso, OwnerActionDateStep)
+    return paso
+
+
+def _detalles(ctx: PackContext, fecha: date) -> list[str]:
+    (accion,) = bus_pack.owner_actions
+    paso = accion.steps[-1]
+    assert isinstance(paso, OwnerActionConfirmStep) and paso.details is not None
+    return paso.details(ctx, OwnerActionAnswers(date=fecha))
+
+
+def test_horario_normal_escribe_un_especial_valido_para_todas_las_lineas(
     datos: Datos, tmp_path: Path
 ) -> None:
-    ctx = contexto(datos)
-    escritura = owner_actions.festivo_normal_pueblo(ctx, PUEBLO_A, NAVIDAD_2026)
-
-    assert escritura.path == f"especiales/dueno-no-festivo-{PUEBLO_A}-20261225.yaml"
-
-    horarios_dir = tmp_path / "horarios"
-    shutil.copytree(HORARIOS_MOTOR, horarios_dir)
-    (horarios_dir / "especiales").mkdir()
-    (horarios_dir / escritura.path).write_text(escritura.content, encoding="utf-8")
-
-    resultado = formato.validar(horarios_dir)
-    assert resultado.errores == []
-    modelo = resultado.modelo
-    assert modelo is not None
-    especial_id = Path(escritura.path).stem
-    especial = modelo.especiales[especial_id]
-    assert especial.no_festivo == frozenset({LINEA_VIERNES})
-    # `resto: habitual` y sin estados declarados: no cambia nada salvo `no_festivo`.
-    assert especial.estado(LINEA_VIERNES) == "habitual"
-
-    cargados = loader.cargar(horarios_dir)
-    assert cargados.no_festivo_por_linea[LINEA_VIERNES] == frozenset({NAVIDAD_2026})
-    assert "linea-agosto" not in cargados.no_festivo_por_linea
+    escritura = owner_actions.horario_normal(contexto(datos), NAVIDAD_2026)
+    assert escritura.path == "especiales/dueno-horario-normal-20261225.yaml"
+    destino = _aplicar(HORARIOS_MOTOR, tmp_path, escritura)
+    assert formato.validar(destino).errores == []
+    assert loader.cargar(destino).fechas_horario_normal == frozenset({NAVIDAD_2026})
 
 
-def test_festivo_normal_pueblo_sin_lineas_falla(datos: Datos) -> None:
+def test_horario_normal_se_puede_activar_sobre_un_especial(tmp_path: Path) -> None:
+    ctx = contexto(cargar_datos(ESPECIALES_MOTOR, []))
+    escritura = owner_actions.horario_normal(ctx, DIA_DE_FERIA)
+    assert formato.validar(_aplicar(ESPECIALES_MOTOR, tmp_path, escritura)).errores == []
+
+
+def test_dia_ya_normal_se_rechaza_y_lo_explica(datos: Datos) -> None:
+    ctx, martes = contexto(datos), date(2026, 11, 10)
+    rechazo = _paso_fecha().reject
+    assert rechazo is not None
+    motivo = rechazo(ctx, martes)
+    assert motivo is not None and "ya tiene horario normal" in motivo
+    assert "martes 10 de noviembre de 2026" in motivo
     with pytest.raises(OwnerActionError):
-        owner_actions.festivo_normal_pueblo(contexto(datos), "pueblo-inexistente", NAVIDAD_2026)
+        owner_actions.horario_normal(ctx, martes)
+
+
+def test_dia_ya_activado_se_rechaza_y_remite_a_mis_cambios(datos: Datos, tmp_path: Path) -> None:
+    escritura = owner_actions.horario_normal(contexto(datos), NAVIDAD_2026)
+    activado = cargar_datos(_aplicar(HORARIOS_MOTOR, tmp_path, escritura), ["Pueblo A"])
+    rechazo = _paso_fecha().reject
+    assert rechazo is not None
+    assert "Mis cambios" in (rechazo(contexto(activado), NAVIDAD_2026) or "")
+
+
+def test_la_confirmacion_dice_que_es_ese_dia(datos: Datos, tmp_path: Path) -> None:
+    assert _detalles(contexto(datos), NAVIDAD_2026) == [
+        "Festivo: Navidad",
+        "Todas las líneas pasarán a su horario normal de viernes",
+    ]
+    local = contexto(_con_festivo_local(tmp_path))
+    assert _detalles(local, date(2027, 3, 12))[0] == "Festivo en Pueblo A: Patrona"
+    especiales = contexto(cargar_datos(ESPECIALES_MOTOR, []))
+    assert _detalles(especiales, DIA_DE_FERIA)[:2] == [
+        "Horario especial: Abastos de Eta",
+        "Horario especial: Feria de Alfa",
+    ]
+    assert "Sin servicio en ninguna línea" in _detalles(especiales, NAVIDAD_2026)
 
 
 # ── Determinismo del id (AC-08) ─────────────────────────────────────────────
@@ -178,14 +233,16 @@ def test_el_id_generado_es_determinista(datos: Datos) -> None:
 # ── Catálogo del pack y su motor de `apply` ─────────────────────────────────
 
 
-def test_el_catalogo_de_bus_tiene_las_dos_acciones() -> None:
-    ids = {a.id for a in bus_pack.owner_actions}
-    assert ids == {owner_actions.ANULAR_ID, owner_actions.FESTIVO_NORMAL_ID}
+def test_el_catalogo_de_bus_solo_ofrece_horario_normal() -> None:
+    """«Anular por pueblo» está retirada del menú de momento."""
+    assert [a.id for a in bus_pack.owner_actions] == [owner_actions.HORARIO_NORMAL_ID]
+    for accion in bus_pack.owner_actions:
+        assert utf16_len(accion.title) <= MAX_ROW_TITLE
 
 
 def test_apply_del_catalogo_llama_a_la_funcion_pura(datos: Datos) -> None:
     ctx = contexto(datos)
-    anular = next(a for a in bus_pack.owner_actions if a.id == owner_actions.ANULAR_ID)
+    anular = owner_actions.ANULAR_POR_PUEBLO
     escritura = anular.apply(
         ctx, OwnerActionAnswers(target=PUEBLO_A, date=NAVIDAD_2026, text=UN_MOTIVO)
     )
@@ -194,7 +251,7 @@ def test_apply_del_catalogo_llama_a_la_funcion_pura(datos: Datos) -> None:
 
 def test_apply_sin_contestar_todos_los_pasos_falla(datos: Datos) -> None:
     ctx = contexto(datos)
-    anular = next(a for a in bus_pack.owner_actions if a.id == owner_actions.ANULAR_ID)
+    anular = owner_actions.ANULAR_POR_PUEBLO
     with pytest.raises(OwnerActionError):
         anular.apply(ctx, OwnerActionAnswers(target=PUEBLO_A, date=NAVIDAD_2026, text=None))
 

@@ -272,7 +272,8 @@ def _acumular(
 
 
 def _resolver_fecha(horarios: Horarios, origen: str, destino: str, fecha: date) -> _Resolucion:
-    """Precedencia: sin_trayecto y, por línea, el especial que la afecta ese
+    """Precedencia: sin_trayecto, un día con `horario_normal` (el horario normal en
+    todas las líneas, sin mirar nada más) y, si no, por línea, el especial que la afecta ese
     día, sin servicio en ninguna línea, fuera de vigencia (sin_datos) y su
     horario normal."""
     calendario = horarios.modelo.calendario
@@ -287,16 +288,20 @@ def _resolver_fecha(horarios: Horarios, origen: str, destino: str, fecha: date) 
 
     # Especial que afecta a cada línea del par ese día (estado distinto de
     # `habitual`). Sus fechas están dentro de la vigencia (validación).
+    horario_normal = fecha in horarios.fechas_horario_normal
     afectadas = {
         entrada.linea.id: afectada
         for entrada in lineas
-        if (afectada := horarios.especiales_por_linea.get(entrada.linea.id, {}).get(fecha))
+        if not horario_normal
+        and (afectada := horarios.especiales_por_linea.get(entrada.linea.id, {}).get(fecha))
         is not None
     }
     especiales_del_dia = {especial.id: especial.nombre for especial, _ in afectadas.values()}
     especiales = tuple(especiales_del_dia[eid] for eid in sorted(especiales_del_dia))
 
-    sin_servicio_general = (fecha.month, fecha.day) in calendario.sin_servicio_todas_las_lineas
+    sin_servicio_general = (
+        not horario_normal and (fecha.month, fecha.day) in calendario.sin_servicio_todas_las_lineas
+    )
     if sin_servicio_general and not afectadas:
         info = calendario_servicio.info_dia(calendario, fecha, permitir_fuera_de_vigencia=True)
         return _Resolucion("sin_servicio", [], info, (), (), False, sin_servicio_general=True)
@@ -304,7 +309,7 @@ def _resolver_fecha(horarios: Horarios, origen: str, destino: str, fecha: date) 
     if fuera_de_vigencia:
         return _Resolucion("sin_datos", [], None, (), (), True)
 
-    info = calendario_servicio.info_dia(calendario, fecha)
+    info = calendario_servicio.info_dia(calendario, fecha, horario_normal=horario_normal)
 
     lineas_sin_datos: set[str] = set()
     temporadas_usadas: dict[str, Temporada] = {}
@@ -397,8 +402,9 @@ def _tramos_normales(
 
     clase, festivo_local = calendario_servicio.clase_dia_linea(
         info,
-        horarios.festivos_por_linea.get(linea.id, {}),
-        horarios.no_festivo_por_linea.get(linea.id, frozenset()),
+        {}
+        if fecha in horarios.fechas_horario_normal
+        else horarios.festivos_por_linea.get(linea.id, {}),
     )
 
     estado = linea.dias.get(temporada.nombre, {}).get(clase)

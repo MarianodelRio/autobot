@@ -158,13 +158,17 @@ class OwnerActionTargetStep:
 class OwnerActionDateStep:
     """Paso `fecha`: el dueño escribe una fecha. El motor de diálogo la valida
     en formato, que no sea pasada (C-02) y, si el pack declara `valid_range`,
-    dentro de ese rango; nunca llega al pack como texto libre sin validar."""
+    dentro de ese rango, y que `reject` no la rechace; nunca llega al pack como
+    texto libre sin validar."""
 
     label: str
     # Rango (inicio, fin) inclusive en el que la fecha es válida para este
     # negocio, o `None` si no hay límite (p. ej. la vigencia del calendario
     # de `bus`). Por defecto ningún pack está obligado a declararlo.
     valid_range: Callable[[PackContext], tuple[date, date] | None] | None = None
+    # Motivo legible por el que la acción no aplica a esa fecha (ya dentro del
+    # rango), o `None` si vale: el bot lo muestra y vuelve a pedir la fecha.
+    reject: Callable[[PackContext, date], str | None] | None = None
 
 
 @dataclass(frozen=True)

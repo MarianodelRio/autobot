@@ -1,6 +1,6 @@
 # Bot de dueños
 
-El bot de dueños es un bot de Telegram de la plataforma (el «bot de avisos», `NOTIFY_BOT_TOKEN`) con tres funciones: avisar al dueño de un negocio de lo que pasa (una cita nueva, el resumen del mes), atenderle cuando escribe con un pequeño menú, y dejarle aplicar él mismo cambios acotados a su negocio (anular un día, un festivo tratado como normal) sin pasar por el operador. Lee esta página para saber cómo se vincula un chat a un negocio, qué responde el bot, cómo se generan y entregan los avisos y resúmenes, y cómo llega un cambio acotado hasta el dataset del negocio. Las decisiones están en [ADR-007](adr/ADR-007-bot-de-duenos.md), [ADR-036](adr/ADR-036-dialogo-con-estado-y-no-festivo.md) y [ADR-035](adr/ADR-035-worker-owner-y-cola-privilegiada.md).
+El bot de dueños es un bot de Telegram de la plataforma (el «bot de avisos», `NOTIFY_BOT_TOKEN`) con tres funciones: avisar al dueño de un negocio de lo que pasa (una cita nueva, el resumen del mes), atenderle cuando escribe con un pequeño menú, y dejarle aplicar él mismo cambios acotados a su negocio (activar el horario normal un día festivo o especial) sin pasar por el operador. Lee esta página para saber cómo se vincula un chat a un negocio, qué responde el bot, cómo se generan y entregan los avisos y resúmenes, y cómo llega un cambio acotado hasta el dataset del negocio. Las decisiones están en [ADR-007](adr/ADR-007-bot-de-duenos.md), [ADR-036](adr/ADR-036-dialogo-con-estado-y-no-festivo.md) y [ADR-035](adr/ADR-035-worker-owner-y-cola-privilegiada.md).
 
 El mismo bot envía las alertas de operación al chat del operador (`OPS_TELEGRAM_CHAT_ID`, ver [Observabilidad](observabilidad.md#avisos-al-operador)) y, en ese chat, ofrece un menú de operador de solo consulta y un resumen diario ([Menú de operador](#menu-de-operador)).
 
@@ -80,9 +80,9 @@ en dos mensajes.
 Un pack puede declarar un **catálogo de acciones acotadas** (`Pack.owner_actions`,
 `core/pack.py`) que el dueño aplica a su propio negocio desde el bot, sin pasar por el
 operador ni por la biblioteca de datasets ([ADR-013](adr/ADR-013-biblioteca-de-conjuntos-de-datos.md)).
-`bus` declara dos (`packs/bus/owner_actions.py`): anular el servicio de un pueblo un día con un
-motivo, y tratar un festivo general como día normal para las líneas de un pueblo
-(`no_festivo`, ver [referencia de `bus`](../referencia/packs/bus.md#horarios-especiales)). La decisión,
+`bus` declara una (`packs/bus/owner_actions.py`), «Activar horario normal»: el dueño elige un día
+festivo, con horario especial o sin servicio, y todas las líneas pasan a su horario normal
+(`horario_normal`, ver [referencia de `bus`](../referencia/packs/bus.md#cambios-acotados-del-dueno)). La decisión,
 y por qué el bot de dueños pasa a guardar estado entre turnos, está en
 [ADR-036](adr/ADR-036-dialogo-con-estado-y-no-festivo.md).
 
@@ -106,7 +106,8 @@ flowchart LR
 Cada `OwnerAction` (id, título, pasos en orden, función `apply` pura) declara sus pasos con los
 tipos de `core/pack.py`: `OwnerActionTargetStep` (elegir un objetivo de una lista que resuelve el
 pack, p. ej. un pueblo), `OwnerActionDateStep` (una fecha, validada en formato, dentro de la
-vigencia del calendario del negocio y nunca pasada, C-02), `OwnerActionTextStep` (un texto libre
+vigencia del calendario del negocio y nunca pasada, C-02; el pack puede rechazar una fecha con su
+motivo, `reject`, y el bot la vuelve a pedir), `OwnerActionTextStep` (un texto libre
 corto, acotado a caracteres, nunca interpretado, C-01) y, siempre al final,
 `OwnerActionConfirmStep`. El pack nunca ve `autobot/owner/` ni `tenancy.store`: solo recibe
 `ctx.data` (lo que carga `load_data`) y devuelve qué escribir (`OwnerActionWrite`).
@@ -193,8 +194,8 @@ Un aviso fallido o caducado, con bot y chat configurados, es un caso de la incid
 
 ## Relacionado
 
-- [ADR-007: bot de dueños](adr/ADR-007-bot-de-duenos.md), [ADR-036: diálogo con estado y `no_festivo`](adr/ADR-036-dialogo-con-estado-y-no-festivo.md) y [ADR-035: `worker-owner` y cola privilegiada](adr/ADR-035-worker-owner-y-cola-privilegiada.md).
+- [ADR-007: bot de dueños](adr/ADR-007-bot-de-duenos.md), [ADR-036: diálogo con estado y `horario_normal`](adr/ADR-036-dialogo-con-estado-y-no-festivo.md) y [ADR-035: `worker-owner` y cola privilegiada](adr/ADR-035-worker-owner-y-cola-privilegiada.md).
 - [Packs](packs.md): `NotifyOwner`, `OwnerNotice`, `SummaryLine`, `OwnerAction`.
-- [Referencia de `bus`](../referencia/packs/bus.md): las dos acciones acotadas del pack y `no_festivo`.
+- [Referencia de `bus`](../referencia/packs/bus.md): la acción acotada del pack y `horario_normal`.
 - [Cola y workers](cola-y-workers.md) y [Efectos e idempotencia](efectos-e-idempotencia.md): por qué se marca antes de enviar.
 - [Rotar secretos](../procedimientos/rotar-secretos.md): secretos del bot de avisos.
