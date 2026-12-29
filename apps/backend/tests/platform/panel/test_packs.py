@@ -27,7 +27,14 @@ def test_pack_schema_is_served(authed_client: Any) -> None:
 def test_pack_template_blanks_the_placeholders(authed_client: Any) -> None:
     response = get(authed_client, "packs/salon/template")
     assert response.status_code == 200
-    assert response.json()["config"]["business_name"] is None
+    body = response.json()
+    assert body["config"]["business_name"] is None
+    assert set(body["blank_fields"]) == {
+        "calendar_id",
+        "contact_phone",
+        "business_name",
+        "info_text",
+    }
 
 
 def test_unknown_pack_is_404(authed_client: Any) -> None:

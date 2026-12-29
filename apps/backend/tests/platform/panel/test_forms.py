@@ -167,6 +167,18 @@ def test_pack_template_blanks_the_bus_placeholders() -> None:
     assert config["office_hours"]  # untouched fields stay filled in
 
 
+def test_template_blank_fields_names_only_the_deliberately_blanked_ones() -> None:
+    # `manual_confirmations_since` is `null` in the template too, but it is governed
+    # by its own checkbox, not part of what the alta asks for: `blank_fields` must
+    # not include it, unlike a plain `value is None` scan would.
+    fields = forms.template_blank_fields("salon")
+    assert set(fields) == {"calendar_id", "contact_phone", "business_name", "info_text"}
+    config = forms.pack_template("salon")
+    assert config is not None
+    assert config["manual_confirmations_since"] is None
+    assert "manual_confirmations_since" not in fields
+
+
 def test_nullable_scalar_field_merges_into_a_type_array() -> None:
     # `str | None` (e.g. a WhatsApp Meta id) must render its own widget
     # directly, which rjsf only does for `type: [X, "null"]`, never `anyOf`.
@@ -185,6 +197,19 @@ def test_nullable_ref_field_merges_into_a_type_array() -> None:
     assert owner["type"] == ["object", "null"]
     assert owner["title"] == "Dueño"
     assert "notify" in owner["properties"]
+
+
+def test_nullable_field_nested_inside_a_ref_merges_too() -> None:
+    # `holidays: HolidaysConfig | None` resolves its `$ref` by inlining `HolidaysConfig`;
+    # its own `subdivision: str | None` must come out already merged (`$defs` are
+    # flattened before any `$ref` into them is resolved), not as a raw `anyOf`.
+    schema = forms.document_schema("salon")
+    holidays = schema["properties"]["config"]["properties"]["holidays"]
+    assert "anyOf" not in holidays
+    assert holidays["type"] == ["object", "null"]
+    subdivision = holidays["properties"]["subdivision"]
+    assert "anyOf" not in subdivision
+    assert subdivision["type"] == ["string", "null"]
 
 
 def test_discriminated_channel_union_is_left_alone() -> None:

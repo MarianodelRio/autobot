@@ -2622,6 +2622,13 @@
       },
       "PackTemplateOut": {
         "properties": {
+          "blank_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blank Fields",
+            "type": "array"
+          },
           "config": {
             "anyOf": [
               {
@@ -2636,7 +2643,8 @@
           }
         },
         "required": [
-          "config"
+          "config",
+          "blank_fields"
         ],
         "title": "PackTemplateOut",
         "type": "object"

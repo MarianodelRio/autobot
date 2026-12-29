@@ -134,6 +134,44 @@ test("editing the price clears to null, not NaN, when the input is emptied", asy
   );
 });
 
+test("limits the service name to 24 characters (the row title's own limit)", () => {
+  const onChange = vi.fn();
+  render(
+    <ServicesField
+      {...props(
+        { "1": { name: "Corte", duration_min: 30, client_presence_min: 30 } },
+        onChange,
+      )}
+    />,
+  );
+  expect(screen.getByLabelText("Nombre del servicio 1")).toHaveAttribute(
+    "maxLength",
+    "24",
+  );
+});
+
+test("warns as soon as the duration is longer than the client's presence, without waiting for the server", () => {
+  const onChange = vi.fn();
+  render(
+    <ServicesField
+      {...props(
+        {
+          "1": { name: "Tinte", duration_min: 90, client_presence_min: 60 },
+        },
+        onChange,
+      )}
+    />,
+  );
+  expect(
+    screen.getByText(
+      "La presencia del cliente no puede ser menor que la duración.",
+    ),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByLabelText("Presencia del cliente (min) del servicio 1"),
+  ).toHaveAttribute("aria-invalid", "true");
+});
+
 test("exposes accessible aria-labels on every row input and shows per-row/field errors", () => {
   const onChange = vi.fn();
   render(
