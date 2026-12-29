@@ -16,10 +16,9 @@ APP_SERVICES = (
     "web web-panel worker-inbound worker-calendar worker-periodic"
     " worker-outbound worker-owner panel"
 )
-OLD = "a" * 40
-NEW = "b" * 40
-THIRD = "c" * 40
-TAG = "v1.0.0"  # puente de transición (CHG-11.1): un identificador válido junto al SHA
+OLD = "v1.0.0"
+NEW = "v1.1.0"
+THIRD = "v1.2.0"
 
 
 def setup(tmp_path: Path, *, previous: bool = True) -> tuple[Path, Path]:
@@ -239,35 +238,6 @@ def test_a_new_degraded_tenant_still_rolls_back(tmp_path: Path) -> None:
 def test_already_deployed_and_healthy_is_recorded(tmp_path: Path) -> None:
     script, binaries = setup(tmp_path)
     result = invoke(script, binaries, sha=OLD)
-    assert result.returncode == 0, result.stderr
-    assert deploy_results(tmp_path) == ["already"]
-
-
-def test_accepts_a_version_tag_as_the_identifier(tmp_path: Path) -> None:
-    """AC-06 (CHG-11.1, puente): a version tag works exactly like a SHA."""
-    script, binaries = setup(tmp_path)
-    result = invoke(script, binaries, sha=TAG)
-    assert result.returncode == 0, result.stderr
-    assert (tmp_path / "var" / ".deployed-sha").read_text().strip() == TAG
-    assert deploy_results(tmp_path) == ["deployed"]
-
-
-def test_a_tag_is_a_valid_previously_deployed_identifier(tmp_path: Path) -> None:
-    """AC-07 (CHG-11.1, puente): var/.deployed-sha left by a tag deploy is accepted
-    as the previous identifier, not refused as an invalid format."""
-    script, binaries = setup(tmp_path, previous=False)
-    (tmp_path / "var" / ".deployed-sha").write_text(TAG + "\n")
-    result = invoke(script, binaries, sha=NEW)
-    assert result.returncode == 0, result.stderr
-    entries = deploy_entries(tmp_path)
-    assert entries[0]["previous"] == TAG
-
-
-def test_redeploying_the_same_tag_is_recorded_as_already(tmp_path: Path) -> None:
-    """AC-09: two deploys in a row of the same tag are still marked "already"."""
-    script, binaries = setup(tmp_path, previous=False)
-    (tmp_path / "var" / ".deployed-sha").write_text(TAG + "\n")
-    result = invoke(script, binaries, sha=TAG)
     assert result.returncode == 0, result.stderr
     assert deploy_results(tmp_path) == ["already"]
 
@@ -600,8 +570,13 @@ def test_failure_before_switch_restores_previous_checkout(tmp_path: Path) -> Non
     )
 
 
-@pytest.mark.parametrize("argument", ["short", "; rm -rf /", "A" * 40, "v1.0", "v1.0.0-rc1"])
-def test_rejects_invalid_sha(tmp_path: Path, argument: str) -> None:
+@pytest.mark.parametrize(
+    "argument",
+    ["short", "; rm -rf /", "A" * 40, "v1.0", "v1.0.0-rc1", "a" * 40],
+)
+def test_rejects_invalid_identifier(tmp_path: Path, argument: str) -> None:
+    """AC-08: cierre del puente de CHG-11 — un SHA de 40 hex ya no es un
+    identificador válido, solo un tag vMAJOR.MINOR.PATCH."""
     script, binaries = setup(tmp_path)
     result = subprocess.run(
         ["bash", str(script), argument],
