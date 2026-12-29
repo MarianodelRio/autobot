@@ -125,11 +125,18 @@ export function ServicesField({
             const presenceInvalid =
               hasRowError ||
               fieldErrors(rowNode, "client_presence_min").length > 0;
+            // Caught here too, not only once the server rejects the save: the
+            // duration is what's booked on the calendar, so it can never run past
+            // how long the client stays (`packs.salon.config.Service.validate_presence`).
+            const presenceTooShort =
+              service.duration_min > service.client_presence_min;
+            const presenceHintId = `service-${id}-presence-hint`;
             return (
               <Fragment key={id}>
                 <TableRow>
                   <TableCell>
                     <Input
+                      maxLength={24}
                       aria-label={`Nombre del servicio ${id}`}
                       aria-invalid={nameInvalid || undefined}
                       aria-describedby={nameInvalid ? errorId : undefined}
@@ -181,8 +188,16 @@ export function ServicesField({
                       type="number"
                       min={1}
                       aria-label={`Presencia del cliente (min) del servicio ${id}`}
-                      aria-invalid={presenceInvalid || undefined}
-                      aria-describedby={presenceInvalid ? errorId : undefined}
+                      aria-invalid={
+                        presenceInvalid || presenceTooShort || undefined
+                      }
+                      aria-describedby={
+                        presenceTooShort
+                          ? presenceHintId
+                          : presenceInvalid
+                            ? errorId
+                            : undefined
+                      }
                       disabled={locked}
                       value={service.client_presence_min}
                       onChange={(event) =>
@@ -204,6 +219,20 @@ export function ServicesField({
                     </Button>
                   </TableCell>
                 </TableRow>
+                {presenceTooShort && (
+                  <TableRow>
+                    <TableCell colSpan={5} className="pt-0">
+                      <p
+                        id={presenceHintId}
+                        role="alert"
+                        className="text-sm text-destructive"
+                      >
+                        La presencia del cliente no puede ser menor que la
+                        duración.
+                      </p>
+                    </TableCell>
+                  </TableRow>
+                )}
                 {rowMessages.length > 0 && (
                   <TableRow>
                     <TableCell colSpan={5} className="pt-0">

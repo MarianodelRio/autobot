@@ -21,7 +21,9 @@ def pack_schema(request: HttpRequest, pack: str) -> PackSchemaOut:
 
 @router.get("/packs/{pack}/template", response=PackTemplateOut)
 def pack_template(request: HttpRequest, pack: str) -> PackTemplateOut:
-    return PackTemplateOut(config=forms.pack_template(pack))
+    return PackTemplateOut(
+        config=forms.pack_template(pack), blank_fields=forms.template_blank_fields(pack)
+    )
 
 
 @router.get("/packs/{pack}/datasets/{dataset}/library", response=list[LibraryEntryOut])

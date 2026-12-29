@@ -2060,6 +2060,8 @@ export interface components {
         };
         /** PackTemplateOut */
         PackTemplateOut: {
+            /** Blank Fields */
+            blank_fields: string[];
             /** Config */
             config: {
                 [key: string]: unknown;

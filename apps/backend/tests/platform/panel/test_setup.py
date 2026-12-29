@@ -106,6 +106,57 @@ def test_check_calendar_without_credentials_is_a_clear_error(
     assert "secret" not in body["detail"].lower()
 
 
+def test_check_calendar_permission_denied_gives_an_actionable_hint(
+    authed_client: Any, tenants: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from integrations.google_calendar.client import CalendarClient, CalendarPermanentError
+
+    monkeypatch.setattr("packs.registry.PACKS", PACKS | REGISTERED)
+    tenants(salon_document("busi"))
+
+    def refused(self: Any) -> None:
+        raise CalendarPermanentError("Calendar insert refused (403)")
+
+    monkeypatch.setattr(CalendarClient, "check_write_access", refused)
+    response = post(authed_client, "tenants/busi/setup/check/calendar")
+    assert response.status_code == 200, response.content
+    body = response.json()
+    assert body["state"] == "error"
+    assert "CalendarPermanentError" not in body["detail"]
+    assert "comparte el calendario" in body["detail"].lower()
+    assert "permiso de edición" in body["detail"].lower()
+
+
+def test_check_calendar_not_found_gives_an_actionable_hint(
+    authed_client: Any, tenants: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from integrations.google_calendar.client import CalendarClient, CalendarPermanentError
+
+    monkeypatch.setattr("packs.registry.PACKS", PACKS | REGISTERED)
+    tenants(salon_document("busi"))
+
+    def missing(self: Any) -> None:
+        raise CalendarPermanentError("Calendar request refused (404)")
+
+    monkeypatch.setattr(CalendarClient, "check_write_access", missing)
+    response = post(authed_client, "tenants/busi/setup/check/calendar")
+    body = response.json()
+    assert body["state"] == "error"
+    assert "no se encuentra ese calendario" in body["detail"].lower()
+
+
+def test_privacy_step_detail_reflects_its_state(authed_client: Any, tenants: Any) -> None:
+    tenants(tg_tenant("tg"))
+    steps = {s["key"]: s for s in get(authed_client, "tenants/tg/setup").json()}
+    assert steps["privacy"]["state"] == "pending"
+    assert "Rellena" in steps["privacy"]["detail"]
+
+    tenants(tg_tenant("ok", privacy={"policy_url": "https://example.org/privacidad"}))
+    steps = {s["key"]: s for s in get(authed_client, "tenants/ok/setup").json()}
+    assert steps["privacy"]["state"] == "ok"
+    assert steps["privacy"]["detail"] == "Enlace configurado."
+
+
 def test_check_an_uncheckable_step_is_rejected(authed_client: Any, tenants: Any) -> None:
     tenants(wa_tenant("a"))
     assert post(authed_client, "tenants/a/setup/check/document").status_code == 400
@@ -247,6 +298,25 @@ def test_setup_shows_each_templates_text_before_checking(
     assert any("confirmacion_cita" in label and "sin comprobar" in label for label in labels)
 
 
+# The real Graph API always sends `components`: every APPROVED row below must carry
+# one that `health._components_match` accepts for its `TemplateSpec` (variables and
+# buttons, in order), or the structural check now wired into `_check_templates` rejects it.
+CONFIRMACION_COMPONENTS = [
+    {"type": "BODY", "text": "Hola {{1}}, tu cita ha sido confirmada para el {{2}} a las {{3}}."},
+    {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": "Cancelar cita"}]},
+]
+RECORDATORIO_COMPONENTS = [
+    {"type": "BODY", "text": "Recuerda que tienes cita el {{1}} a las {{2}}."},
+    {
+        "type": "BUTTONS",
+        "buttons": [
+            {"type": "QUICK_REPLY", "text": "Confirmar"},
+            {"type": "QUICK_REPLY", "text": "Cancelar"},
+        ],
+    },
+]
+
+
 def test_check_templates_reports_each_templates_status(
     authed_client: Any, tenants: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -259,7 +329,12 @@ def test_check_templates_reports_each_templates_status(
             200,
             {
                 "data": [
-                    {"name": "confirmacion_cita", "language": "es_ES", "status": "APPROVED"},
+                    {
+                        "name": "confirmacion_cita",
+                        "language": "es_ES",
+                        "status": "APPROVED",
+                        "components": CONFIRMACION_COMPONENTS,
+                    },
                     {"name": "recordatorio_cita", "language": "es_ES", "status": "PENDING"},
                 ]
             },
@@ -274,6 +349,49 @@ def test_check_templates_reports_each_templates_status(
     assert any("recordatorio_cita" in label and "Pendiente de Meta" in label for label in labels)
 
 
+def test_check_templates_rejects_an_approved_template_with_mismatched_components(
+    authed_client: Any, tenants: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An APPROVED status is not enough: Meta's own `components` (BODY variables,
+    QUICK_REPLY buttons) must still match what the pack expects, or the structural
+    check blocks activation instead of a silent "ok"."""
+    monkeypatch.setattr("packs.registry.PACKS", PACKS | REGISTERED)
+    tenants(salon_wa_document("busi"))
+    mock_graph(
+        monkeypatch,
+        (200, {"id": "number"}),
+        (
+            200,
+            {
+                "data": [
+                    {
+                        "name": "confirmacion_cita",
+                        "language": "es_ES",
+                        "status": "APPROVED",
+                        # Missing the {3} (hora) placeholder the pack expects.
+                        "components": [
+                            {
+                                "type": "BODY",
+                                "text": "Hola {{1}}, tu cita ha sido confirmada para el {{2}}.",
+                            },
+                            {
+                                "type": "BUTTONS",
+                                "buttons": [{"type": "QUICK_REPLY", "text": "Cancelar cita"}],
+                            },
+                        ],
+                    },
+                    {"name": "recordatorio_cita", "language": "es_ES", "status": "APPROVED"},
+                ]
+            },
+        ),
+    )
+    response = post(authed_client, "tenants/busi/setup/check/templates")
+    assert response.status_code == 200, response.content
+    body = response.json()
+    assert body["state"] == "error"
+    assert "confirmacion_cita" in body["detail"]
+
+
 def test_check_templates_all_approved_is_ok(
     authed_client: Any, tenants: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -286,8 +404,18 @@ def test_check_templates_all_approved_is_ok(
             200,
             {
                 "data": [
-                    {"name": "confirmacion_cita", "language": "es_ES", "status": "APPROVED"},
-                    {"name": "recordatorio_cita", "language": "es_ES", "status": "APPROVED"},
+                    {
+                        "name": "confirmacion_cita",
+                        "language": "es_ES",
+                        "status": "APPROVED",
+                        "components": CONFIRMACION_COMPONENTS,
+                    },
+                    {
+                        "name": "recordatorio_cita",
+                        "language": "es_ES",
+                        "status": "APPROVED",
+                        "components": RECORDATORIO_COMPONENTS,
+                    },
                 ]
             },
         ),

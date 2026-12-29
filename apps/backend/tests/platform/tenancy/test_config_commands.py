@@ -196,6 +196,9 @@ def test_seed_demos_applies_the_demo_calendar(settings: Any) -> None:
         TenantDocumentVersion.objects.using("owner").get(tenant__slug="demo-peluqueria").document
     )
     assert document["config"]["calendar_id"] == "demo@group.calendar.google.com"
+    # The template keeps the production default (a day ahead); only the demo
+    # shortens it, so a visitor sees the reminder without waiting.
+    assert document["config"]["reminder_window_hours"] == [0, 2]
 
 
 def test_status_requires_exact_confirmation(monkeypatch: pytest.MonkeyPatch) -> None:
