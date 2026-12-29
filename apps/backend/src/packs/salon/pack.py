@@ -3,7 +3,10 @@
 from pathlib import Path
 from typing import Any
 
+from pydantic import BaseModel
+
 from core.pack import Continuation, OwnerNotice, Pack, Periodic
+from core.proactive import TemplateSpec
 from packs.salon import continuation, health, summary, sweep
 from packs.salon.config import SalonConfig
 from packs.salon.conversation import handle
@@ -26,6 +29,17 @@ def _test_calendar() -> Any:
     return FakeCalendar()
 
 
+def required_templates(config: BaseModel) -> list[TemplateSpec]:
+    """Only the proactive messages this business's switches actually send (AC-01)."""
+    assert isinstance(config, SalonConfig)
+    templates = []
+    if config.manual_confirmations_enabled:
+        templates.append(TEMPLATE_CONFIRMATION)
+    if config.reminders_enabled:
+        templates.append(TEMPLATE_REMINDER)
+    return templates
+
+
 pack = Pack(
     template=Path(__file__).parent / "template",
     template_blank=("calendar_id", "contact_phone", "business_name", "info_text"),
@@ -37,6 +51,7 @@ pack = Pack(
     periodic=[Periodic("calendar_sweep", every_min=15, handler=sweep.run, max_delay_min=60)],
     health=health.check,
     templates=[TEMPLATE_CONFIRMATION, TEMPLATE_REMINDER],
+    required_templates=required_templates,
     summary=summary.summarize,
     owner_notices=OWNER_NOTICES,
     continuation=Continuation(busy=continuation.busy, expired=continuation.expired),

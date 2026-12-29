@@ -324,6 +324,79 @@ def test_whatsapp_template_components_validation(
         assert issues[0].severity == "🔴"
 
 
+def test_tenant_health_whatsapp_needs_no_templates_when_notices_are_off(
+    salon_setup: Any, responses: Any, monkeypatch: Any
+) -> None:
+    """AC-02: con los dos avisos apagados, el negocio sigue sin plantillas en Meta, pero
+    la salud no debe pedirlas: solo consulta el número."""
+    setup, _ = salon_setup
+    tenant = setup()
+    monkeypatch.setattr(health, "whatsapp_channel_health", lambda channel, secrets: [])
+    requests = responses((200, {"id": "number"}))
+    issues = health.tenant_health(tenant)
+    assert "templates" not in [i.code for i in issues]
+    assert len(requests) == 1
+
+
+def test_tenant_health_whatsapp_auth_still_checked_without_templates(
+    salon_setup: Any, responses: Any, monkeypatch: Any
+) -> None:
+    setup, _ = salon_setup
+    tenant = setup()
+    monkeypatch.setattr(health, "whatsapp_channel_health", lambda channel, secrets: [])
+    responses((401, {}))
+    issues = health.tenant_health(tenant)
+    assert [i.code for i in issues] == ["auth"]
+
+
+def test_tenant_health_whatsapp_requires_only_the_active_notice_template(
+    salon_setup: Any, responses: Any, monkeypatch: Any
+) -> None:
+    setup, _ = salon_setup
+    tenant = setup(config={"reminders_enabled": True})
+    monkeypatch.setattr(health, "whatsapp_channel_health", lambda channel, secrets: [])
+    responses((200, {"id": "number"}), (200, {"data": []}))
+    issues = health.tenant_health(tenant)
+    assert [i.code for i in issues] == ["templates"]
+
+
+def test_tenant_health_whatsapp_ignores_a_missing_unused_template(
+    salon_setup: Any, responses: Any, monkeypatch: Any
+) -> None:
+    """Missing `confirmacion_cita` must not fail the check when only `reminders_enabled`
+    is on."""
+    setup, _ = salon_setup
+    tenant = setup(config={"reminders_enabled": True})
+    monkeypatch.setattr(health, "whatsapp_channel_health", lambda channel, secrets: [])
+    responses(
+        (200, {"id": "number"}),
+        (
+            200,
+            {
+                "data": [
+                    {
+                        "name": "recordatorio_cita",
+                        "language": "es_ES",
+                        "status": "APPROVED",
+                        "components": [
+                            {"type": "BODY", "text": "Recuerda el {{1}} a las {{2}}."},
+                            {
+                                "type": "BUTTONS",
+                                "buttons": [
+                                    {"type": "QUICK_REPLY", "text": "Confirmar"},
+                                    {"type": "QUICK_REPLY", "text": "Cancelar"},
+                                ],
+                            },
+                        ],
+                    }
+                ]
+            },
+        ),
+    )
+    issues = health.tenant_health(tenant)
+    assert issues == []
+
+
 def test_cached_result_survives_day_deadline(tenants: Any, monkeypatch: Any) -> None:
     tenants()
     now = timezone.now()
@@ -335,3 +408,39 @@ def test_cached_result_survives_day_deadline(tenants: Any, monkeypatch: Any) -> 
     from django.core.cache import cache
 
     assert cache.get("health:test")["issues"][0].code == "x"
+
+
+def test_daily_recheck_forced_when_required_templates_grow(tenants: Any, monkeypatch: Any) -> None:
+    """AC-05: a business turning on a notice it did not send before must not trust a
+    still-fresh cached result that never covered the new template, even same-day."""
+    tenants()
+    now = timezone.now()
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    calls = []
+
+    def check() -> list[Any]:
+        calls.append(1)
+        return []
+
+    health.daily("t", check, required={("a", "es")})
+    assert len(calls) == 1
+    # Still fresh, same required set: cached, no recheck.
+    health.daily("t", check, required={("a", "es")})
+    assert len(calls) == 1
+    # A newly required template the cached result never covered: recheck now.
+    health.daily("t", check, required={("a", "es"), ("b", "es")})
+    assert len(calls) == 2
+
+
+def test_daily_old_cache_entry_without_covered_is_accepted(tenants: Any, monkeypatch: Any) -> None:
+    """A snapshot written before this field existed has no `covered` key; it must keep
+    being trusted (never forced stale) regardless of what is now required."""
+    tenants()
+    now = timezone.now()
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    from django.core.cache import cache
+
+    cache.set("health:old", {"checked_at": now.timestamp(), "issues": []}, timeout=None)
+    calls = []
+    issues = health.daily("old", lambda: calls.append(1) or [], required={("a", "es")})
+    assert issues == [] and not calls

@@ -69,7 +69,8 @@ sobre el número de demo de la plataforma:
 2. System User con token permanente (`whatsapp_business_messaging`,
    `whatsapp_business_management`).
 3. Plantillas `confirmacion_cita` y `recordatorio_cita` (las del pack `salon`) creadas y
-   aprobadas en el número de demo.
+   aprobadas en el número de demo; la salud de la puerta solo exige las que de verdad usan
+   los negocios de demo activos, según sus avisos activados.
 4. Webhook de la app: `https://api.<dominio>/webhooks/whatsapp-demo`, con
    `DEMO_WHATSAPP_VERIFY_TOKEN` como `verify_token` de la suscripción.
 5. Variables `DEMO_WHATSAPP_*` en el `.env` del servidor y recrear `web` y los workers (arriba).

@@ -259,6 +259,10 @@ class Pack:
     `datasets/<name>/`), never a whole tenant's. Raises on invalid data."""
     health: Callable[[PackContext], list[HealthIssue]] | None = None
     templates: list[TemplateSpec] = field(default_factory=list)
+    required_templates: Callable[[BaseModel], list[TemplateSpec]] | None = None
+    """Which of `templates` this tenant's config actually needs (AC-01); called through
+    `templates_for`, never directly. A pack without this hook needs every template it
+    declares, same as a config this pack cannot read (`templates_for(None)`)."""
     summary: SummaryHook | None = None
     owner_notices: tuple[OwnerNotice, ...] = ()
     """Kinds of `NotifyOwner` this pack can emit. A new tenant's `owner.notify`
@@ -277,3 +281,11 @@ class Pack:
     """Catálogo de acciones acotadas que el dueño del negocio puede pedir
     desde su bot, sin pasar por el operador (ADR-035). Vacío por defecto: un
     pack que no lo declara (como `salon` hoy) no muestra ninguna."""
+
+    def templates_for(self, config: BaseModel | None) -> list[TemplateSpec]:
+        """The templates this tenant actually needs, given its validated `config`
+        (AC-01): every one of `templates` without `required_templates`, or without a
+        config to ask (a degraded tenant passes `None`)."""
+        if self.required_templates is None or config is None:
+            return list(self.templates)
+        return self.required_templates(config)

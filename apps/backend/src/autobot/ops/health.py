@@ -345,7 +345,7 @@ def tenant_health(
         elif isinstance(tenant.secrets, WhatsAppSecrets) and isinstance(
             tenant.document.channel, WhatsAppChannel
         ):
-            templates = list(tenant.pack.templates) if tenant.pack else []
+            templates = tenant.pack.templates_for(tenant.config) if tenant.pack else []
             issues.extend(whatsapp_health(tenant.document.channel, tenant.secrets, templates))
             seen = {i.code for i in issues}
             issues.extend(
@@ -358,10 +358,14 @@ def tenant_health(
 
 @dataclass(frozen=True)
 class HealthSnapshot:
-    """What `daily` caches for a tenant (or a bot): when it was checked and what it found."""
+    """What `daily` caches for a tenant (or a bot): when it was checked, what it found
+    and, when relevant, which WhatsApp template keys (`name`, `language`) it covered
+    (AC-05): `None` means every template the pack declares, which is what an entry
+    written before this field existed means too."""
 
     checked_at: datetime
     issues: list[Issue]
+    covered: frozenset[tuple[str, str]] | None = None
 
 
 def cache_key(name: UUID | str) -> str:
@@ -371,9 +375,11 @@ def cache_key(name: UUID | str) -> str:
 def _snapshot_from(cached: Any) -> HealthSnapshot | None:
     if not isinstance(cached, dict) or not isinstance(cached.get("checked_at"), int | float):
         return None
+    covered = cached.get("covered")
     return HealthSnapshot(
         checked_at=datetime.fromtimestamp(cached["checked_at"], tz=UTC),
         issues=list(cached.get("issues") or []),
+        covered=frozenset(covered) if covered is not None else None,
     )
 
 
@@ -395,7 +401,11 @@ def read_snapshots(names: Iterable[UUID | str]) -> dict[UUID | str, HealthSnapsh
 def write_snapshot(name: UUID | str, snapshot: HealthSnapshot) -> None:
     cache.set(
         cache_key(name),
-        {"checked_at": snapshot.checked_at.timestamp(), "issues": snapshot.issues},
+        {
+            "checked_at": snapshot.checked_at.timestamp(),
+            "issues": snapshot.issues,
+            "covered": snapshot.covered,
+        },
         timeout=None,
     )
 
@@ -505,6 +515,7 @@ def daily(
     force: bool = False,
     budget: HealthBudget | None = None,
     snapshots: Mapping[UUID | str, HealthSnapshot | None] | None = None,
+    required: Collection[tuple[str, str]] | None = None,
 ) -> list[Issue]:
     """Cache a success for about a day (see `success_ttl_s`); a failure only for
     `RETRY_FAILED_S` (~15 min), so a one-off failure does not stay cached a full day once
@@ -515,11 +526,22 @@ def daily(
     `budget`, a due check is skipped (the cached result, if any, is returned) once the
     run has spent it; the next run picks it up. `snapshots`: the results already read for
     many names at once (`read_snapshots`), so that a run over every tenant does not read
-    each one again.
+    each one again. `required`: the WhatsApp template keys `check` is about to cover
+    (AC-05); when the cached snapshot covered fewer of them (a business turning on a
+    notice it did not send before), it counts as stale regardless of its age, and the
+    fresh result records exactly `required` as covered.
     """
     now = timezone.now()
     snapshot = snapshots.get(name) if snapshots is not None else read_snapshot(name)
-    stale = snapshot is None or (now - snapshot.checked_at).total_seconds() >= ttl_s(name, snapshot)
+    stale = (
+        snapshot is None
+        or (now - snapshot.checked_at).total_seconds() >= ttl_s(name, snapshot)
+        or (
+            required is not None
+            and snapshot.covered is not None
+            and not set(required) <= snapshot.covered
+        )
+    )
     if force or stale:
         if budget is not None and not force:
             if budget.exhausted:
@@ -530,7 +552,31 @@ def daily(
             budget.charge(budget.now() - started)
         else:
             issues = check()
-        snapshot = HealthSnapshot(checked_at=now, issues=issues)
+        covered = frozenset(required) if required is not None else None
+        snapshot = HealthSnapshot(checked_at=now, issues=issues, covered=covered)
         write_snapshot(name, snapshot)
     assert snapshot is not None
     return list(snapshot.issues)
+
+
+def daily_tenant_health(
+    tenant: LoadedTenant,
+    *,
+    force: bool = False,
+    budget: HealthBudget | None = None,
+    snapshots: Mapping[UUID | str, HealthSnapshot | None] | None = None,
+) -> list[Issue]:
+    """`daily` for a tenant's own health, always telling it which WhatsApp templates the
+    tenant's current config needs (AC-05): the one place every caller goes through, so
+    none of them forgets to pass `required` and leaves a stale coverage uncaught."""
+    required = None
+    if tenant.pack is not None and isinstance(tenant.document.channel, WhatsAppChannel):
+        required = {(t.name, t.language) for t in tenant.pack.templates_for(tenant.config)}
+    return daily(
+        tenant.id,
+        lambda: tenant_health(tenant),
+        force=force,
+        budget=budget,
+        snapshots=snapshots,
+        required=required,
+    )

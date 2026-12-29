@@ -2,6 +2,7 @@
 
 import logging
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from statistics import median
@@ -43,6 +44,7 @@ from autobot.runtime.sweeps import LiveJobs, all_live_jobs, sweep_in_tx
 from autobot.tenancy import followers
 from autobot.tenancy.registry import LoadedTenant, get_registry
 from autobot.tenancy.tx import tenant_tx
+from core.proactive import TemplateSpec
 
 SAMPLE_RETENTION = timedelta(days=62)
 DISK_WARNING_PCT = 80
@@ -428,18 +430,28 @@ def _check_tenant(
                         "🟠 Barrido sin completarse desde hace más de una hora.",
                     )
                 )
-    issues = health.daily(
-        tenant.id,
-        lambda t=tenant: health.tenant_health(t),
-        budget=budget,
-        snapshots=shared.snapshots,
-    )
+    issues = health.daily_tenant_health(tenant, budget=budget, snapshots=shared.snapshots)
     for issue in issues:
         kind = HEALTH_KINDS.get(issue.code, f"health:{issue.code}")
         pending.append((kind, f"{issue.severity} {issue.message}"))
     for kind, text in pending:
         out.append(Finding(kind, tenant.id, f"{tenant.slug}: {text}"))
     return demo_wa_billable
+
+
+def _demo_wa_required_templates(tenants: Iterable[LoadedTenant]) -> list[TemplateSpec]:
+    """Every WhatsApp template an active, non-degraded demo tenant's pack currently
+    needs (AC-06), deduplicated by (name, language)."""
+    return list(
+        {
+            (template.name, template.language): template
+            for tenant in tenants
+            if tenant.document.status == "active"
+            and not tenant.is_degraded
+            and tenant.pack is not None
+            for template in tenant.pack.templates_for(tenant.config)
+        }.values()
+    )
 
 
 def _queue_lag_findings(lags: list[queues.QueueLag], now: datetime) -> list[Finding]:
@@ -925,19 +937,11 @@ def collect(now: datetime | None = None) -> list[Finding]:
                 )
     door_wa = door(Channel.DEMO_WA)
     if door_wa is not None:
-        templates = list(
-            {
-                (template.name, template.language): template
-                for tenant in registry.demo_tenants()
-                if tenant.document.status == "active"
-                and not tenant.is_degraded
-                and tenant.pack is not None
-                for template in tenant.pack.templates
-            }.values()
-        )
+        templates = _demo_wa_required_templates(registry.demo_tenants())
         issues = health.daily(
             "bot:demo_wa",
             lambda: health.whatsapp_health(door_wa.description, door_wa.secrets, templates),
+            required={(t.name, t.language) for t in templates},
         )
         for issue in issues:
             findings.append(

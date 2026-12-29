@@ -482,7 +482,7 @@ class HealthIssueOut(Schema):
 
 def tenant_health_check(slug: str) -> list[HealthIssueOut]:
     tenant = get_tenant_or_404(slug)
-    issues = health.daily(tenant.id, lambda: health.tenant_health(tenant), force=True)
+    issues = health.daily_tenant_health(tenant, force=True)
     return [HealthIssueOut(code=i.code, message=i.message, severity=i.severity) for i in issues]
 
 

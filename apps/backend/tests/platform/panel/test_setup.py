@@ -213,9 +213,16 @@ def test_add_tester_twice_is_rejected(authed_client: Any, tenants: Any) -> None:
 
 
 def salon_wa_document(slug: str, **changes: Any) -> dict[str, Any]:
+    """The demo template's config, with both notices turned on: the template itself
+    ships with them off (AC-01), but these tests are about the two templates, not
+    about which one a given business needs."""
     template = REGISTERED["salon"].template
     assert template is not None
-    config = source_from_dir(template).document["config"]
+    config = source_from_dir(template).document["config"] | {
+        "reminders_enabled": True,
+        "manual_confirmations_enabled": True,
+        "manual_confirmations_since": "2026-01-01T00:00:00+00:00",
+    }
     doc = wa_tenant(slug, pack="salon", config=config)
     doc.update(changes)
     return doc
@@ -294,6 +301,76 @@ def test_check_templates_all_approved_is_ok(
     )
     response = post(authed_client, "tenants/busi/setup/check/templates")
     assert response.json()["state"] == "ok"
+
+
+def _no_notices_salon_wa_document(slug: str, **changes: Any) -> dict[str, Any]:
+    template = REGISTERED["salon"].template
+    assert template is not None
+    config = source_from_dir(template).document["config"]  # ships with both notices off
+    doc = wa_tenant(slug, pack="salon", config=config)
+    doc.update(changes)
+    return doc
+
+
+def test_setup_templates_step_is_ok_without_any_active_notice(
+    authed_client: Any, tenants: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC-04: sin avisos activados, el paso de plantillas sale correcto sin listar
+    ninguna plantilla y sin llamar a Meta, también si la salud no se ha comprobado
+    nunca."""
+    monkeypatch.setattr("packs.registry.PACKS", PACKS | REGISTERED)
+    tenants(_no_notices_salon_wa_document("busi"))
+    step = next(
+        s for s in get(authed_client, "tenants/busi/setup").json() if s["key"] == "templates"
+    )
+    assert step["state"] == "ok"
+    assert step["values"] == []
+    assert step["detail"] == "No hacen falta: este negocio no envía avisos con plantilla."
+
+
+def test_check_templates_is_ok_without_calling_meta_when_none_are_needed(
+    authed_client: Any, tenants: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("packs.registry.PACKS", PACKS | REGISTERED)
+    tenants(_no_notices_salon_wa_document("busi"))
+    mock_graph(monkeypatch)  # any call pops from an empty queue and fails the test
+    response = post(authed_client, "tenants/busi/setup/check/templates")
+    assert response.status_code == 200, response.content
+    body = response.json()
+    assert body["state"] == "ok"
+    assert body["values"] == []
+    assert body["detail"] == "No hacen falta: este negocio no envía avisos con plantilla."
+
+
+def test_setup_templates_step_pends_when_a_new_notice_needs_checking(
+    authed_client: Any, tenants: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC-05: con la salud comprobada hace poco y sin problemas, encender los
+    recordatorios no deja el paso "correcto": debe pedir comprobar la nueva
+    plantilla, aunque el resultado guardado siga vigente."""
+    from autobot.tenancy import store
+
+    monkeypatch.setattr("packs.registry.PACKS", PACKS | REGISTERED)
+    config = source_from_dir(REGISTERED["salon"].template).document["config"]
+    tenants(_no_notices_salon_wa_document("busi", config=config))
+    tenant = get_registry().by_slug["busi"]
+    health.write_snapshot(
+        tenant.id, health.HealthSnapshot(checked_at=timezone.now(), issues=[], covered=frozenset())
+    )
+
+    doc = tenant.document.model_dump(mode="json")
+    doc["config"] = config | {"reminders_enabled": True}
+    store.publish(
+        "busi", document=doc, base_version=tenant.version, actor="test", comment="enciende avisos"
+    )
+    get_registry(force=True)
+
+    step = next(
+        s for s in get(authed_client, "tenants/busi/setup").json() if s["key"] == "templates"
+    )
+    assert step["state"] == "pending"
+    assert step["detail"] == "Sin comprobar: pulsa «Comprobar»."
+    assert any("recordatorio_cita" in v["label"] for v in step["values"])
 
 
 def test_setup_includes_the_whatsapp_webhook_url(authed_client: Any, tenants: Any) -> None:
