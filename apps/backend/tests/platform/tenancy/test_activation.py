@@ -207,21 +207,29 @@ def test_activation_rechecks_state_after_provider_call(monkeypatch: pytest.Monke
     assert error.value.code == "invalid_status"
 
 
-def test_the_privacy_policy_is_required_to_activate(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_missing_privacy_policy_does_not_block_activation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(health, "tenant_health", lambda tenant: [])
     doc = tg_tenant()
     create(doc, TG_SECRETS)
     inbound(doc)
-    assert activation.checklist("tg").blocking == ["privacy"]
-    with pytest.raises(store.StoreError):
-        store.change_status("tg", action="activate", actor="user", confirm_slug="tg")
-    # An empty `privacy` block is not enough: the notice links the policy.
+    # Still listed as pending, so the operator sees it.
+    result = activation.checklist("tg")
+    assert not next(item for item in result.items if item.key == "privacy").ok
+    assert result.blocking == []
+    store.change_status("tg", action="activate", actor="user", confirm_slug="tg")
+    # An empty `privacy` block does not count as done: the notice links the policy.
     other = tg_tenant("tg2", privacy={})
     create(other, TG_SECRETS)
     inbound(other)
-    assert activation.checklist("tg2").blocking == ["privacy"]
-    # With the policy link (and no `support` any more, ADR-028) nothing blocks.
+    result = activation.checklist("tg2")
+    assert not next(item for item in result.items if item.key == "privacy").ok
+    assert result.blocking == []
+    # With the policy link (and no `support` any more, ADR-028) nothing is pending.
     ready = tg_tenant("tg3", **LEGAL)
     create(ready, TG_SECRETS)
     inbound(ready)
-    assert activation.checklist("tg3").blocking == []
+    result = activation.checklist("tg3")
+    assert next(item for item in result.items if item.key == "privacy").ok
+    assert result.blocking == []

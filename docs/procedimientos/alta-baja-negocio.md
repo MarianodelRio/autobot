@@ -53,10 +53,15 @@ flowchart LR
    importación falla: elige una entrada de la biblioteca (ADR-013) con
    [horarios-bus.md](horarios-bus.md), o da de alta desde el panel, que la elige en el
    formulario de alta.
-4. **`salon`:** el negocio comparte su calendario con la cuenta de servicio
-   (panel, Configuración, sección «Calendario de Google», muestra el email) y declara su
-   `calendar_id`. Las plantillas de WhatsApp de los avisos que tenga activados deben estar
-   creadas y aprobadas; sin ningún aviso activado, no hace falta ninguna.
+4. **`salon`:** el negocio comparte su calendario con la cuenta de servicio, con permiso
+   de **edición** (panel, Configuración, sección «Calendario de Google», muestra el email),
+   y declara su `calendar_id`. «Comprobar» escribe y borra un evento de prueba; si falla, da
+   una pista concreta (compartir con permiso de edición, revisar el `calendar_id`…), nunca el
+   error técnico de Google. Las plantillas de WhatsApp de los avisos que tenga activados
+   deben estar creadas y aprobadas **con las variables y los botones exactos que espera el
+   pack** (ver [el pack `salon`](../referencia/packs/salon.md#barrido-de-calendar-y-plantillas)):
+   una plantilla aprobada pero con otro texto o botones distintos no pasa la comprobación. Sin
+   ningún aviso activado, no hace falta ninguna.
 5. **Dueño.** Panel: ficha, Configuración, sección «Dueño y testers», «Invitar al dueño» (enlace de un solo uso,
    mostrado una vez). Por terminal: `make prod-manage CMD="owner_invite <slug>"`.
    `owner.notify` y `owner.summary_monthly` se cambian en la configuración versionada.
@@ -109,8 +114,10 @@ operador como administrador; una app y un número por negocio.
       nunca se reintenta sola.
 - Las plantillas que el negocio necesita (según los avisos que tenga activados) creadas y
   aprobadas en WhatsApp Manager (de 1 a 48 h); su estado se consulta en la sección «Canal»
-  de «Configuración». `bus` no usa plantillas, y un `salon` sin avisos activados tampoco
-  necesita ninguna.
+  de «Configuración», donde «Comprobar» también valida que las variables (`{{1}}`, `{{2}}`…)
+  y los botones de respuesta rápida de la plantilla aprobada coinciden en número y orden con
+  lo que espera el pack: si no, el paso no pasa a «ok» aunque Meta la dé por aprobada. `bus`
+  no usa plantillas, y un `salon` sin avisos activados tampoco necesita ninguna.
 
 Coste: desde el 1/10/2026 Meta cobra también las respuestas dentro de la ventana de 24 h.
 El resumen mensual al dueño estima el coste con `PRICE_EUR`

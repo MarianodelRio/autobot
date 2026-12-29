@@ -139,16 +139,20 @@ flowchart LR
 - `[CFG] CERRADO` y `[CFG] VACACIONES` cierran el día. Si el título trae además un horario
   válido (`[CFG] HORARIO 10:00-13:00 (cerrado por la tarde)`), gana el horario.
 - `[CFG] HORARIO HH:MM-HH:MM` fija el horario de ese día, también si era festivo o estaba
-  cerrado. `24:00` como hora de cierre significa fin del día (medianoche). Una hora imposible
-  (`25:00`, `10:75`) cierra solo ese día, nunca las reservas de los demás, y queda en el log
-  como aviso (sin el título del evento).
+  cerrado. Admite varios tramos separados por coma (`[CFG] HORARIO 10:00-14:00, 17:00-20:00`,
+  un horario partido para ese día). `24:00` como hora de cierre significa fin del día
+  (medianoche). Si algún tramo no es válido se descartan solo esos y se conservan los demás;
+  si ninguno lo es, o la hora es imposible (`25:00`, `10:75`), el día se trata como cerrado
+  (sin reabrir el horario normal) y queda en el log como aviso, nunca las reservas de los
+  demás días.
 - Cualquier otro evento (un cumpleaños, «Vacaciones» sin el prefijo `[CFG]`) **no cierra el
   día por sí solo**, pero **bloquea las horas que cubre**; uno de día completo las bloquea
   todas. Es la opción conservadora: nunca se reserva sobre algo que el peluquero apuntó. Para
   cerrar un día usa `[CFG] CERRADO`.
-- El bot reconoce sus citas por metadatos privados de Calendar. Una cita creada a mano
-  necesita `Telefono:` (o `WaId:`) en la descripción para que el barrido pueda identificarla;
-  `Tel:` no se reconoce.
+- El bot reconoce sus propias citas por metadatos privados de Calendar
+  (`event_belongs`, `apps/backend/src/core/phone.py`). Para una cita creada a mano, mover o
+  cancelar la reconoce por `Telefono:` **o** `WaId:` en la descripción; el barrido, al avisar
+  de una confirmación manual, solo mira `Telefono:` (`Tel:` nunca se reconoce en ningún caso).
 
 Para probar cambios sin tocar el calendario real se usa `FakeCalendar`
 (`apps/backend/src/packs/salon/testing.py`, que también alimenta `manage.py chat`) o el
@@ -210,8 +214,10 @@ stateDiagram-v2
   tiene `max_active_bookings`, se le dice que es el máximo y se vuelve al menú. Si Calendar
   falla al contarlas, la reserva sigue (el tope falla abierto; el hueco se revalida después).
 - **Modo evento.** `menu_book_event` solo existe con `special_event.active`. En ese modo los
-  días y franjas salen de `special_event.days`. Mover una cita que cae en un día del evento
-  activo reserva también en modo evento.
+  días y franjas salen de `special_event.days`. Mover una cita solo entra en modo evento
+  cuando su hora cae en un día del evento activo **y fuera del horario normal** de ese día
+  (`SalonConfig.in_normal_hours`); si el día también abre en horario normal a esa hora, se
+  mueve como cualquier otra, a cualquier día abierto.
 - **Cita sin confirmar** ([ADR-033](../../arquitectura/adr/ADR-033-seguir-mas-tarde-lo-que-no-se-sabe-si-ocurrio.md)).
   Si en el último intento Google no responde (por ejemplo, guardó la cita pero se perdió la
   respuesta), el cliente recibe `texts.booking_confirming` y la plataforma repite el mismo
@@ -271,7 +277,12 @@ plataforma persiste de forma idempotente:
   `reminder_window_hours` desde ahora.
 - **Confirmación de cita manual** (`manual_confirmations_enabled`): citas manuales creadas
   desde `manual_confirmations_since`. El barrido las marca como `Estado: pendiente`. Solo
-  funciona en canales con teléfono de destino.
+  funciona en canales con teléfono de destino, y solo identifica al cliente por `Telefono:`
+  en la descripción (nunca por `WaId:`, que necesita el id del contacto). Se suprime
+  (`confirmacion_cita` no se manda) cuando, con `reminders_enabled` también activo, la cita se
+  creó dentro de la ventana efectiva de recordatorio
+  (`reminder_window_hours[0] + 0.25` a `reminder_window_hours[1]` horas de antelación sobre su
+  hora): `recordatorio_cita` ya la cubre, y mandar las dos sería redundante.
   Una cita que empieza en menos de 30 minutos no recibe aviso ni marca `pendiente`: el aviso
   nacería caducado (`not_after`), y no se deja una cita pendiente sin avisar a nadie.
 

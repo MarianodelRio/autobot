@@ -80,7 +80,11 @@ operador en remoto.
 - **Plantillas de mensaje:** las crea el operador directamente en la App
   del negocio, con su acceso de administrador. El negocio no tiene que crear ni
   aprobar nada en Meta, aunque conviene que apruebe el **texto** antes de mandarlo a
-  revisión, porque habla en su nombre.
+  revisión, porque habla en su nombre. Las variables (`{{1}}`, `{{2}}`…) y los botones de
+  respuesta rápida deben quedar **exactamente** como los declara el pack (ver
+  [el pack `salon`](../referencia/packs/salon.md#barrido-de-calendar-y-plantillas)): el
+  panel lo comprueba al dar de alta, y una plantilla aprobada con otro texto o botones
+  distintos bloquea igualmente la activación.
 - **No hace falta estar dado de alta como autónomo ni empresa** para montar esto.
   Solo se necesita cuando se quiere pasar al modelo centralizado del punto 4.
 

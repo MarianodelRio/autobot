@@ -33,6 +33,10 @@ class Command(BaseCommand):
                         "DEMO_SALON_CALENDAR_ID is empty: a new salon demo keeps the "
                         "template's placeholder calendar and cannot book."
                     )
+                # The template uses the production default (reminds a day ahead); the
+                # demo recalls it a lot sooner, so a visitor sees the reminder without
+                # waiting.
+                source.document["config"]["reminder_window_hours"] = [0, 2]
             # ADR-013: the demo's own dataset is just another library entry
             # ("demo"), not a special case of its own — the demo tenant below
             # copies from it like any other client would.

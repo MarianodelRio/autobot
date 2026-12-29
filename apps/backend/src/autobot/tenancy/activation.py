@@ -43,8 +43,8 @@ def _channel_complete(channel: Channel | None) -> bool:
 
 
 def _privacy_complete(tenant: LoadedTenant) -> bool:
-    """The privacy line cites `privacy.policy_url`: a real channel must not open without
-    it. Optional in the document so existing tenants keep loading."""
+    """The privacy line cites `privacy.policy_url`. Only a warning: a business may inform
+    its customers some other way, and then the line goes without a link."""
     document = tenant.document
     return bool(document.privacy and document.privacy.policy_url)
 
@@ -137,7 +137,7 @@ def checklist(slug: str, *, refresh: bool = True) -> Checklist:
             "privacy",
             "Privacidad: enlace a la política de privacidad",
             privacy_ok,
-            True,
+            False,
         ),
         ("tester", "Algún tester ha escrito por el canal principal", inbound, True),
         ("owner", "Dueño enlazado", owner, False),

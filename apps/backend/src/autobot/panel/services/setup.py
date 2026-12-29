@@ -3,6 +3,7 @@ instead of a new hook per pack or channel. Each step names the Configuración se
 belongs to, where the panel shows it next to the fields it depends on.
 """
 
+import re
 from collections.abc import Collection, Iterable
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -191,11 +192,14 @@ def tenant_setup(slug: str) -> list[SetupStepOut]:
             key="privacy",
             section="legal",
             label="Privacidad",
-            why="El primer mensaje del bot cita el enlace a la política de privacidad; sin "
-            "él no se puede activar.",
+            why="El bot cita el enlace a la política de privacidad en su línea de privacidad. "
+            "Se puede activar sin él, pero entonces el negocio debe informar a sus clientes "
+            "por otra vía.",
             state=_state(items["privacy"].ok),
             blocking=items["privacy"].blocking,
-            detail="Rellena «Enlace a la política de privacidad» en esta misma sección y guarda.",
+            detail="Enlace configurado."
+            if items["privacy"].ok
+            else "Rellena «Enlace a la política de privacidad» en esta misma sección y guarda.",
         )
     )
     steps.append(
@@ -410,6 +414,25 @@ def _check_health(tenant: LoadedTenant, current: SetupStepOut) -> SetupStepOut:
     return current.model_copy(update={"state": "ok" if item.ok else "error", "detail": detail})
 
 
+_STATUS_RE = re.compile(r"\((\d{3})\)")
+_CALENDAR_HINTS = {
+    401: "Las credenciales de la cuenta de servicio no son válidas o han caducado.",
+    403: "Comparte el calendario con la cuenta de servicio, con permiso de edición"
+    " (no solo lectura).",
+    404: "No se encuentra ese calendario: revisa el calendar_id.",
+}
+
+
+def _calendar_hint(error: Exception) -> str:
+    """A hint in Spanish for the operator, never the exception's own (English) text:
+    only the HTTP status Calendar refused with (embedded in the message by
+    `integrations.google_calendar.client`) decides it."""
+    match = _STATUS_RE.search(str(error))
+    if match is None:
+        return "Vuelve a intentarlo en unos minutos."
+    return _CALENDAR_HINTS.get(int(match[1]), "Vuelve a intentarlo en unos minutos.")
+
+
 def _check_calendar(tenant: LoadedTenant, current: SetupStepOut) -> SetupStepOut:
     config = tenant.document.config if isinstance(tenant.document.config, dict) else {}
     if not config.get("calendar_id"):
@@ -426,7 +449,7 @@ def _check_calendar(tenant: LoadedTenant, current: SetupStepOut) -> SetupStepOut
         return current.model_copy(
             update={
                 "state": "error",
-                "detail": f"No se pudo escribir en el calendario: {type(error).__name__}.",
+                "detail": f"No se pudo escribir en el calendario: {_calendar_hint(error)}",
             }
         )
     return current.model_copy(
@@ -442,8 +465,8 @@ def _check_templates(tenant: LoadedTenant, current: SetupStepOut) -> SetupStepOu
     channel = tenant.document.channel
     if not isinstance(channel, WhatsAppChannel):
         return current.model_copy(update={"state": "error", "detail": "Este canal no es WhatsApp."})
-    required = tenant.pack.templates_for(tenant.config)
-    if not required:
+    specs = tenant.pack.templates_for(tenant.config)
+    if not specs:
         # No hace falta ninguna plantilla: ni listarlas ni llamar a Meta (AC-04).
         return current.model_copy(
             update={
@@ -452,10 +475,13 @@ def _check_templates(tenant: LoadedTenant, current: SetupStepOut) -> SetupStepOu
                 "values": [],
             }
         )
-    templates = {(t.name, t.language) for t in required}
-    result = whatsapp_template_statuses(channel, tenant.secrets, templates)
+    # Pass the full `TemplateSpec`s (not just name/language pairs) so an approved
+    # template whose variables or buttons no longer match the pack is caught here too,
+    # not only by the daily health check.
+    result = whatsapp_template_statuses(channel, tenant.secrets, specs)
     if isinstance(result, Issue):
         return current.model_copy(update={"state": "error", "detail": result.message})
+    templates = {(t.name, t.language) for t in specs}
     approved = {key for key, status in result.items() if status == "APPROVED"}
     ok = templates <= approved
     detail = (

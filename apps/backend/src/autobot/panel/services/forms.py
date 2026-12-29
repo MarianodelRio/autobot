@@ -37,6 +37,7 @@ class PackSchemaOut(Schema):
 
 class PackTemplateOut(Schema):
     config: dict[str, Any] | None
+    blank_fields: list[str]
 
 
 class LibraryEntryOut(Schema):
@@ -113,7 +114,7 @@ PLATFORM_SECTIONS: tuple[Section, ...] = (
         "legal",
         "Privacidad",
         "El enlace a la política de privacidad que el bot muestra en su línea de"
-        " privacidad. Es obligatorio para activar.",
+        " privacidad. Es recomendable, pero no hace falta para activar.",
         ("privacy",),
         summary=("privacy.policy_url",),
         docs="arquitectura/packs.md#aviso-inicial",
@@ -326,7 +327,15 @@ def document_schema(pack_name: str) -> dict[str, Any]:
     document.setdefault("$defs", {}).update(config_defs)
     document["properties"]["config"] = config
     _owner_notice_checkboxes(document, pack)
-    return cast("dict[str, Any]", _fixed_items(_merge_nullable(document, document["$defs"])))
+    # Flatten each def on its own first: resolving a `$ref` to a def (e.g. `holidays:
+    # HolidaysConfig | None`) must inline the *merged* version of its own nullable
+    # fields (e.g. `subdivision`), not the raw `anyOf` that is still in `document["$defs"]`
+    # at this point.
+    defs = {
+        name: _merge_nullable(value, document["$defs"]) for name, value in document["$defs"].items()
+    }
+    document["$defs"] = defs
+    return cast("dict[str, Any]", _fixed_items(_merge_nullable(document, defs)))
 
 
 def _textarea_fields(pack: Any) -> list[str]:
@@ -386,3 +395,10 @@ def pack_template(pack_name: str) -> dict[str, Any] | None:
     for field in pack.template_blank:
         config[field] = None
     return config
+
+
+def template_blank_fields(pack_name: str) -> list[str]:
+    """`Pack.template_blank`: which of `pack_template`'s fields were cleared for the
+    alta, as opposed to naturally `null` in the pack's own defaults (e.g.
+    `manual_confirmations_since`). The onboarding form only asks for these."""
+    return list(_pack(pack_name).template_blank)

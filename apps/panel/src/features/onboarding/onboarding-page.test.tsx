@@ -55,6 +55,10 @@ const salonSchema = {
             type: "integer",
             title: "Paso de los huecos",
           },
+          manual_confirmations_since: {
+            type: ["string", "null"],
+            title: "Confirmación manual desde",
+          },
         },
       },
     },
@@ -68,7 +72,11 @@ const salonTemplate = {
     contact_phone: null,
     info_text: null,
     slot_step_min: 30,
+    // Naturally null by default, but not part of what the alta asks for: only
+    // `blank_fields` decides what shows, never a plain `=== null` scan.
+    manual_confirmations_since: null,
   },
+  blank_fields: ["business_name", "contact_phone", "info_text"],
 };
 
 function router(
@@ -143,6 +151,11 @@ test("renders only null template fields from schema with title and help, and sub
     screen.getByText("El nombre que ven los clientes."),
   ).toBeInTheDocument();
   expect(screen.queryByLabelText("Paso de los huecos")).not.toBeInTheDocument();
+  // `manual_confirmations_since` is `null` in the template too, but it is not in
+  // `blank_fields`: its own checkbox governs it, not the alta's short form.
+  expect(
+    screen.queryByLabelText("Confirmación manual desde"),
+  ).not.toBeInTheDocument();
 
   await user.type(screen.getByLabelText("Nombre"), "Peluquería Centro");
   await screen.findByText("Slug disponible.");

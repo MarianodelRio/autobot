@@ -257,12 +257,12 @@ export function OnboardingPage({
   });
 
   const templateConfig = template.data?.config ?? null;
+  // The pack's own `blank_fields` (never every field the template happens to hold
+  // `null`, such as `manual_confirmations_since`, which is `null` by default but
+  // governed by its own checkbox, not part of the alta).
   const nullKeys = useMemo(
-    () =>
-      templateConfig
-        ? Object.keys(templateConfig).filter((k) => templateConfig[k] === null)
-        : [],
-    [templateConfig],
+    () => template.data?.blank_fields ?? [],
+    [template.data],
   );
   const nullKeySet = useMemo(() => new Set(nullKeys), [nullKeys]);
 
