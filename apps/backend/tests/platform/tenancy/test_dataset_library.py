@@ -13,7 +13,7 @@ from autobot.owner import actions
 from autobot.panel.services.tenants import tenant_dataset_status
 from autobot.tenancy import dataset_library, store
 from autobot.tenancy.models import OwnerBoundedChange, Tenant, TenantDatasetVersion
-from autobot.tenancy.registry import source_from_dir
+from autobot.tenancy.registry import get_registry, source_from_dir
 from autobot.tenancy.store import datasets as store_datasets
 from packs.registry import PACKS as REGISTERED
 from tests.helpers.integration import tg_tenant
@@ -403,6 +403,7 @@ def test_un_cambio_del_dueno_no_quita_el_boton_aplicar() -> None:
     """La copia sigue sabiendo de qué entrada viene, y solo hay versión más nueva si la hay
     en la biblioteca, no porque el fichero del dueño cambie el contenido."""
     tenant, _v2 = cliente_con_cambio_del_dueno("boton")
+    get_registry(force=True)  # como PanelFreshConfigMiddleware antes de cada petición
     status = tenant_dataset_status("boton", "timetable")
     assert (status.source_name, status.source_version) == ("boton", 1)
     assert status.newer_version_available == 2
