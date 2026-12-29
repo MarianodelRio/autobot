@@ -230,7 +230,11 @@ def test_a_failed_unlock_closes_the_session_and_frees_the_lock(
         monkeypatch.setattr(connection, "cursor", broken_cursor)
     monkeypatch.setattr(connection, "cursor", original)
     assert connection.connection is None  # closed
-    assert try_lock(other_session, lock_id) is True
+    # PostgreSQL suelta el candado cuando su proceso ve el cierre, un instante después.
+    deadline = time.monotonic() + 5
+    while not (acquired := try_lock(other_session, lock_id)) and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert acquired
     other_session.execute("SELECT pg_advisory_unlock(%s)", [lock_id])
 
 
