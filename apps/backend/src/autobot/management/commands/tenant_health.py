@@ -3,7 +3,7 @@
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from autobot.management.commands._common import registry_tenant
-from autobot.ops.health import daily, tenant_health
+from autobot.ops.health import daily_tenant_health
 
 
 class Command(BaseCommand):
@@ -14,7 +14,7 @@ class Command(BaseCommand):
 
     def handle(self, *args: object, **options: object) -> None:
         tenant = registry_tenant(str(options["slug"]))
-        issues = daily(tenant.id, lambda: tenant_health(tenant), force=True)
+        issues = daily_tenant_health(tenant, force=True)
         for issue in issues:
             self.stdout.write(f"{issue.severity} {issue.code}: {issue.message}")
         if issues:

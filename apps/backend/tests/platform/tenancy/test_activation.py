@@ -10,6 +10,8 @@ from django.utils import timezone
 from autobot.ops import health
 from autobot.runtime.models import InboundEvent, OwnerLink
 from autobot.tenancy import activation, store
+from autobot.tenancy.registry import get_registry
+from packs.salon.pack import pack as salon_pack
 from tests.helpers.integration import tg_tenant, wa_tenant
 from tests.platform.tenancy.helpers import PACKS, TG_SECRETS, WA_SECRETS
 
@@ -106,6 +108,53 @@ def test_whatsapp_templates_and_red_health_block(monkeypatch: pytest.MonkeyPatch
     )
     with pytest.raises(store.StoreError):
         store.change_status("wa", action="activate", actor="user", confirm_slug="wa")
+
+
+def test_salon_without_active_notices_does_not_need_templates(
+    salon_setup: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC-03: con los dos avisos apagados, templates no bloquea aunque la salud falle con
+    `auth`; ese fallo sigue bloqueando `health`, que es donde ya se ve."""
+    setup, _ = salon_setup
+    tenant = setup(**LEGAL)
+    monkeypatch.setattr(health, "tenant_health", lambda t: [health.Issue("auth", "Denied", "🔴")])
+    result = activation.checklist(tenant.slug)
+    items = {item.key: item for item in result.items}
+    assert items["templates"].ok
+    assert not items["health"].ok
+    assert "templates" not in result.blocking
+    assert "health" in result.blocking
+
+
+def test_salon_with_reminders_blocks_on_an_unapproved_template(
+    salon_setup: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    setup, _ = salon_setup
+    tenant = setup(config={"reminders_enabled": True}, **LEGAL)
+    monkeypatch.setattr(
+        health, "tenant_health", lambda t: [health.Issue("templates", "Missing", "🔴")]
+    )
+    assert "templates" in activation.checklist(tenant.slug).blocking
+
+
+def test_degraded_tenant_never_passes_templates(
+    tenants: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Un negocio degradado (sin pack cargado) nunca da `templates` por bueno, aunque la
+    salud no reporte ningún problema de plantillas."""
+    monkeypatch.setattr("packs.registry.PACKS", {**PACKS, "salon": salon_pack})
+    doc = wa_tenant(pack="salon", config={"services": {}}, **LEGAL)
+    doc["channel"]["display_phone"] = "+34600000000"
+    tenants(doc)
+    tenant = get_registry().by_slug[doc["slug"]]
+    assert tenant.is_degraded and tenant.pack is None
+    monkeypatch.setattr(health, "tenant_health", lambda t: [])
+    result = activation.checklist(tenant.slug)
+    assert not next(item for item in result.items if item.key == "templates").ok
+    # A degraded tenant's cached result must cover no template (never "every one"),
+    # so fixing its config does not let a stale, unchecked result pass as "ok".
+    snapshot = health.read_snapshot(tenant.id)
+    assert snapshot is not None and snapshot.covered == frozenset()
 
 
 def test_wa_channel_without_display_phone_blocks_activation(

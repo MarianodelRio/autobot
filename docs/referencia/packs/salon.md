@@ -295,6 +295,10 @@ WhatsApp las crea el operador en el WhatsApp Manager de cada negocio y las aprue
 | `confirmacion_cita` (Utility, `es_ES`) | «Hola {1}, tu cita ha sido confirmada para el {2} a las {3}. Si necesitas cancelarla, pulsa el botón.» | Cancelar cita |
 | `recordatorio_cita` (Utility, `es_ES`) | «Recuerda que tienes cita el {1} a las {2}. ¿Confirmas tu asistencia?» | Confirmar, Cancelar |
 
+Un negocio solo necesita (y la plataforma solo comprueba) la plantilla del aviso que tiene
+activado: ninguna de las dos con `reminders_enabled` y `manual_confirmations_enabled`
+apagados, solo `recordatorio_cita` con el primero, solo `confirmacion_cita` con el segundo.
+
 Si el barrido no se completa durante más de una hora, salta la alerta `sweep:<canal>` (ver
 [alertas](../alertas.md)).
 

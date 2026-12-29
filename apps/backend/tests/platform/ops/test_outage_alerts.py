@@ -177,6 +177,17 @@ def test_a_failed_check_is_still_retried_after_fifteen_minutes() -> None:
     assert health.overdue_s(name, None, now) > health.overdue_s(name, failed, now)
 
 
+def test_a_fresh_result_missing_a_newly_required_template_is_as_overdue_as_unchecked() -> None:
+    """AC-05: it must not sit last in line should `HealthBudget` run out before
+    reaching it, so a business that just turned on a notice is rechecked promptly."""
+    now = timezone.now()
+    name = UUID(int=6)
+    fresh = health.HealthSnapshot(now, [], covered=frozenset({("a", "es")}))
+    assert health.overdue_s(name, fresh, now, required={("a", "es")}) < 0
+    newly_required = health.overdue_s(name, fresh, now, required={("a", "es"), ("b", "es")})
+    assert newly_required == health.overdue_s(name, None, now)
+
+
 def test_a_cold_start_checks_at_most_the_budget_per_run_and_everyone_in_the_end(
     fleet: list[LoadedTenant], monkeypatch: pytest.MonkeyPatch, alerts_off: None
 ) -> None:

@@ -55,7 +55,7 @@ Las acciones que un pack puede pedir están en `apps/backend/src/core/actions.py
 La definición de `Pack`:
 
 ```python
---8<-- "apps/backend/src/core/pack.py:115:143"
+--8<-- "apps/backend/src/core/pack.py:245:283"
 ```
 
 Notas sobre los campos:
@@ -64,6 +64,7 @@ Notas sobre los campos:
 - `load_data` y `dataset_summary`: el primero carga los datasets del negocio desde un directorio temporal; el segundo valida un dataset suelto para la biblioteca ([Config y registro](config-y-registro.md#biblioteca-de-datasets)).
 - `template` y `template_blank`: la plantilla de la demo, ver más abajo.
 - `needs_calendar` y `test_calendar`: solo `salon` usa calendario; `test_calendar` da un doble en memoria a `manage.py chat`.
+- `templates` y `required_templates`: `templates` son las que el pack puede llegar a usar; `required_templates(config)`, opcional, dice cuáles necesita *este* negocio según su configuración (`salon` solo pide `recordatorio_cita` o `confirmacion_cita` si el aviso correspondiente está activado). La plataforma nunca llama a `required_templates` directamente: usa `Pack.templates_for(config)`, que sin ese gancho (o sin `config`) devuelve `templates` entero.
 
 ## Reglas de import
 

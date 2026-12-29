@@ -49,13 +49,21 @@ def _privacy_complete(tenant: LoadedTenant) -> bool:
     return bool(document.privacy and document.privacy.policy_url)
 
 
-def _health_issues(tenant: LoadedTenant, refresh: bool) -> tuple[bool, list[health.Issue]]:
-    """Whether the health is known, and its issues (the cache holds them when not
-    refreshing)."""
+def _health_issues(
+    tenant: LoadedTenant, refresh: bool
+) -> tuple[bool, list[health.Issue], frozenset[tuple[str, str]] | None]:
+    """Whether the health is known, its issues (the cache holds them when not
+    refreshing), and which WhatsApp template keys that result covers (AC-05; `None`:
+    unknown, or every template the pack declares)."""
     if refresh:
-        return True, health.daily(tenant.id, lambda: health.tenant_health(tenant), force=True)
+        issues = health.daily_tenant_health(tenant, force=True)
+    else:
+        snapshot = health.read_snapshot(tenant.id)
+        if snapshot is None:
+            return False, [], None
+        issues = snapshot.issues
     snapshot = health.read_snapshot(tenant.id)
-    return (True, snapshot.issues) if snapshot is not None else (False, [])
+    return True, issues, snapshot.covered if snapshot is not None else None
 
 
 def _tester_wrote(tenant_id: UUID) -> bool:
@@ -84,7 +92,8 @@ def checklist(slug: str, *, refresh: bool = True) -> Checklist:
     tenant = load_registry(sources, packs_registry.PACKS).by_slug.get(slug)
     valid = tenant is not None and not tenant.is_degraded and not tenant.ambiguous
     channel_ok = secrets_ok = healthy = templates_ok = inbound = owner = privacy_ok = False
-    checked = True
+    no_templates_needed = False
+    templates_checked = checked = True
     if tenant is not None:
         channel = tenant.document.channel
         channel_ok = _channel_complete(channel)
@@ -92,12 +101,30 @@ def checklist(slug: str, *, refresh: bool = True) -> Checklist:
         secrets_ok = tenant.secrets is not None and not any(
             "decrypt" in issue for issue in tenant.main_disabled
         )
-        checked, issues = _health_issues(tenant, refresh)
+        checked, issues, covered = _health_issues(tenant, refresh)
         healthy = checked and tenant_status(tenant).level != "critical"
-        templates_ok = checked and (
-            not isinstance(channel, WhatsAppChannel)
-            or not any(issue.code in _TEMPLATE_BLOCKING_CODES for issue in issues)
+        required_templates = tenant.pack.templates_for(tenant.config) if tenant.pack else None
+        required_keys = (
+            {(t.name, t.language) for t in required_templates}
+            if required_templates is not None
+            else set()
         )
+        no_templates_needed = (
+            tenant.pack is not None
+            and isinstance(channel, WhatsAppChannel)
+            and not required_templates
+        )
+        if tenant.pack is None:
+            templates_ok = templates_checked = False
+        elif not isinstance(channel, WhatsAppChannel):
+            templates_ok = templates_checked = checked
+        elif no_templates_needed:
+            templates_ok = templates_checked = True
+        else:
+            templates_checked = checked and (covered is None or required_keys <= covered)
+            templates_ok = templates_checked and not any(
+                issue.code in _TEMPLATE_BLOCKING_CODES for issue in issues
+            )
         inbound = _tester_wrote(tenant.id)
         owner = OwnerLink.objects.filter(tenant_id=tenant.id, chat_id__isnull=False).exists()
     rows = [
@@ -115,19 +142,18 @@ def checklist(slug: str, *, refresh: bool = True) -> Checklist:
         ("tester", "Algún tester ha escrito por el canal principal", inbound, True),
         ("owner", "Dueño enlazado", owner, False),
     ]
+
+    def detail(key: str, ok: bool) -> str:
+        if key == "templates" and no_templates_needed:
+            return "No hacen falta: este negocio no envía avisos con plantilla."
+        if ok:
+            return "Comprobado"
+        if key == "health" and not checked:
+            return "Sin comprobar: pulsa «Comprobar»."
+        if key == "templates" and not templates_checked:
+            return "Sin comprobar: pulsa «Comprobar»."
+        return "Pendiente"
+
     return Checklist(
-        [
-            Item(
-                key,
-                label,
-                ok,
-                blocking,
-                "Comprobado"
-                if ok
-                else "Sin comprobar: pulsa «Comprobar»."
-                if not checked and key in ("health", "templates")
-                else "Pendiente",
-            )
-            for key, label, ok, blocking in rows
-        ]
+        [Item(key, label, ok, blocking, detail(key, ok)) for key, label, ok, blocking in rows]
     )

@@ -104,7 +104,7 @@ def _template_values(
     if tenant.pack is None:
         return []
     values = []
-    for template in tenant.pack.templates:
+    for template in tenant.pack.templates_for(tenant.config):
         key = (template.name, template.language)
         if statuses is None:
             status = "sin comprobar"
@@ -465,7 +465,16 @@ def _check_templates(tenant: LoadedTenant, current: SetupStepOut) -> SetupStepOu
     channel = tenant.document.channel
     if not isinstance(channel, WhatsAppChannel):
         return current.model_copy(update={"state": "error", "detail": "Este canal no es WhatsApp."})
-    specs = tenant.pack.templates
+    specs = tenant.pack.templates_for(tenant.config)
+    if not specs:
+        # No hace falta ninguna plantilla: ni listarlas ni llamar a Meta (AC-04).
+        return current.model_copy(
+            update={
+                "state": "ok",
+                "detail": "No hacen falta: este negocio no envía avisos con plantilla.",
+                "values": [],
+            }
+        )
     # Pass the full `TemplateSpec`s (not just name/language pairs) so an approved
     # template whose variables or buttons no longer match the pack is caught here too,
     # not only by the daily health check.

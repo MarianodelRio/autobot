@@ -11,6 +11,8 @@ from pydantic import ValidationError
 
 from packs.salon.config import SalonConfig
 from packs.salon.messages import TEMPLATE_CONFIRMATION, TEMPLATE_REMINDER
+from packs.salon.pack import pack
+from packs.salon.pack import required_templates as salon_required_templates
 from packs.salon.slots import compute_slots
 
 
@@ -275,3 +277,28 @@ def test_in_normal_hours() -> None:
     assert cfg.in_normal_hours(martes, time(10, 0))
     assert not cfg.in_normal_hours(martes, time(21, 0))  # after closing
     assert not cfg.in_normal_hours(date(2026, 3, 22), time(10, 0))  # domingo, closed
+
+
+def test_required_templates_match_the_notices_turned_on() -> None:
+    """AC-01: solo las plantillas de los avisos activados, en cualquier combinación."""
+    since = datetime(2026, 1, 1, tzinfo=ZoneInfo("UTC"))
+    assert salon_required_templates(configuration()) == []  # avisos apagados por defecto
+    assert salon_required_templates(configuration(reminders_enabled=True)) == [TEMPLATE_REMINDER]
+    assert salon_required_templates(
+        configuration(manual_confirmations_enabled=True, manual_confirmations_since=since)
+    ) == [TEMPLATE_CONFIRMATION]
+    assert salon_required_templates(
+        configuration(
+            reminders_enabled=True,
+            manual_confirmations_enabled=True,
+            manual_confirmations_since=since,
+        )
+    ) == [TEMPLATE_CONFIRMATION, TEMPLATE_REMINDER]
+
+
+def test_pack_templates_for_uses_the_config_and_falls_back_to_all_of_them() -> None:
+    cfg = configuration(reminders_enabled=True)
+    assert pack.templates_for(cfg) == [TEMPLATE_REMINDER]
+    # A pack that declares `templates` without saying which it uses (or an unvalidated
+    # config, e.g. a degraded tenant) needs all of them.
+    assert pack.templates_for(None) == [TEMPLATE_CONFIRMATION, TEMPLATE_REMINDER]

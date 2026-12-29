@@ -8,12 +8,15 @@ import httpx
 import pytest
 from django.db import connections
 from django.utils import timezone
+from pydantic import BaseModel
 
 from autobot.ops import check, health
 from autobot.runtime.models import InboundEvent
-from autobot.tenancy.registry import get_registry
-from autobot.tenancy.schema import WhatsAppChannel, WhatsAppSecrets
+from autobot.tenancy.registry import LoadedTenant, get_registry
+from autobot.tenancy.schema import DemoInfo, TenantDocument, WhatsAppChannel, WhatsAppSecrets
 from autobot.tenancy.tx import tenant_tx
+from core.pack import Pack
+from core.proactive import TemplateSpec
 from tests.helpers.disk import fake_disk
 from tests.helpers.integration import demo_tenant, tg_tenant, wa_tenant
 
@@ -353,3 +356,66 @@ def test_heartbeat_is_a_plain_ping_and_its_failure_is_tolerated(
     assert len(seen) == 1
     args, kwargs = seen[0]
     assert args == ("https://hc.invalid/ping/abc",) and set(kwargs) == {"timeout"}
+
+
+# --- AC-06: demo WhatsApp door, only the templates its active tenants actually use ----
+
+_TEMPLATE_X = TemplateSpec("x", "es_ES", "Hola {1}", [])
+_TEMPLATE_Y = TemplateSpec("y", "es_ES", "Adiós {1}", [])
+
+
+class _DoorTestConfig(BaseModel):
+    wants_y: bool = False
+
+
+def _door_test_required(config: BaseModel) -> list[TemplateSpec]:
+    assert isinstance(config, _DoorTestConfig)
+    return [_TEMPLATE_Y] if config.wants_y else []
+
+
+_DOOR_TEST_PACK = Pack(
+    name="door-test",
+    config_schema=_DoorTestConfig,
+    state_version=1,
+    handle_message=lambda ctx, msg: None,  # type: ignore[arg-type,return-value]
+    templates=[_TEMPLATE_X, _TEMPLATE_Y],
+    required_templates=_door_test_required,
+)
+
+
+def _demo_wa_tenant(
+    slug: str, *, wants_y: bool, active: bool = True, degraded: bool = False
+) -> LoadedTenant:
+    document = TenantDocument.model_validate(
+        {
+            "id": str(uuid7()),
+            "slug": slug,
+            "name": slug,
+            "status": "active" if active else "paused",
+            "timezone": "Europe/Madrid",
+            "pack": "door-test",
+            "demo": DemoInfo(description="Demo").model_dump(mode="json"),
+            "config": {},
+        }
+    )
+    return LoadedTenant(
+        document=document,
+        pack=None if degraded else _DOOR_TEST_PACK,
+        config=None if degraded else _DoorTestConfig(wants_y=wants_y),
+        degraded=["x"] if degraded else [],
+    )
+
+
+def test_demo_wa_required_templates_only_what_active_tenants_actually_need() -> None:
+    tenants = [
+        _demo_wa_tenant("a", wants_y=False),
+        _demo_wa_tenant("b", wants_y=True),
+        _demo_wa_tenant("c", wants_y=True, active=False),
+        _demo_wa_tenant("d", wants_y=True, degraded=True),
+    ]
+    assert check._demo_wa_required_templates(tenants) == [_TEMPLATE_Y]
+
+
+def test_demo_wa_required_templates_deduplicates_by_name_and_language() -> None:
+    tenants = [_demo_wa_tenant("a", wants_y=True), _demo_wa_tenant("b", wants_y=True)]
+    assert check._demo_wa_required_templates(tenants) == [_TEMPLATE_Y]

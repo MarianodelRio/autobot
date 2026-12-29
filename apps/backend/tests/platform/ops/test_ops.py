@@ -433,7 +433,8 @@ def test_registration() -> None:
 def test_command_success_and_failure(tenants: Any, monkeypatch: Any) -> None:
     tenants(wa_tenant())
     monkeypatch.setattr(
-        "autobot.management.commands.tenant_health.tenant_health", lambda tenant: []
+        "autobot.management.commands.tenant_health.daily_tenant_health",
+        lambda tenant, **kw: [],
     )
     output = StringIO()
     call_command("tenant_health", "wa", stdout=output)
@@ -441,8 +442,8 @@ def test_command_success_and_failure(tenants: Any, monkeypatch: Any) -> None:
     with pytest.raises(CommandError, match="desconocido"):
         call_command("tenant_health", "missing")
     monkeypatch.setattr(
-        "autobot.management.commands.tenant_health.tenant_health",
-        lambda tenant: [health.Issue("x", "Problema")],
+        "autobot.management.commands.tenant_health.daily_tenant_health",
+        lambda tenant, **kw: [health.Issue("x", "Problema")],
     )
     with pytest.raises(CommandError, match="problemas"):
         call_command("tenant_health", "wa", stdout=StringIO())
