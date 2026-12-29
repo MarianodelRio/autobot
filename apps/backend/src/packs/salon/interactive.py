@@ -43,6 +43,7 @@ def listing(
     page: int = 0,
     prefix: str = "page",
     back_id: str = "back_to_menu",
+    back_title: str = "↩️ Volver",
     header: str | None = None,
 ) -> List:
     # `prev_id` is always given (even on page 0, where `paginate` never shows it): that
@@ -53,6 +54,7 @@ def listing(
         page,
         more_id=f"{prefix}:{page + 1}",
         back_id=back_id,
+        back_title=back_title,
         prev_id=f"{prefix}:{page - 1}",
     )
     return list_msg(body, "Ver opciones", [section(None, paged)], header=header, footer=FOOTER_STEP)

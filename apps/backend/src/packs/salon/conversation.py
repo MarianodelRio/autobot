@@ -164,9 +164,18 @@ class Turn:
             hour_page=page,
         )
         rows = [row(f"hour_{s:%H:%M}", f"🕒 {s:%H:%M}") for s in selected]
+        # The question was asked (`period` is set): the back row lets the client change
+        # turn instead of day, and repeats it with the gaps recalculated.
+        back_id = "back_to_period" if period is not None else "back_to_day"
+        back_title = "↩️ Cambiar turno" if period is not None else "↩️ Volver"
         return self.result(
             ui.listing(
-                "Selecciona la hora:", rows, page=page, prefix="hours_page", back_id="back_to_day"
+                "Selecciona la hora:",
+                rows,
+                page=page,
+                prefix="hours_page",
+                back_id=back_id,
+                back_title=back_title,
             )
         )
 
@@ -537,6 +546,8 @@ class Turn:
     def _on_hour(self, message: IncomingMessage, value: str) -> PackResult:
         if value == "back_to_day":
             return self.days(refresh=True)
+        if value == "back_to_period":
+            return self.hours(refresh=True)
         if value.startswith("hours_page:"):
             page = _page(value, "hours_page:")
             if page is None:
