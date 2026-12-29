@@ -16,6 +16,8 @@ def setup(tmp_path: Path, *, minute: str = "30", mode: int = 0o600) -> tuple[Pat
     restic.write_text(
         "#!/usr/bin/env bash\n"
         'printf \'%s|%s|%s\\n\' "$*" "$AWS_ACCESS_KEY_ID" "$RESTIC_REPOSITORY" >>"$TEST_LOG"\n'
+        # Como el restic real: sin leer la entrada, el script puede recibir un SIGPIPE.
+        "if [[ $* == *--stdin* ]]; then cat >/dev/null; fi\n"
     )
     restic.chmod(0o755)
     date = binaries / "date"
