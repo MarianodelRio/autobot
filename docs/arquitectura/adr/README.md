@@ -28,7 +28,7 @@ flowchart LR
     A8["008 panel"] --> A20
     A8 --> A27["027 alta y configuración"]
     A7["007 bot de dueños"] --> A29["029 menú de operador"]
-    A7 --> A36["036 diálogo con estado y no_festivo"]
+    A7 --> A36["036 diálogo con estado y horario_normal"]
     A5 --> A17["017 instalación y traslado"]
     A3 --> A32["032 horarios especiales en bus"] --> A36
     A5 --> A37["037 desplegar por tag"]
@@ -64,9 +64,9 @@ flowchart LR
 | [029](ADR-029-menu-de-operador.md) | Menú de operador en el bot de avisos, solo consulta | vigente | 2026-11-24 | Amplía el ADR-007 |
 | [030](ADR-030-registro-siempre-al-dia.md) | Registro de negocios siempre al día | vigente | 2026-11-25 | Modifica el ADR-009 (caché) |
 | [031](ADR-031-incidencias-como-bandeja.md) | Incidencias como bandeja: condición y evento, «Lo he revisado» y «Descartar» | vigente | 2026-11-25 | Modifica el ADR-026 y el ADR-008 |
-| [032](ADR-032-horarios-especiales-por-periodo-en-bus.md) | Horarios especiales por periodo en `bus` | vigente | 2026-12-09 | Ampliado por ADR-036 (`no_festivo`) |
+| [032](ADR-032-horarios-especiales-por-periodo-en-bus.md) | Horarios especiales por periodo en `bus` | vigente | 2026-12-09 | Ampliado por ADR-036 (`horario_normal`) |
 | [033](ADR-033-seguir-mas-tarde-lo-que-no-se-sabe-si-ocurrio.md) | Seguir más tarde lo que no se sabe si ocurrió | vigente | 2026-12-15 | Complementa el ADR-023 y el ADR-026 |
 | [034](ADR-034-mcp-de-solo-lectura.md) | MCP de solo lectura para el operador | vigente | 2026-12-17 | Amplía el ADR-008 y el ADR-020 |
 | [035](ADR-035-worker-owner-y-cola-privilegiada.md) | Cola privilegiada y `worker-owner` para cambios acotados del dueño | vigente | 2026-12-22 | Amplía el ADR-020 y el ADR-023 |
-| [036](ADR-036-dialogo-con-estado-y-no-festivo.md) | Diálogo guiado con estado en el bot de dueños, y `no_festivo` en `bus` | vigente | 2026-12-22 | Amplía el ADR-007 y el ADR-032 |
+| [036](ADR-036-dialogo-con-estado-y-no-festivo.md) | Diálogo guiado con estado en el bot de dueños, y `horario_normal` en `bus` | vigente | 2026-12-22 | Amplía el ADR-007 y el ADR-032 |
 | [037](ADR-037-desplegar-por-tag-de-version.md) | Desplegar por tag de versión, no por SHA | vigente | 2026-12-29 | Amplía el ADR-005 |

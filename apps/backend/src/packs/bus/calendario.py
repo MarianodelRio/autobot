@@ -36,13 +36,17 @@ def _en_algun_rango(fecha: date, rangos: tuple[tuple[date, date], ...]) -> bool:
 
 
 def info_dia(
-    calendario: Calendario, fecha: date, permitir_fuera_de_vigencia: bool = False
+    calendario: Calendario,
+    fecha: date,
+    permitir_fuera_de_vigencia: bool = False,
+    horario_normal: bool = False,
 ) -> InfoDia:
     """Resuelve el tipo de día de `fecha` según `calendario`. Lanza
     `FueraDeCalendario` si `fecha` cae fuera de la vigencia del calendario, salvo con
     `permitir_fuera_de_vigencia=True` (solo para los días sin servicio en ninguna
     línea, que se conocen sin calendario vigente; el nombre del festivo será None si
-    no está cargado)."""
+    no está cargado). Con `horario_normal=True` el festivo no cuenta: es un día de la
+    semana cualquiera, y lectivo si le toca por el curso."""
     fuera = fecha < calendario.vigencia_inicio or fecha > calendario.vigencia_fin
     if fuera and not permitir_fuera_de_vigencia:
         raise FueraDeCalendario(
@@ -52,7 +56,7 @@ def info_dia(
         )
 
     dia_semana = WEEKDAY_KEYS[fecha.weekday()]
-    nombre_festivo = calendario.festivos.get(fecha)
+    nombre_festivo = None if horario_normal else calendario.festivos.get(fecha)
     es_festivo = nombre_festivo is not None
 
     # Decisión 1: un festivo siempre gana, sea cual sea el día de la semana
@@ -81,19 +85,14 @@ def info_dia(
 def clase_dia_linea(
     info: InfoDia,
     festivos_locales_de_la_linea: dict[date, tuple[str, str]],
-    no_festivo_de_la_linea: frozenset[date] = frozenset(),
 ) -> tuple[str, tuple[str, str] | None]:
     """Clase de día que aplica una línea concreta en `info.fecha`:
-    - si `info.fecha` está en `no_festivo_de_la_linea`, usa la clase del día de
-      la semana real (`info.dia_semana`) aunque sea festivo general o local;
-    - si no, `"festivos"` si el día es festivo general o festivo local de alguna
+    - `"festivos"` si el día es festivo general o festivo local de alguna
       localidad que la línea toca;
     - en otro caso, la clase del día de la semana.
     Devuelve también el festivo local `(nombre, id de localidad)` que aplicó la
     línea ese día (aunque además sea festivo general), o None. `InfoDia` y
-    `es_lectivo` no cambian por un festivo local ni por `no_festivo`."""
-    if info.fecha in no_festivo_de_la_linea:
-        return info.dia_semana, None
+    `es_lectivo` no cambian por un festivo local."""
     festivo_local = festivos_locales_de_la_linea.get(info.fecha)
     if info.es_festivo or festivo_local is not None:
         return "festivos", festivo_local

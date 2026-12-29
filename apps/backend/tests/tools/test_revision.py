@@ -786,6 +786,19 @@ def test_revision_pinta_la_seccion_de_horarios_especiales(tmp_path: Path) -> Non
     assert "Sustituye el sin servicio general del 25/12/2026." in seccion
 
 
+def test_revision_dice_que_un_especial_activa_el_horario_normal(tmp_path: Path) -> None:
+    repo_root = _build_repo_con_especial(tmp_path)
+    (repo_root / DATASET / "especiales" / "normal.yaml").write_text(
+        "nombre: Día normal\nfechas: [25/12/2026]\nresto: habitual\nlineas: {}\n"
+        "horario_normal: true\n",
+        encoding="utf-8",
+    )
+    resultado = validar_horarios(repo_root / DATASET)
+    assert resultado.errores == []
+    html_ = revision.generar_html(modelo_de(resultado), None, None, None, "01/01/2026")
+    assert "Horario normal en todas las líneas" in html_[html_.index("<h3>Día normal</h3>") :]
+
+
 def test_revision_sin_especiales_no_pinta_la_seccion(tmp_path: Path) -> None:
     repo_root = _build_repo(tmp_path)
     assert revision.main([SLUG, "--solo-html"], repo_root=repo_root) == 0

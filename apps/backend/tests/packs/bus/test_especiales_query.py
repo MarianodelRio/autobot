@@ -301,156 +301,112 @@ def test_la_cache_por_par_no_depende_de_la_fecha() -> None:
     assert repetida == primera
 
 
-# ── no_festivo (AC-02) ───────────────────────────────────────────────────────
+# ── horario_normal: manda sobre todo lo demás (ADR-036) ──────────────────────
 
-_PARADAS_NO_FESTIVO = """\
-localidades:
-  alfa:
-    nombre: Alfa
-  beta:
-    nombre: Beta
-  gamma:
-    nombre: Gamma
-paradas:
-  ALF: {nombre: Alfa, localidad: alfa}
-  BET: {nombre: Beta, localidad: beta}
-  GAM: {nombre: Gamma, localidad: gamma}
-pendientes: []
-"""
-
-_CALENDARIO_NO_FESTIVO = """\
-vigencia: 01/01/2026 - 31/08/2027
-festivos:
-  12/10/2026: Fiesta Nacional
-  01/11/2026: Todos los Santos
-  01/05/2027: Fiesta del Trabajo
-curso:
-  inicio_clases: 10/09/2026
-  fin_clases: 22/06/2027
-  vacaciones: []
-  no_lectivos: []
-pendientes: []
-"""
-
-_OBSERVACIONES_VACIAS = "{}\n"
+_FERIA = date(2027, 3, 11)  # jueves con los especiales `feria` y `mercado`
+_NAVIDAD = date(2026, 12, 25)  # viernes festivo, sin servicio general y con especial
 
 
-def _linea_con_festivos(nombre: str, parada_destino: str) -> str:
-    return f"""\
-nombre: {nombre}
-avisos: []
-no_circula: []
-temporadas:
-  anual: todo el año
-dias:
-  anual:
-    lunes-viernes: horario
-    sabado: horario
-    domingo: sin_servicio
-    festivos: horario
-horarios:
-  - temporada: anual
-    dias: lunes-viernes
-    tabla: |
-      ALF    {parada_destino}
-      08:00  08:20
-      14:00  14:20
-  - temporada: anual
-    dias: sabado
-    tabla: |
-      ALF    {parada_destino}
-      09:30  09:50
-  - temporada: anual
-    dias: festivos
-    tabla: |
-      ALF    {parada_destino}
-      11:00  11:20
-"""
-
-
-def _dataset_no_festivo(tmp_path: Path, especiales: dict[str, str]) -> Horarios:
-    horarios_dir = tmp_path / "horarios"
-    (horarios_dir / "lineas").mkdir(parents=True)
-    (horarios_dir / "especiales").mkdir()
-    (horarios_dir / "paradas.yaml").write_text(_PARADAS_NO_FESTIVO, encoding="utf-8")
-    (horarios_dir / "calendario.yaml").write_text(_CALENDARIO_NO_FESTIVO, encoding="utf-8")
-    (horarios_dir / "observaciones.yaml").write_text(_OBSERVACIONES_VACIAS, encoding="utf-8")
-    (horarios_dir / "lineas" / "linea-beta.yaml").write_text(
-        _linea_con_festivos("Alfa - Beta", "BET"), encoding="utf-8"
+def _con_horario_normal(
+    tmp_path: Path, *fechas: date, solo_calendario: bool = False, base: Path = FIXTURE
+) -> Horarios:
+    destino = tmp_path / "horarios"
+    shutil.copytree(base, destino)
+    (destino / "especiales").mkdir(exist_ok=True)
+    if solo_calendario:
+        shutil.rmtree(destino / "especiales")
+        (destino / "especiales").mkdir()
+    lista = ", ".join(f"{f:%d/%m/%Y}" for f in fechas)
+    (destino / "especiales" / "zz-normal.yaml").write_text(
+        f"nombre: Día normal\nfechas: [{lista}]\nresto: habitual\nlineas: {{}}\n"
+        "horario_normal: true\n",
+        encoding="utf-8",
     )
-    (horarios_dir / "lineas" / "linea-gamma.yaml").write_text(
-        _linea_con_festivos("Alfa - Gamma", "GAM"), encoding="utf-8"
+    return loader.cargar(destino)
+
+
+def _pares(horarios: Horarios) -> list[tuple[str, str]]:
+    ids = sorted(horarios.localidad_viajes)
+    return [(a, b) for a in ids for b in ids if a != b]
+
+
+def _horas(horarios: Horarios, par: tuple[str, str], fecha: date) -> list[time]:
+    return [s.hora_salida for s in query.consultar(horarios, *par, fecha).salidas]
+
+
+def test_horario_normal_gana_a_los_especiales_en_todas_las_lineas(tmp_path: Path) -> None:
+    """El jueves de feria activado da lo mismo que el jueves sin feria siguiente."""
+    horarios = _con_horario_normal(tmp_path, _FERIA)
+    base = loader.cargar(FIXTURE)
+    jueves_normal = date(2027, 3, 18)
+    cambian = 0
+    for par in _pares(base):
+        consulta = query.consultar(horarios, *par, _FERIA)
+        assert _horas(horarios, par, _FERIA) == _horas(base, par, jueves_normal), par
+        assert consulta.especiales == ()
+        assert not any("Servicio especial" in n for s in consulta.salidas for n in s.notas)
+        cambian += _horas(base, par, _FERIA) != _horas(base, par, jueves_normal)
+    assert cambian  # la feria sí cambiaba algo: la comparación no es vacía
+
+
+def test_horario_normal_solo_cambia_el_dia_elegido(tmp_path: Path) -> None:
+    horarios = _con_horario_normal(tmp_path, _FERIA)
+    base = loader.cargar(FIXTURE)
+    viernes_de_feria = date(2027, 3, 12)
+    for par in _pares(base):
+        assert query.consultar(horarios, *par, viernes_de_feria) == query.consultar(
+            base, *par, viernes_de_feria
+        )
+
+
+@pytest.mark.parametrize("solo_calendario", [True, False], ids=["sin_especial", "con_especial"])
+def test_horario_normal_gana_al_sin_servicio_general(tmp_path: Path, solo_calendario: bool) -> None:
+    horarios = _con_horario_normal(tmp_path, _NAVIDAD, solo_calendario=solo_calendario)
+    consultas = [query.consultar(horarios, *par, _NAVIDAD) for par in _pares(horarios)]
+    assert any(c.estado == "con_salidas" for c in consultas)
+    for consulta in consultas:
+        assert consulta.sin_servicio_general is False
+        assert consulta.especiales == ()
+        if consulta.info_dia is not None and consulta.estado != "sin_trayecto":
+            assert consulta.info_dia.es_festivo is False
+            assert consulta.info_dia.clase_dia == "viernes"
+
+
+_FICTICIOS = FIXTURE.parent / "horarios_ficticios"
+_ODALLA = ("riomayor", "odalla")  # festivo local propio y un viaje solo en viernes lectivo
+
+
+@pytest.mark.parametrize(
+    ("fecha", "antes", "despues"),
+    [
+        # Viernes lectivo con festivo local: vuelve también el viaje de viernes lectivo.
+        (date(2026, 10, 16), [time(9)], [time(7, 30), time(16), time(18)]),
+        # Viernes Santo: horario de viernes, pero las vacaciones escolares se respetan.
+        (date(2027, 3, 26), [time(9)], [time(7, 30), time(16)]),
+        # Festivo en sábado: esta línea no circula los sábados.
+        (date(2027, 5, 1), [time(9)], []),
+    ],
+    ids=["festivo_local_lectivo", "festivo_en_vacaciones", "festivo_en_sabado"],
+)
+def test_horario_normal_es_el_del_dia_de_la_semana(
+    tmp_path: Path, fecha: date, antes: list[time], despues: list[time]
+) -> None:
+    assert _horas(loader.cargar(_FICTICIOS), _ODALLA, fecha) == antes
+    horarios = _con_horario_normal(tmp_path, fecha, base=_FICTICIOS)
+    assert _horas(horarios, _ODALLA, fecha) == despues
+    assert query.consultar(horarios, *_ODALLA, fecha).festivo_local is None
+
+
+def test_horario_normal_cuenta_como_siguiente_dia_con_servicio(tmp_path: Path) -> None:
+    base = tmp_path / "base"
+    shutil.copytree(_FICTICIOS, base)
+    (base / "especiales").mkdir()
+    (base / "especiales" / "corte.yaml").write_text(
+        "nombre: Corte\nfechas: [24/12/2026]\nresto: sin_servicio\nlineas: {}\n",
+        encoding="utf-8",
     )
-    for eid, contenido in especiales.items():
-        (horarios_dir / "especiales" / f"{eid}.yaml").write_text(contenido, encoding="utf-8")
-    return loader.cargar(horarios_dir)
-
-
-def test_no_festivo_en_festivo_general_usa_horario_del_dia_de_la_semana(tmp_path: Path) -> None:
-    # 12/10/2026 es lunes festivo general.
-    horarios = _dataset_no_festivo(
-        tmp_path,
-        {
-            "normal-beta": """\
-nombre: Día normal en Beta
-fechas:
-  - 12/10/2026
-resto: habitual
-lineas: {}
-no_festivo:
-  - linea-beta
-"""
-        },
-    )
-    lunes_festivo = date(2026, 10, 12)
-    # La línea marcada con no_festivo usa el horario de lunes (08:00, 14:00).
-    c_beta = query.consultar(horarios, "alfa", "beta", lunes_festivo)
-    assert c_beta.estado == "con_salidas"
-    assert [s.hora_salida for s in c_beta.salidas] == [time(8, 0), time(14, 0)]
-    # La otra línea sigue usando el horario de festivos (11:00).
-    c_gamma = query.consultar(horarios, "alfa", "gamma", lunes_festivo)
-    assert c_gamma.estado == "con_salidas"
-    assert [s.hora_salida for s in c_gamma.salidas] == [time(11, 0)]
-
-
-def test_no_festivo_en_festivo_en_sabado_usa_horario_de_sabado(tmp_path: Path) -> None:
-    # 01/05/2027 es sábado festivo general.
-    horarios = _dataset_no_festivo(
-        tmp_path,
-        {
-            "normal-sabado": """\
-nombre: Sábado normal en Beta
-fechas:
-  - 01/05/2027
-resto: habitual
-lineas: {}
-no_festivo:
-  - linea-beta
-"""
-        },
-    )
-    sabado_festivo = date(2027, 5, 1)
-    c_beta = query.consultar(horarios, "alfa", "beta", sabado_festivo)
-    assert [s.hora_salida for s in c_beta.salidas] == [time(9, 30)]
-    c_gamma = query.consultar(horarios, "alfa", "gamma", sabado_festivo)
-    assert [s.hora_salida for s in c_gamma.salidas] == [time(11, 0)]
-
-
-def test_no_festivo_no_afecta_a_otras_fechas_festivas(tmp_path: Path) -> None:
-    horarios = _dataset_no_festivo(
-        tmp_path,
-        {
-            "normal-octubre": """\
-nombre: Día normal 12/10
-fechas:
-  - 12/10/2026
-resto: habitual
-lineas: {}
-no_festivo:
-  - linea-beta
-"""
-        },
-    )
-    # 01/11/2026 es otro festivo general no incluido en el especial -> sigue como festivo.
-    c_beta = query.consultar(horarios, "alfa", "beta", date(2026, 11, 1))
-    assert [s.hora_salida for s in c_beta.salidas] == [time(11, 0)]
+    vispera = date(2026, 12, 24)
+    sin_activar = query.consultar(loader.cargar(base), *_ODALLA, vispera)
+    assert sin_activar.siguiente_con_servicio == date(2026, 12, 27)
+    horarios = _con_horario_normal(tmp_path, _NAVIDAD, base=base)
+    assert query.consultar(horarios, *_ODALLA, vispera).siguiente_con_servicio == _NAVIDAD

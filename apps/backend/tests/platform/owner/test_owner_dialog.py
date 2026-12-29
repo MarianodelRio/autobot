@@ -12,6 +12,7 @@ import copy
 import json
 import uuid
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -46,7 +47,8 @@ from core.pack import (
     PackContext,
     PackResult,
 )
-from packs.bus import pack as bus_pack
+from packs.bus.owner_actions import ANULAR_POR_PUEBLO
+from packs.bus.pack import pack as bus_pack
 from packs.registry import PACKS as REGISTERED_PACKS
 from tests.helpers.integration import Providers, demo_tenant, providers, wa_tenant
 from tests.platform.owner.test_owner_bot import (
@@ -117,7 +119,10 @@ def _seed_bus(
     *docs: dict[str, Any],
     extra_packs: dict[str, Pack] | None = None,
 ) -> None:
-    all_packs = dict(TOY_PACKS) | dict(REGISTERED_PACKS) | (extra_packs or {})
+    # «Anular por pueblo» está fuera del catálogo de `bus`, pero es la acción que recorre
+    # los cuatro tipos de paso del motor: aquí se ofrece junto a la del catálogo.
+    bus = replace(bus_pack, owner_actions=(*bus_pack.owner_actions, ANULAR_POR_PUEBLO))
+    all_packs = dict(TOY_PACKS) | dict(REGISTERED_PACKS) | {"bus": bus} | (extra_packs or {})
     monkeypatch.setattr("packs.registry.PACKS", all_packs)
     files = _bus_files()
     datasets = {d["slug"]: {"timetable": dict(files)} for d in docs if d["pack"] == "bus"}
@@ -143,7 +148,8 @@ def test_dialog_menu_shows_bus_actions_and_respects_common_limits(
         buttons = _last_buttons(providers)
         payloads = [pid for pid, _ in buttons]
         assert "act:bus:bus-anular-pueblo" in payloads
-        assert "act:bus:bus-festivo-normal-pueblo" in payloads
+        assert ("act:bus:bus-horario-normal", "Activar horario normal") in buttons
+        assert "act:bus:bus-horario-normal" in payloads
         assert len(payloads) <= MAX_LIST_ROWS
         chat = menu.OwnerChat(chat_id=OWNER_CHAT, tenants=[get_registry().by_slug["bus-uno"]])
         plan_sends(menu.menu_replies(chat, "Hola"), strict=True)
@@ -176,7 +182,7 @@ def test_dialog_menu_deduplicates_actions_across_two_bus_tenants(
         assert post(say(OWNER_CHAT, "hola")) == 200
         payloads = [pid for pid, _ in _last_buttons(providers)]
         assert payloads.count("act:bus:bus-anular-pueblo") == 1
-        assert payloads.count("act:bus:bus-festivo-normal-pueblo") == 1
+        assert payloads.count("act:bus:bus-horario-normal") == 1
     finally:
         reset_registry()
 
@@ -187,12 +193,14 @@ def test_dialog_menu_splits_when_options_exceed_max_list_rows(
     settings.OPS_TELEGRAM_CHAT_ID = str(OWNER_CHAT)
     extra_action = OwnerAction(
         id="bus-extra",
-        title="Acción extra",
+        title="Una acción muy larga 24",  # cabe en una fila, no en un botón
         steps=(OwnerActionConfirmStep(label="¿Confirmas?"),),
         apply=lambda ctx, ans: OwnerActionWrite("timetable", "especiales/x.yaml", "x: 1\n"),
     )
-    bus_extended = copy.copy(bus_pack.pack)
-    object.__setattr__(bus_extended, "owner_actions", (*bus_pack.pack.owner_actions, extra_action))
+    bus_extended = copy.copy(bus_pack)
+    object.__setattr__(
+        bus_extended, "owner_actions", (*bus_pack.owner_actions, ANULAR_POR_PUEBLO, extra_action)
+    )
     _seed_bus(
         monkeypatch,
         _bus_doc("bus-op", "Bus Operador", demo=False),
@@ -204,6 +212,7 @@ def test_dialog_menu_splits_when_options_exceed_max_list_rows(
         assert len(menu.options(chat)) == 12
         replies = menu.menu_replies(chat, "Menú completo")
         assert len(replies) == 2
+        assert "Una acción muy larga 24" in str(replies[1])
         plan_sends(replies, strict=True)
     finally:
         reset_registry()
@@ -294,28 +303,47 @@ def test_dialog_bus_anular_pueblo_enqueues_request_without_owner_connection(
         reset_registry()
 
 
-def test_dialog_bus_festivo_normal_pueblo_flow(
+def test_dialog_bus_horario_normal_flow(
     monkeypatch: pytest.MonkeyPatch, providers: Providers
 ) -> None:
     _seed_bus(monkeypatch, _bus_doc("bus-uno", "Autobuses Uno", demo=False))
     link("bus-uno")
     try:
-        assert post(press(OWNER_CHAT, "act:bus:bus-festivo-normal-pueblo")) == 200
-        assert post(press(OWNER_CHAT, "dlg:o:posadas")) == 200
+        assert post(press(OWNER_CHAT, "act:bus:bus-horario-normal")) == 200
+        # Un día ya normal se explica y vuelve a pedir la fecha.
+        assert post(say(OWNER_CHAT, "15/06/2027")) == 200
+        assert "ya tiene horario normal" in texts(providers)[-1]
+        assert OwnerDialogState.objects.get(chat_id=OWNER_CHAT).step == 0
+
         assert post(say(OWNER_CHAT, "01/05/2027")) == 200
+        assert "Festivo: Fiesta del Trabajo" in texts(providers)[-1]
         assert [pid for pid, _ in _last_buttons(providers)] == ["dlg:ok", "dlg:cancel"]
         assert post(press(OWNER_CHAT, "dlg:ok")) == 200
 
         req = OwnerChangeRequest.objects.using("owner").get()
-        assert req.action == "bus-festivo-normal-pueblo"
+        assert req.action == "bus-horario-normal"
         assert req.reason == ""
         assert req.date == date(2027, 5, 1)
-        assert req.special_id == "dueno-no-festivo-posadas-20270501"
-        assert "no_festivo" in req.content
+        assert req.special_id == "dueno-horario-normal-20270501"
+        assert "horario_normal: true" in req.content
 
         run_owner_worker(concurrency=1)
         req.refresh_from_db(using="owner")
         assert req.status == OwnerChangeRequest.Status.DONE
+
+        # «Mis cambios» lo lista por su título, sin objetivo, y se puede deshacer.
+        assert post(press(OWNER_CHAT, menu.CHANGES_PAYLOAD)) == 200
+        listado = texts(providers)[-1]
+        assert "01/05/2027 · Activar horario normal" in listado
+        assert "()" not in listado
+        ((payload, titulo),) = [b for b in _last_buttons(providers) if "owner:rev:" in b[0]]
+        assert titulo == "↩️ 01/05/2027"
+        assert post(press(OWNER_CHAT, payload)) == 200
+        assert "Activar horario normal" in texts(providers)[-1]
+        run_owner_worker(concurrency=1)
+        version = TenantDatasetVersion.objects.using("owner").order_by("-version").first()
+        assert version is not None
+        assert "especiales/dueno-horario-normal-20270501.yaml" not in version.files
     finally:
         reset_registry()
 
@@ -555,7 +583,7 @@ def test_dialog_multi_tenant_asks_which_business_and_applies_only_to_chosen(
     tenant_a = get_registry().by_slug["demo-bus-a"]
     tenant_b = get_registry().by_slug["demo-bus-b"]
     try:
-        assert post(press(OWNER_CHAT, "act:bus:bus-festivo-normal-pueblo")) == 200
+        assert post(press(OWNER_CHAT, "act:bus:bus-horario-normal")) == 200
         state = OwnerDialogState.objects.get(chat_id=OWNER_CHAT)
         assert state.tenant_id is None
         buttons = _last_buttons(providers)
@@ -571,7 +599,6 @@ def test_dialog_multi_tenant_asks_which_business_and_applies_only_to_chosen(
         # Elegir Bus Sur y completar el diálogo.
         assert post(press(OWNER_CHAT, f"dlg:t:{tenant_b.id.hex}")) == 200
         assert OwnerDialogState.objects.get(chat_id=OWNER_CHAT).tenant_id == tenant_b.id
-        assert post(press(OWNER_CHAT, "dlg:o:posadas")) == 200
         assert post(say(OWNER_CHAT, "01/05/2027")) == 200
         assert post(press(OWNER_CHAT, "dlg:ok")) == 200
 
@@ -594,10 +621,10 @@ def test_dialog_multi_tenant_skips_business_choice_when_only_one_eligible(
     link("demo-toy")
     bus_tenant = get_registry().by_slug["demo-bus-a"]
     try:
-        assert post(press(OWNER_CHAT, "act:bus:bus-festivo-normal-pueblo")) == 200
+        assert post(press(OWNER_CHAT, "act:bus:bus-horario-normal")) == 200
         state = OwnerDialogState.objects.get(chat_id=OWNER_CHAT)
         assert state.tenant_id == bus_tenant.id
-        assert any(pid == "dlg:o:posadas" for pid, _ in _last_buttons(providers))
+        assert "¿Qué día" in texts(providers)[-1]
     finally:
         reset_registry()
 
@@ -684,8 +711,7 @@ def test_dialog_retry_after_telegram_429_on_confirm_does_not_duplicate_request(
     _seed_bus(monkeypatch, _bus_doc("bus-uno", "Autobuses Uno", demo=False))
     link("bus-uno")
     try:
-        assert post(press(OWNER_CHAT, "act:bus:bus-festivo-normal-pueblo")) == 200
-        assert post(press(OWNER_CHAT, "dlg:o:posadas")) == 200
+        assert post(press(OWNER_CHAT, "act:bus:bus-horario-normal")) == 200
         assert post(say(OWNER_CHAT, "01/05/2027")) == 200
 
         real_deliver = notifications.deliver
@@ -727,11 +753,10 @@ def test_dialog_never_holds_db_transaction_open_during_telegram_deliver(
     _seed_bus(monkeypatch, _bus_doc("bus-uno", "Autobuses Uno", demo=False))
     link("bus-uno")
     try:
-        assert post(press(OWNER_CHAT, "act:bus:bus-festivo-normal-pueblo")) == 200
-        assert post(press(OWNER_CHAT, "dlg:o:posadas")) == 200
+        assert post(press(OWNER_CHAT, "act:bus:bus-horario-normal")) == 200
         assert post(say(OWNER_CHAT, "01/05/2027")) == 200
         assert post(press(OWNER_CHAT, "dlg:ok")) == 200
-        assert len(in_tx) == 4
+        assert len(in_tx) == 3
         assert not any(in_tx)
     finally:
         reset_registry()

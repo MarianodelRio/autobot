@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import shutil
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from functools import cache
 from pathlib import Path
 
@@ -1315,7 +1315,7 @@ def test_dia_de_especial_horario_sustituye_el_horario_de_la_linea(canal: Channel
 # ── Escenario del dueño: cambios acotados vistos por un cliente real ───────────
 # AC-01 y AC-02 (CHG-7.6): el dueño nunca escribe un `especiales/<id>.yaml` a
 # mano. El contenido que aquí se añade al dataset es exactamente el que
-# devuelven `packs.bus.owner_actions.anular_pueblo` y `festivo_normal_pueblo`
+# devuelven `packs.bus.owner_actions.anular_pueblo` y `horario_normal`
 # (CHG-7.2) para esa acción; `worker-owner` lo escribe en el dataset vigente del
 # negocio (CHG-7.7, cubierto en `tests/platform/owner/`). Aquí solo importa el
 # efecto que ve un cliente que consulta horarios después.
@@ -1380,42 +1380,40 @@ def test_escenario_dueno_anula_pueblo_cliente_ve_sin_servicio(
     assert "07:00 → 07:15" in texto_normal  # Posadas → Almodóvar del Río, horario habitual
 
 
-def test_escenario_dueno_festivo_normal_pueblo_cliente_ve_horario_normal(
-    canal: ChannelType, tmp_path: Path
+@pytest.mark.parametrize(
+    ("fecha", "antes", "despues"),
+    [
+        # sábado festivo: vuelve el horario de sábado
+        (date(2027, 5, 1), "festivo (Fiesta del Trabajo)", "09:30 → 09:45"),
+        # martes con especial: vuelve el horario de martes
+        (date(2027, 3, 16), "horario especial (Jornadas de Córdoba)", "07:00 → 07:15"),
+        # viernes de Navidad, sin servicio en ninguna línea: circula como un viernes
+        (date(2026, 12, 25), "no hay servicio", "07:00 → 07:15"),
+    ],
+    ids=["festivo", "especial", "sin_servicio_general"],
+)
+def test_escenario_dueno_activa_horario_normal_y_el_cliente_lo_ve(
+    canal: ChannelType, tmp_path: Path, fecha: date, antes: str, despues: str
 ) -> None:
-    """AC-02: en un festivo general (sábado), la línea Posadas–Almodóvar–Córdoba
-    deja de circular como el resto y solo queda el único viaje de la línea que
-    circula todos los días; tras tratar ese día como normal para Posadas, un
-    cliente que consulta ese mismo día recupera también el horario habitual
-    del sábado en esa línea."""
-    festivo = date(2027, 5, 1)  # sábado, festivo general (Fiesta del Trabajo)
-    _, datos_sin_cambio = _plantilla()
-    write = owner_actions.festivo_normal_pueblo(_owner_ctx(datos_sin_cambio), "posadas", festivo)
-    config, datos_con_cambio = _plantilla_con_cambio_acotado(tmp_path, write)
+    config, datos = _plantilla()
+    write = owner_actions.horario_normal(_owner_ctx(datos), fecha)
+    _, con_cambio = _plantilla_con_cambio_acotado(tmp_path, write)
 
-    antes = Conversation(
-        pack, config=config, data=datos_sin_cambio, channel=canal, now=cero("2027-04-30")
-    )
-    antes.send("hola")
-    antes.press("menu_horarios")
-    antes.send("Posadas")
-    antes.send("Almodóvar del Río")
-    antes.press("otra_fecha")
-    texto_antes = cuerpo(antes.send("01/05/2027"))
-    assert "17:20 → 17:35" in texto_antes  # único viaje: la línea de todos los días
-    assert "09:30 → 09:45" not in texto_antes  # la línea con sábado propio no circula
+    def consultar(vigentes: Datos) -> str:
+        vispera = cero((fecha - timedelta(days=1)).isoformat())
+        chat = Conversation(pack, config=config, data=vigentes, channel=canal, now=vispera)
+        chat.send("hola")
+        chat.press("menu_horarios")
+        chat.send("Posadas")
+        chat.send("Almodóvar del Río")
+        chat.press("otra_fecha")
+        return cuerpo(chat.send(f"{fecha:%d/%m/%Y}"))
 
-    despues = Conversation(
-        pack, config=config, data=datos_con_cambio, channel=canal, now=cero("2027-04-30")
-    )
-    despues.send("hola")
-    despues.press("menu_horarios")
-    despues.send("Posadas")
-    despues.send("Almodóvar del Río")
-    despues.press("otra_fecha")
-    texto_despues = cuerpo(despues.send("01/05/2027"))
-    assert "09:30 → 09:45" in texto_despues  # horario habitual de sábado, recuperado
-    assert "17:20 → 17:35" in texto_despues  # el viaje de siempre sigue estando
+    texto_antes, texto_despues = consultar(datos), consultar(con_cambio)
+    assert antes in texto_antes
+    assert despues not in texto_antes
+    assert despues in texto_despues
+    assert "festivo" not in texto_despues and "especial" not in texto_despues
 
 
 # ── Menú de origen con 9 pueblos: sin fila de volver, se sale escribiendo ─────

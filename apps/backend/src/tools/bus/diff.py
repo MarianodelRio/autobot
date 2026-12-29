@@ -835,6 +835,9 @@ def _comparar_especiales(anterior: Modelo, actual: Modelo) -> list[str]:
                 f"{prefijo}'Resto de líneas' pasa de {estado_en_palabras(esp_ant.resto)} "
                 f"a {estado_en_palabras(esp_act.resto)}."
             )
+        if esp_ant.horario_normal != esp_act.horario_normal:
+            verbo = "activa" if esp_act.horario_normal else "deja de activar"
+            mensajes.append(f"{prefijo}{verbo} el horario normal en todas las líneas.")
         for lid in sorted(set(esp_ant.lineas) | set(esp_act.lineas)):
             estado_ant = esp_ant.estado(lid)
             estado_act = esp_act.estado(lid)

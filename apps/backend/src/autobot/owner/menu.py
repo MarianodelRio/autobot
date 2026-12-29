@@ -30,6 +30,7 @@ from core.limits import (
     MAX_ROW_TITLE,
     MAX_TEXT,
     cut_utf16,
+    utf16_len,
 )
 from core.pack import OwnerActionTargetStep
 from core.replies import Buttons, List, Reply, Text
@@ -129,7 +130,7 @@ def action_options(chat: OwnerChat) -> list[MenuOption]:
             result.append(
                 MenuOption(
                     id=payload,
-                    title=cut_utf16(action.title, MAX_BUTTON_TITLE),
+                    title=cut_utf16(action.title, MAX_ROW_TITLE),
                     answer=lambda _chat: "",
                 )
             )
@@ -225,7 +226,8 @@ def options(chat: OwnerChat) -> list[MenuOption]:
 
 
 def _chunk_reply(body: str, chunk: list[MenuOption]) -> Reply:
-    if len(chunk) <= MAX_BUTTONS:
+    # Un título que no cabe en un botón va en lista: ahí no se corta.
+    if len(chunk) <= MAX_BUTTONS and all(utf16_len(o.title) <= MAX_BUTTON_TITLE for o in chunk):
         return buttons_msg(body, [button(o.id, o.title) for o in chunk])
     rows = [row(o.id, o.title) for o in chunk]
     return list_msg(body, "Ver opciones", [section(None, rows)])
@@ -372,9 +374,15 @@ def _list_changes(chat: OwnerChat, *, now: datetime) -> MenuOutcome:
         fecha_str = change.date.strftime("%d/%m/%Y")
         prefix = f"[{tenant.info.name}] " if multi else ""
         reason_part = f" — {change.reason}" if change.reason else ""
-        lines.append(f"• {prefix}{fecha_str} · {title_action} ({target_title}){reason_part}")
+        target_part = f" ({target_title})" if target_title else ""
+        lines.append(f"• {prefix}{fecha_str} · {title_action}{target_part}{reason_part}")
 
-        row_title = cut_utf16(f"↩️ {change.date:%d/%m} · {target_title}", MAX_ROW_TITLE)
+        # Sin objetivo, la fila lleva la fecha completa; la acción va en la descripción.
+        row_title = (
+            cut_utf16(f"↩️ {change.date:%d/%m} · {target_title}", MAX_ROW_TITLE)
+            if target_title
+            else f"↩️ {fecha_str}"
+        )
         desc = f"{tenant.info.name}: {title_action}" if multi else title_action
         if change.reason:
             desc = f"{desc} — {change.reason}"
@@ -457,7 +465,8 @@ def _revert_change(
     outcome = MenuOutcome(
         menu_replies(
             chat,
-            f"✅ Reversión registrada ({fecha_str} · {target_title}). "
+            f"✅ Reversión registrada ({fecha_str} · "
+            f"{target_title or _action_title(tenant, change.action)}). "
             "Se aplicará en unos segundos.",
         ),
         slug=tenant.slug,

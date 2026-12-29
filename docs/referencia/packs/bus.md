@@ -242,7 +242,8 @@ viajes que se repiten cada temporada. Dos especiales no pueden afectar a la mism
 un especial con una fecha dentro de `sin_servicio_todas_las_lineas` lo sustituye para las líneas
 que afecta.
 
-Para una línea y una fecha, el motor mira en este orden: 1) el especial que la afecta esa fecha
+Para una línea y una fecha, el motor mira en este orden (salvo que la fecha tenga
+[`horario_normal`](#horario_normal-un-dia-normal-para-todas-las-lineas), que pasa directo al 4): 1) el especial que la afecta esa fecha
 (si hay uno); 2) `sin_servicio_todas_las_lineas`; 3) si la fecha está fuera de la vigencia del
 calendario; 4) el horario normal (temporada → clase de día → tablas). El especial gana porque una
 fecha concreta de una línea es más específica que la regla anual.
@@ -265,43 +266,51 @@ especiales pasados. No cuentan para «pueblos por línea» ni para los festivos 
 línea. El resumen del dataset en la biblioteca (`dataset_summary`) añade `especiales`, la lista
 ordenada de sus nombres.
 
-#### `no_festivo`: tratar un festivo como día normal, por línea
+#### `horario_normal`: un día normal para todas las líneas
 
-Un especial puede añadir `no_festivo` (lista de ids de línea), **solo** válido si el estado
-efectivo de esa línea en ese especial es `habitual` (no tiene sentido combinarlo con `horario`,
-`refuerzo` ni `sin_servicio`):
+Un especial con `horario_normal: true` hace que, en sus fechas, **todas las líneas** lleven el
+horario normal de ese día de la semana. Exige `resto: habitual` y ninguna línea con otro estado:
 
 ```yaml
-# especiales/dueno-no-festivo-posadas-20270501.yaml
-nombre: Día normal en Posadas
+# especiales/dueno-horario-normal-20270501.yaml
+nombre: Horario normal 01/05/2027
 fechas: [01/05/2027]
 resto: habitual
 lineas: {}
-no_festivo: [posadas-cordoba, posadas-cordoba-directo]
+horario_normal: true
 ```
 
-En esas fechas, las líneas que nombra usan la clase del día de la semana real
-(lunes…domingo), aunque el calendario general marque ese día como festivo — general o local —
-para el resto del negocio. No toca `calendario.yaml` ni afecta a ninguna otra línea. Decisión en
-[ADR-036](../../arquitectura/adr/ADR-036-dialogo-con-estado-y-no-festivo.md), que amplía este
-ADR-032.
+Manda sobre todo lo demás: el festivo general o local, cualquier otro especial de esa fecha (sin
+contar como conflicto entre los dos) y `sin_servicio_todas_las_lineas`. La temporada, las
+vacaciones escolares y `no_circula` se respetan, y el cliente ve el día sin la marca de festivo ni
+de especial. No toca `calendario.yaml` ni los otros especiales: al quitar el fichero, vuelven.
+Decisión en [ADR-036](../../arquitectura/adr/ADR-036-dialogo-con-estado-y-no-festivo.md), que
+amplía el ADR-032.
 
 ### Cambios acotados del dueño
 
-`bus` declara un catálogo de dos acciones acotadas (`Pack.owner_actions`,
-`packs/bus/owner_actions.py`) que el dueño del negocio aplica él mismo desde el bot de Telegram,
-sin pasar por el operador ni por la biblioteca de datasets: el bot de dueños las explica en
+`bus` declara una acción acotada (`Pack.owner_actions`, `packs/bus/owner_actions.py`) que el
+dueño del negocio aplica él mismo desde el bot de Telegram, sin pasar por el operador ni por la
+biblioteca de datasets: el bot de dueños la explica en
 [su propia página](../../arquitectura/bot-de-duenos.md#cambios-acotados-del-dueno).
 
 | Acción | Pide | Escribe |
 |---|---|---|
-| Anular por pueblo | pueblo (de los servidos por alguna línea), fecha futura, motivo (≤ 40 caracteres) | `especiales/dueno-anular-<pueblo>-<fecha>.yaml`: las líneas que pasan por ese pueblo, `sin_servicio` esa fecha; el resto del negocio sigue igual |
-| Festivo → día normal | pueblo, fecha futura | `especiales/dueno-no-festivo-<pueblo>-<fecha>.yaml`: `no_festivo` con las líneas que pasan por ese pueblo |
+| Activar horario normal | un día, de hoy en adelante y dentro de la vigencia | `especiales/dueno-horario-normal-<fecha>.yaml`: `horario_normal` para todas las líneas |
 
-Ambas resuelven pueblo → líneas con `Horarios.lineas_pueblos` (al revés de como se declaran los
-datos, línea → pueblos) y generan un id de especial determinista a partir de la acción, el
-pueblo y la fecha — nunca aleatorio, para que un reintento del webhook no duplique el cambio. El
-cliente ve el efecto la próxima vez que consulta horarios para ese pueblo y esa fecha, con el
+El bot mira el día elegido antes de seguir:
+
+| El día es… | Respuesta |
+|---|---|
+| Normal | Dice que ya tiene horario normal y vuelve a pedir el día. |
+| Festivo, festivo local, con un especial o sin servicio general | Dice qué es y pide confirmación. |
+| Ya activado | Dice que se deshace en «Mis cambios» y vuelve a pedir el día. |
+
+«Anular por pueblo» (`ANULAR_POR_PUEBLO`) sigue escrita pero fuera del catálogo: dejaba sin
+servicio las líneas enteras que pasan por el pueblo, no solo su parada, y hay que rehacerla.
+
+El id del especial es determinista, solo con la fecha — nunca aleatorio, para que un reintento del
+webhook no duplique el cambio. El cliente ve el efecto la próxima vez que consulta esa fecha, con el
 motor de consulta normal, sin ningún camino aparte: ver los escenarios obligatorios en
 `apps/backend/tests/packs/bus/test_escenarios.py` (`-k escenario_dueno`).
 
