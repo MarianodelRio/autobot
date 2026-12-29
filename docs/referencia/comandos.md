@@ -118,7 +118,7 @@ sobre el servidor de producción (instalación dentro de la VM, el resto por SSH
 | `make backup-prune [ARGS="--dry-run"]` | Ejecuta `deploy/scripts/backup-prune.sh` **en tu máquina** (nunca en el servidor): caduca los snapshots viejos con una credencial con permiso de borrado que no vive en el servidor (ADR-021; ver [backups](../procedimientos/backups.md)) |
 | `make restore-test` | `bash deploy/scripts/restore-test.sh`: simulacro de restauración |
 | `make prod-manage CMD="..." [TTY=1]` | Ejecuta el comando con la imagen desplegada mediante SSH; `TTY=1` para comandos interactivos, sin TTY para streams binarios |
-| `make prod-compose ARGS="..." [TTY=1]` | Ejecuta un comando de `docker compose` (p. ej. `exec`, `logs`) contra el servidor por SSH, con `SHA` y `--env-file` ya puestos |
+| `make prod-compose ARGS="..." [TTY=1]` | Ejecuta un comando de `docker compose` (p. ej. `exec`, `logs`) contra el servidor por SSH, con el tag desplegado y `--env-file` ya puestos |
 
 Los objetivos con opciones libres (`make local`, `make install-vm`, `make qr`, `make bus-revision`, `make prod-compose`) las reciben en `ARGS="..."`; `make` no pasa `--flags` sueltos. `HOST ?= autobot` usa el alias de `~/.ssh/config`; se puede sobrescribir en cada
 comando. `NGROK_DOMAIN` no tiene valor por defecto: `make ngrok` lo lee de `.env` y

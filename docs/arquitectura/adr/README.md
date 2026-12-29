@@ -31,6 +31,7 @@ flowchart LR
     A7 --> A36["036 diálogo con estado y no_festivo"]
     A5 --> A17["017 instalación y traslado"]
     A3 --> A32["032 horarios especiales en bus"] --> A36
+    A5 --> A37["037 desplegar por tag"]
 ```
 
 | ADR | Título | Estado | Fecha | Modificado o sustituido por |
@@ -68,3 +69,4 @@ flowchart LR
 | [034](ADR-034-mcp-de-solo-lectura.md) | MCP de solo lectura para el operador | vigente | 2026-12-17 | Amplía el ADR-008 y el ADR-020 |
 | [035](ADR-035-worker-owner-y-cola-privilegiada.md) | Cola privilegiada y `worker-owner` para cambios acotados del dueño | vigente | 2026-12-22 | Amplía el ADR-020 y el ADR-023 |
 | [036](ADR-036-dialogo-con-estado-y-no-festivo.md) | Diálogo guiado con estado en el bot de dueños, y `no_festivo` en `bus` | vigente | 2026-12-22 | Amplía el ADR-007 y el ADR-032 |
+| [037](ADR-037-desplegar-por-tag-de-version.md) | Desplegar por tag de versión, no por SHA | vigente | 2026-12-29 | Amplía el ADR-005 |
