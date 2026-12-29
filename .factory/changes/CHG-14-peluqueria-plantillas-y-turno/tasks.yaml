@@ -1,0 +1,112 @@
+change: CHG-14
+design_digest: sha256:f70a20a7f71d4156f84fa5e03ada0e41eddbd9b09b1d29d244d6a18ffd91ad1b
+tasks:
+- id: CHG-14.1
+  title: Exigir solo las plantillas de WhatsApp que usa cada negocio
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/core/pack.py
+  - apps/backend/src/packs/salon/pack.py
+  - apps/backend/src/autobot/ops/health.py
+  - apps/backend/src/autobot/ops/check.py
+  - apps/backend/src/autobot/tenancy/activation.py
+  - apps/backend/src/autobot/panel/services/setup.py
+  - apps/backend/src/autobot/panel/services/tenants.py
+  - apps/backend/tests/core/test_pack_templates.py
+  - apps/backend/tests/packs/salon/test_config.py
+  - apps/backend/tests/platform/channels/test_channel_health.py
+  - apps/backend/tests/platform/tenancy/test_activation.py
+  - apps/backend/tests/platform/panel/test_setup.py
+  - apps/backend/tests/platform/ops/test_silence_and_channel_health.py
+  - docs/arquitectura/config-y-registro.md
+  - docs/arquitectura/packs.md
+  - docs/desarrollo/anadir-un-pack.md
+  - docs/procedimientos/alta-baja-negocio.md
+  - docs/procedimientos/demo.md
+  - docs/referencia/alertas.md
+  - docs/referencia/packs/salon.md
+  brief: 'Un negocio que no envía avisos debe poder activarse sin plantillas en Meta.
+    Añade a Pack el gancho
+
+    opcional required_templates y el método templates_for(config), decláralo en salon
+    según
+
+    reminders_enabled y manual_confirmations_enabled, y úsalo en los cuatro sitios
+    que hoy exigen
+
+    pack.templates. La salud guardada debe recordar qué plantillas cubrió (AC-05).
+    Lee primero core/pack.py, ops/health.py (tenant_health, daily), tenancy/activation.py
+
+    (checklist) y panel/services/setup.py (_check_templates). Copia el estilo de los
+    ganchos opcionales
+
+    de Pack (health, summary). Evita que la plataforma mire campos de salon y no toques
+    la validación
+
+    de components en setup.py, que es de CHG-12.4. En salon.md, solo la sección de
+    plantillas.
+
+    '
+  integrate: pr
+  verification:
+    panel_alta: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/panel/test_setup.py'
+  acceptance:
+    AC-01: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/core/test_pack_templates.py tests/packs/salon/test_config.py'
+    AC-02: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/channels/test_channel_health.py'
+    AC-03: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/tenancy/test_activation.py'
+    AC-04:
+      verification: panel_alta
+    AC-05: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/panel/test_setup.py tests/platform/channels/test_channel_health.py'
+    AC-06: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/platform/ops/test_silence_and_channel_health.py'
+- id: CHG-14.2
+  title: Botón «Cambiar turno» en la lista de horas de salon
+  depends_on:
+  - CHG-14.1
+  complexity: normal
+  review: true
+  scope:
+  - apps/backend/src/packs/salon/conversation.py
+  - apps/backend/src/packs/salon/interactive.py
+  - apps/backend/tests/packs/salon/test_conversation.py
+  - apps/backend/tests/packs/salon/test_salon_channels.py
+  - docs/referencia/packs/salon.md
+  brief: 'Quien elige Mañana o Tarde debe poder cambiar de turno con un toque desde
+    la lista de horas. Con
+
+    period en el estado, la fila de volver pasa a ser «↩️ Cambiar turno» (back_to_period)
+    y repite la
+
+    pregunta del turno con los huecos recalculados. Lee primero Turn.hours, _on_hour
+    y _on_period en
+
+    conversation.py, listing en interactive.py y paginate en core/ui.py (ya admite
+    back_title). Copia
+
+    los escenarios de test_conversation.py. Evita añadir una fila más: la página ya
+    llega a 10.
+
+    Actualiza en salon.md el diagrama de estados y la tabla (depende de 14.1 porque
+    ambas tocan ese
+
+    fichero).
+
+    '
+  integrate: pr
+  verification:
+    cambiar_turno: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/packs/salon/test_conversation.py'
+  acceptance:
+    AC-07:
+      verification: cambiar_turno
+    AC-08:
+      verification: cambiar_turno
+    AC-09: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
+      uv run pytest tests/packs/salon/test_conversation.py tests/packs/salon/test_salon_channels.py'

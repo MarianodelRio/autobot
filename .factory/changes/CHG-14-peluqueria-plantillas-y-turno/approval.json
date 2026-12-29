@@ -1,0 +1,14 @@
+{
+  "change": "CHG-14",
+  "design_digest": "sha256:f70a20a7f71d4156f84fa5e03ada0e41eddbd9b09b1d29d244d6a18ffd91ad1b",
+  "approved_by": "marianorio24@gmail.com",
+  "approved_at": "2026-12-29T17:05:23Z",
+  "method": "chat",
+  "message": "Sí, apruebo CHG-14 con esa revisión",
+  "critique": {
+    "status": "reviewed",
+    "round": "C2",
+    "verdict": "pass"
+  },
+  "confirmed_over_warning": true
+}
