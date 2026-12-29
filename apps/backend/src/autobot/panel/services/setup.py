@@ -192,8 +192,9 @@ def tenant_setup(slug: str) -> list[SetupStepOut]:
             key="privacy",
             section="legal",
             label="Privacidad",
-            why="El primer mensaje del bot cita el enlace a la política de privacidad; sin "
-            "él no se puede activar.",
+            why="El bot cita el enlace a la política de privacidad en su línea de privacidad. "
+            "Se puede activar sin él, pero entonces el negocio debe informar a sus clientes "
+            "por otra vía.",
             state=_state(items["privacy"].ok),
             blocking=items["privacy"].blocking,
             detail="Enlace configurado."
