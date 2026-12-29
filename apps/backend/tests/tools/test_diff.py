@@ -7,6 +7,7 @@ disco ni invoca `formato.validar()`."""
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -836,6 +837,15 @@ def test_especial_resto_cambiado() -> None:
     act = _modelo({"l1": _linea()}, especiales={"navidad": _especial(resto="habitual")})
     mensajes = diff.comparar(ant, act)
     assert any("'Resto de líneas' pasa de sin servicio a lo habitual" in m for m in mensajes)
+
+
+def test_especial_horario_normal_activado_y_desactivado() -> None:
+    sin = _especial(resto="habitual", lineas={})
+    con = replace(sin, horario_normal=True)
+    ant = _modelo({"l1": _linea()}, especiales={"navidad": sin})
+    act = _modelo({"l1": _linea()}, especiales={"navidad": con})
+    assert any("activa el horario normal en todas" in m for m in diff.comparar(ant, act))
+    assert any("deja de activar el horario normal" in m for m in diff.comparar(act, ant))
 
 
 def test_especial_estado_de_linea_cambiado() -> None:

@@ -471,6 +471,13 @@ def _handle_date_step(
                 _update_state_and_cache(state.pk, {"expires_at": expires}, event, outcome)
                 return outcome
 
+    if step.reject is not None:
+        motivo = step.reject(_pack_context(tenant), parsed)
+        if motivo is not None:
+            outcome = DialogOutcome([_render_date_step(step, error=motivo)], slug=tenant.slug)
+            _update_state_and_cache(state.pk, {"expires_at": expires}, event, outcome)
+            return outcome
+
     collected["date"] = parsed.isoformat()
     return _move_next(chat, state, tenant, action, collected, event=event, expires=expires)
 

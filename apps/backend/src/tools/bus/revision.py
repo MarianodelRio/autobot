@@ -378,7 +378,9 @@ def _render_seccion_especial(modelo: Modelo, especial: Especial) -> str:
     partes = [
         f"<h3>{html.escape(especial.nombre)}</h3>",
         f"<p>Fechas: {html.escape(diff.fechas_en_palabras(especial.fechas))}</p>",
-        _render_tabla_estados_especial(modelo, especial),
+        "<p>Horario normal en todas las líneas, aunque sea festivo o haya otro especial.</p>"
+        if especial.horario_normal
+        else _render_tabla_estados_especial(modelo, especial),
     ]
     calendario = modelo.calendario
     if calendario is not None:

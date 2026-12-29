@@ -145,8 +145,9 @@ class Especial:
     lineas: dict[str, str]  # id de línea -> estado declarado explícitamente
     tablas: tuple[Tabla, ...] = ()
     viajes: tuple[Viaje, ...] = ()
-    # Líneas tratadas con la clase de día de la semana real aunque sea festivo.
-    no_festivo: frozenset[str] = frozenset()
+    # En sus fechas todas las líneas llevan su horario normal, por encima de los
+    # festivos, de otros especiales y del sin servicio general (ADR-036).
+    horario_normal: bool = False
 
     def estado(self, linea_id: str) -> str:
         """Estado efectivo de `linea_id` en este especial: el declarado, o
@@ -154,9 +155,9 @@ class Especial:
         return self.lineas.get(linea_id, self.resto)
 
     def afecta(self, linea_id: str) -> bool:
-        """True si el especial cambia el comportamiento de `linea_id`
-        (estado efectivo distinto de `habitual`, o marcada en `no_festivo`)."""
-        return self.estado(linea_id) != "habitual" or linea_id in self.no_festivo
+        """True si el especial cambia el horario de `linea_id` (estado efectivo
+        distinto de `habitual`)."""
+        return self.estado(linea_id) != "habitual"
 
 
 @dataclass
