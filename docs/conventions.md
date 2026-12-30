@@ -25,7 +25,7 @@ Cómo se escribe el código y los tests en este repo, en lo que no comprueba ya 
 - Rama `<área>/<slug-corto>` (las de la Factory, como las crea `swfactory`). El título del PR, con prefijo de área (`Panel:`, `Docs:`, `Tests:`…), es el mensaje del merge commit en `main`.
 - Todo commit de una rama, también los de una tarea de la Factory, va en español con mensaje `<Área>: <resumen>` (no `CHG-x.y: …`), y su cuerpo dice qué cambia, por qué y cómo se ha verificado: con merge commit, esos commits quedan tal cual en la historia de `main`. `gh pr create --fill` (lo usa `/factory-quick`) toma el mensaje como título y descripción del PR.
 - El PR de una tarea lo abre `swfactory task publish` y puede seguir titulado `CHG-N.M: …`.
-- La persona integra con merge commit, con el CI en verde, y se borra la rama. Así el commit que `swfactory task verify` guarda como evidencia queda en la historia de `main`. Reglas completas en `AGENTS.md` («Forma de trabajo»).
+- Se integra con merge commit, con el CI en verde, y se borra la rama; lo hace la persona, o `swfactory` cuando ella se lo pide o tiene activado Autopilot. Así el commit que `swfactory task verify` guarda como evidencia queda en la historia de `main`. Reglas completas en `AGENTS.md` («Forma de trabajo»).
 
 ## Checklist: worker o tabla nueva
 

@@ -57,7 +57,7 @@ DJANGO_SETTINGS_MODULE=config.settings_dev uv run pytest -k "otro_dia and telegr
 
 Los tests con BD usan `test_<nombre>`, que crea `init-roles.sh` junto con los roles. Aplican las migraciones como `fp_owner`, ejecutan `apply_grants` y consultan como `fp_app`, es decir, bajo RLS.
 
-En local se pasan solo los tests afectados por el cambio: en la Software Factory, `swfactory task verify` ejecuta `make test-afectados`, no `make test`. La suite entera la garantiza la CI del PR, y no se integra un PR sin la CI en verde.
+En local se pasan solo los tests afectados por el cambio: en la Software Factory, `swfactory task verify` ejecuta `make test-afectados` (el `quick` del check `test`), no `make test`, que queda para la CI (`ci = true`). Si `main` avanza en ficheros que la tarea no toca, no los repite (`[verify] after_update = "ci"`). `swfactory check` y `/factory-quick` no pasan tests: ahí se ejecuta `make test-afectados` a mano. La suite entera la garantiza la CI del PR, y no se integra un PR sin la CI en verde.
 
 ### `make test-afectados`
 

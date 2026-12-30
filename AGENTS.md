@@ -21,10 +21,10 @@ Detalle: [`docs/arquitectura/mapa-del-codigo.md`](docs/arquitectura/mapa-del-cod
 
 ## Comandos
 
-Todos desde la raíz. `make test-afectados`, `make lint`, `make typecheck` y `make build` son exactamente los `[checks]` de `.factory/config.toml`, que solo llama a esos targets: los comandos viven en el `Makefile`.
+Todos desde la raíz. Los `[checks]` de `.factory/config.toml` solo llaman a `make test` (en local, `make test-afectados`), `make lint`, `make typecheck` y `make build`: los comandos viven en el `Makefile`.
 
 - Entorno: `make local` (requisitos, `.env`, BD, migraciones, demos); `make up` levanta los contenedores.
-- Test: `make test` (toda la suite; necesita la BD local); `make test-fast` sin BD. En local, solo los tests afectados: `make test-afectados`, que es lo que ejecuta `swfactory task verify` (los elige por el grafo de imports frente a `origin/main` y avisa si la rama va por detrás; no ve imports dinámicos ni la mayoría de ficheros no Python, ver [`docs/desarrollo/tests.md`](docs/desarrollo/tests.md)). La suite entera la garantiza la CI del PR, y no se integra un PR sin la CI en verde. Cada worktree de Orca tiene su propia BD de test (`orca.yaml`, `make test-db`); los contenedores son comunes, y `make up`, `down`, `local` y `dev-reset` solo funcionan en el checkout principal.
+- Test: `make test` (toda la suite; necesita la BD local); `make test-fast` sin BD. En local, solo los tests afectados: `make test-afectados`, que es lo que ejecuta `swfactory task verify` (los elige por el grafo de imports frente a `origin/main` y avisa si la rama va por detrás; no ve imports dinámicos ni la mayoría de ficheros no Python, ver [`docs/desarrollo/tests.md`](docs/desarrollo/tests.md)). `swfactory check` y `/factory-quick` no pasan tests: ahí se ejecuta `make test-afectados` a mano antes del commit. La suite entera la garantiza la CI del PR, y no se integra un PR sin la CI en verde. Cada worktree de Orca tiene su propia BD de test (`orca.yaml`, `make test-db`); los contenedores son comunes, y `make up`, `down`, `local` y `dev-reset` solo funcionan en el checkout principal.
 - Lint: `make lint` (`ruff check`, `ruff format --check` e `import-linter` en `apps/backend`; `pnpm -C apps/panel check`; `make terminos`, el gate de nombres reales de la CI).
 - Typecheck: `make typecheck` (`uv run mypy` en `apps/backend`; `pnpm -C apps/panel typecheck`).
 - Build: `make build` (`make docs-check`; `pnpm -C apps/panel build`).
@@ -37,7 +37,7 @@ Todos desde la raíz. `make test-afectados`, `make lint`, `make typecheck` y `ma
 - Todo cambio, dentro o fuera de la Factory, va en su rama y en un pull request a `main`; nunca se hace force-push de una rama compartida. Excepción: los commits de estado que hace `swfactory` (`design approve`, `sync`) y los que solo cambian un diseño (`.factory/changes/`) van directos a `main`.
 - Rama: las tareas de la Factory usan la que crea `swfactory` (`/factory-quick`, `quick/<slug>`); el resto, `<área>/<slug-corto>` en kebab-case (`panel/consola-sql`, `docs/indice`).
 - Un tema por PR. El título del PR es el mensaje del merge commit: `<Área>: <resumen>` (`Panel: …`, `Docs: …`), con qué y por qué, y cómo se ha verificado en la descripción.
-- Se integra con merge commit cuando el CI está en verde; lo hace la persona, nunca un agente. Después se borra la rama. Los commits de la rama quedan en la historia de `main`, así que cada uno lleva también `<Área>: <resumen>` en español.
+- Se integra con merge commit cuando el CI está en verde; lo hace la persona, o `swfactory` cuando la persona se lo pide o tiene activado Autopilot; un agente nunca lo decide por su cuenta. Después se borra la rama. Los commits de la rama quedan en la historia de `main`, así que cada uno lleva también `<Área>: <resumen>` en español.
 - Commit o push solo cuando la persona lo pida.
 - La documentación es un sitio Zensical (`mkdocs.yml`): `make docs` lo sirve en local y `make docs-check` lo construye en modo estricto (lo ejecuta CI). Una página nueva se añade al `nav` de `mkdocs.yml`; nada de enlaces Markdown a ficheros fuera de `docs/` (los ficheros de código se citan en backticks).
 - Una decisión de arquitectura nueva o que cambie una existente se registra como ADR en `docs/arquitectura/adr/` (o se pregunta antes).
