@@ -2,7 +2,7 @@
 name: factory-design
 description: Research, design and register a change (CHG-N) for the Software Factory, with acceptance criteria and a task block, and approve or reject it only on the person's explicit message. Use when the person wants to design, plan or specify a change or feature with /factory-design, asks to change an existing design, or says "approve CHG-N" / "apruebo CHG-N" or "reject CHG-N" / "rechaza CHG-N".
 ---
-<!-- factory-template: skills/factory-design@24 -->
+<!-- factory-template: skills/factory-design@32 -->
 
 # /factory-design
 
@@ -32,8 +32,8 @@ request.
    through your question tool if you have one, so the board shows it. Independent research questions
    go through `factory-swarm`.
 4. **Outline and wait**: 10–20 lines: goal and scope; approach, trade-offs and alternatives; plain
-   ACs with how each is verified; tasks (goal, dependencies, complexity, review, integration); risks
-   and open questions. Ask "PR or direct merge?" (`integrate: pr` or `merge`; omit for `git.integrate`).
+   ACs with how each is verified; tasks (goal, dependencies, complexity, review); risks
+   and open questions.
    Write nothing until they say OK, which is never an approval.
 5. **Reserve the id**: `swfactory design register --slug <2-4-kebab-words> --json` answers `CHG-N`
    and the `design` path; add `--idea I-3` when the brief names a board idea.
@@ -41,25 +41,29 @@ request.
    `references/reviews.md` for each task's verification, complexity and review. Give every task a
    `brief` (2-6 lines: goal, what to read first, pattern to copy, what to avoid).
 7. **Validate**: `swfactory design register <id> --json`; fix every error and warning and repeat
-   until it is clean.
-8. **Self-review** with a subagent playing `references/roles/design_critic.md`: one round, and a
-   second only to confirm the fix of a blocker. Record it, so approving can warn if the review is
-   unfinished or found blockers: `swfactory design critique start <id> --json` just before
+   until it is clean. A command warning that must stay (such as `bash -c` in a repository used on
+   Windows) is told to the person.
+8. **Self-review** with a subagent playing `references/roles/design_critic.md`, given the
+   `command_warnings` of the last validation: one round, and a
+   second only to confirm the fix of a blocker. Record it (approving is refused while the review runs,
+   and warns if it found blockers): `swfactory design critique start <id> --json` just before
    launching the critic, and when it answers `swfactory design critique result <id> --verdict
    pass|blockers --blocker "<text>" ...` (one `--blocker` per line of its `BLOCKERS:` block). Fix
-   the blockers, validate again if needed, and record a second round only to confirm the fix. After
+   the blockers, validate again if needed, and record a second round only to confirm the fix. A
+   verdict is only what a critic answered (`critique_no_critic`: launch it, never judge your own). After
    editing a design that was already critiqued, validate and run a short new critique round.
-9. **Present** goal, decisions, risks, plain ACs and tasks, open the file (`orca file open <path>` in
-   Orca, else give its path) and
-   say how to approve: "approve <id>" ("apruebo <id>").
+9. **Present** first a summary of three to six lines in the person's words (what changes, for whom,
+   why), then decisions, risks, plain ACs and tasks (titles that name outcomes), open the file
+   (`orca file open <path>` in Orca, else give its path), and ask whether it is what they want. Say how
+   to approve ("approve <id>" / "apruebo <id>") only after they have answered.
 
-**The person asked for changes before approving** (a message from the board, or in the chat, that asks for
+**The person asked for changes before approving** (in your terminal, or a message sent to you, that asks for
 changes to a design that waits for approval): it is not an approval. Revise the same design file in place; do
 not register a new change. Then redo steps 7–9: `swfactory design register <id> --json` until it is clean, the
 critical review again (`swfactory design critique start <id> --json`, the critic for one round, then `result`:
 the earlier verdict belongs to a design that no longer exists), and present it again saying what changed.
-Approving stays theirs: the board does not let them approve while you are still revising, so end your turn when
-it is ready.
+Approving stays theirs, and they can approve while you work: an approval of a version you have since edited is
+refused (`design_changed`), so present the new one.
 
 Changes to an **approved** design (including a `/factory-design revise CHG-N: requested by CHG-N.M: ...`
 brief): first read `references/approved-edits.md`, and present what changed mentioning who requested it.

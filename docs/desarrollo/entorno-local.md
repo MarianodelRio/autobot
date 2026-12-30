@@ -65,7 +65,7 @@ La imagen local instala las dependencias de desarrollo (`INSTALL_DEV=true`); la 
 | `make test-afectados` | pytest solo de los tests afectados por el cambio frente a `origin/main` ([Tests](tests.md#make-test-afectados)) | La BD local levantada |
 | `make fix` | `ruff --fix`, `ruff format`, `biome --write` y `make api` | Node y pnpm |
 
-Usa `make test-fast` o `make test-afectados` mientras iteras; `make check` pasa además toda la suite, que en cada PR pasa CI. Un cambio está terminado con CI en verde. Cómo se organizan los tests, en [Tests](tests.md). El frontend tiene su propia puerta, `make panel-check` ([Panel](panel.md)). Los checks de la Factory (`swfactory check`) son `make test-afectados`, `make lint`, `make typecheck` y `make build`, que juntan backend y panel ([Comandos](../referencia/comandos.md#calidad)).
+Usa `make test-fast` o `make test-afectados` mientras iteras; `make check` pasa además toda la suite, que en cada PR pasa CI. Un cambio está terminado con CI en verde. Cómo se organizan los tests, en [Tests](tests.md). El frontend tiene su propia puerta, `make panel-check` ([Panel](panel.md)). Los checks de la Factory son `make test` (en local, `make test-afectados`; `swfactory check` se lo salta), `make lint`, `make typecheck` y `make build`, que juntan backend y panel ([Comandos](../referencia/comandos.md#calidad)).
 
 ## QR público de un negocio
 

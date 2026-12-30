@@ -10,22 +10,27 @@ Contents: 1 Language · 2 Checks · 3 What CI proves · 4 Environment and worktr
 
 ## 1. Language
 
-- Evidence: the language of recent commits, PRs and docs.
-- Recommend: the one the team already writes, offering the languages from the plan's `languages`
-  list (`code`, `name`, `native`) and writing the chosen code (e.g. `es`) to `[language] artifacts`.
-- Alternatives: another catalog language. A language outside the catalog only if the person asks
-  for it.
-- Changes: `[language] artifacts` and the language named in `AGENTS.md`. This one setting sets both
-  what agents write and the board's language; a language outside the catalog is still allowed for
-  what agents write, and the board then shows its default language, English.
+- Evidence: the language of recent commits, PRs and docs, and the language the person writes in.
+- Recommend: for `[language] artifacts`, the one the team already writes, offering the languages
+  from the plan's `languages` list (`code`, `name`, `native`) and writing the chosen code (e.g.
+  `es`); for `[language] person`, default to that same artifacts language, or ask if the person
+  speaks a different language to agents (for example, English artifacts with Spanish replies).
+- Alternatives: another catalog language, or a language outside the catalog only if the person
+  asks for it.
+- Changes: `[language] artifacts`, `[language] person` (every launched agent writes to the person
+  in this language and in plain functional words), and the language named in `AGENTS.md`.
+  `artifacts` sets both what agents write in the repository and the board's language; a language
+  outside the catalog is still allowed for what agents write, and the board then shows its default
+  language, English.
 
 ## 2. Checks
 
 One answer per check (test, lint, typecheck, build, and per package in a monorepo).
 
 - Evidence: the command, what it really runs, its folder, how long it takes.
-- Recommend: an existing target or script that passes in a fresh worktree; at least one check, or
-  no task can be finished. When `doctor`'s `ci_parallel_tests` is `true` (CI runs `pytest -n` or
+- Recommend: an existing target or script that passes in a fresh worktree. Always propose test,
+  lint, typecheck and build, or say why one is missing; never leave `[checks]` empty (without a check
+  no task can be finished). When `doctor`'s `ci_parallel_tests` is `true` (CI runs `pytest -n` or
   `pytest --shard` while the local test command does not), recommend adopting the parallel test
   runner locally first — speeding up each run helps more than running multiple verifies at once.
 - Alternatives: another command, a new Makefile target or script, none for that kind.
@@ -39,14 +44,16 @@ One answer per check (test, lint, typecheck, build, and per package in a monorep
 
 - Evidence: the jobs that run on pull requests, their duration, path filters and required checks.
 - Recommend: leave to CI only what its CI runs on every pull request and is slow or needs a
-  service. Without CI on pull requests, never `ci = true`. When CI is required on pull requests and
-  the repository has a faster affected-tests command, offer `quick` alongside `ci = true` so local
-  `verify` runs the related tests and CI proves the full suite (warn when CI is not a required
-  check; commands receive `SWFACTORY_BASE` and `SWFACTORY_CHANGED`, a file with one changed path
-  per line). When CI is required on pull requests (and `git.pr_on_done` is not `never`), also offer
-  `[verify] after_update = "ci"` (default `"local"`): after an unrelated base update (`kind =
-  "code"`), passed `ci = true` checks stay valid so the PR's CI confirms them instead of re-running
-  locally. Never offer `quick` or `after_update = "ci"` without required CI on pull requests.
+  service. Without CI on pull requests, never `ci = true`. swfactory never merges a pull request whose
+  CI failed, is still running or cannot be read, so what counts is that CI runs the check on every pull
+  request; a required check also protects merges made by hand on GitHub: recommend it, do not demand
+  it. When CI runs the check on every pull request and the repository has a faster affected-tests
+  command, offer `quick` alongside `ci = true` so local `verify` runs the related tests and CI proves
+  the full suite (commands receive `SWFACTORY_BASE` and `SWFACTORY_CHANGED`, a file with one changed
+  path per line). Then also offer `[verify] after_update = "ci"` (default `"local"`): after an
+  unrelated base update (`kind = "code"`), passed `ci = true` checks stay valid so the PR's CI
+  confirms them instead of re-running locally, which saves a full local run each time the base
+  moves. Never offer `quick` or `after_update = "ci"` when CI does not run that check on pull requests.
 - Alternatives: run everything locally; `ci_checks = "local"`; `ci = true` without `quick`;
   `after_update = "local"`.
 - Changes: `ci = true` and optional `quick` on the check, `[verify] ci_checks` (`defer`, the default,
@@ -55,8 +62,9 @@ One answer per check (test, lint, typecheck, build, and per package in a monorep
 ## 4. Environment and worktree isolation
 
 - Evidence: services the tests need, Compose, `[workspace]` or `orca.yaml` hooks, fixed ports and
-  shared services (with `path:line` and key names, never `.env` values), what a fresh worktree lacks,
-  and `doctor`'s `machine` (`cores`, `available_memory_mb`). Note that swfactory exports
+  shared services (with `path:line` and key names, never `.env` values), what a fresh worktree lacks
+  (`doctor`'s `setup_hint`, if present, suggests the root lockfile's install command when
+  `[workspace] setup` is unset), and `doctor`'s `machine` (`cores`, `available_memory_mb`). Note that swfactory exports
   `SWFACTORY_WORKSPACE_NUMBER`, `SWFACTORY_WORKSPACE_ID` and `SWFACTORY_PORT_BASE` (first of 10
   ports, `+0`..`+9`) to setup/archive hooks, `[verify] ready`, checks, acceptance commands and agents
   in every task workspace (never in the main checkout).
@@ -69,14 +77,16 @@ One answer per check (test, lint, typecheck, build, and per package in a monorep
     hardcodes a port or database name, propose a small repo change to read the env var with a
     default for the person to approve (see `references/isolation.md`).
   - **serialize**: when a resource cannot be parameterised (hard-coded callback port, licensed or
-    external service, hardware). Use `[verify] exclusive` or `[verify] max_parallel` for test
-    collisions (verify ignores `env lock`), and `[[environments]]` + `env lock` for an agent's
+    external service, hardware). Use `[verify] exclusive` only for such a resource, and
+    `[verify] max_parallel` for test collisions or CPU and memory contention (verify ignores `env lock`), and `[[environments]]` + `env lock` for an agent's
     manual use of a shared environment.
-  Also recommend `[verify] ready` when a service must be up, and once `init --trial` runs, propose
+  Also recommend `[verify] ready` when a service must be up, propose `doctor`'s `setup_hint` as
+  `[workspace] setup` when `[workspace] setup` is unset (never write it without the person's OK),
+  and once `init --trial` runs, propose
   `[verify] max_parallel` from `max(1, min(cores // busy_cores_of_heaviest_check,
   available_memory_mb // peak_memory_mb))` (or `1` when `busy_cores` or `peak_memory_mb` is
   `null`); note that other load on the machine during the trial distorts those numbers.
-  Also propose `[pilot] max_running` (tasks Pilot runs at once) from `doctor`'s `machine` (`cores`
+  Also propose `[pilot] max_running` (tasks Autopilot runs at once) from `doctor`'s `machine` (`cores`
   and `available_memory_mb`): `max(1, min(4, cores // 4, available_memory_gb // 4))`, fallback `2`
   when unknown, and say why in one line.
 - Alternatives: shared environment as it is, with its risk; isolate vs serialize; no hook; another
@@ -96,14 +106,16 @@ One answer per check (test, lint, typecheck, build, and per package in a monorep
   (they start from the base branch). Approving or rejecting a design commits to the local base
   branch directly and tries to push it; if a protected branch refuses the push, the commit stays
   local and `approve` warns that the base branch was not pushed.
-- Recommend: `pr` (the person merges) unless the team already merges without review. `merge` makes
-  a merge commit, so it needs that method allowed.
-- Alternatives: `merge`; publish `always`, `offer` or `never`; cleanup `ask`, `always`, `never`.
-- Changes: `[git] integrate`, `pr_on_done`, `cleanup`.
+- Recommend: `cleanup = true` (close idle agents after 10 minutes quiet and remove the merged
+  workspace and local branch; leaving them open uses a lot of memory with many tasks). The mode
+  (Copilot or Autopilot), not the config, decides who merges; swfactory merges with a merge commit,
+  so that method must be allowed.
+- Alternatives: `cleanup = false` (leave agents and workspaces open after merge; clean up by hand).
+- Changes: `[git] cleanup`.
 - Code scanning, only when `doctor`'s `git.code_scanning` is `true` (the repository uses it; `false` or
   `null` means do not ask and write nothing): what a pull request's new alerts (open on the PR, not on
   the base) do: `warn` (shown on the board, in `status` and in `task publish`; the merge goes on), `block`
-  (swfactory's automatic merge stops and says why) or `off`. Alerts that cannot be read never stop a
+  (swfactory's merge stops and says why) or `off`. Alerts that cannot be read never stop a
   merge. Recommend `warn`; `block` if the repository already requires the code scanning check. Changes:
   `[git] code_scanning`.
 
@@ -165,8 +177,9 @@ One answer per check (test, lint, typecheck, build, and per package in a monorep
 - Alternatives: none declared; add `deploy_check`, `start_command`, `stop_command`,
   `reset_command`.
 - Changes: `[[environments]]` with `name`, `tier`, `isolated_from_production` (only if the person
-  confirms), `agent_may_act_freely`, `deploy_command` (`{sha}` and `{ref}` stand for the commit and
-  the base branch, for example `make deploy SHA={sha}`).
+  confirms), `agent_may_act_freely`, `deploy_command` (`{sha}`, `{ref}` and `{tag}` stand for the
+  commit, the base branch and the first version tag containing it, for example
+  `make deploy SHA={sha}`).
 
 ## 11. Approval categories
 
