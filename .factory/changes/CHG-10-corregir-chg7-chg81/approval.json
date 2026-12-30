@@ -1,8 +1,14 @@
 {
   "change": "CHG-10",
-  "design_digest": "sha256:7b820f280bbda82f6b4611d7e2f2a143eaa6a79aba93a3951adc8bd8502fc792",
+  "design_digest": "sha256:419d445a3c9f4916ee6495fef53635b11911d10e1cbde0ea548bedcc770adb58",
   "approved_by": "marianorio24@gmail.com",
-  "approved_at": "2026-12-24T10:20:40Z",
+  "approved_at": "2026-12-30T19:32:54Z",
   "method": "chat",
-  "message": "apruebo CHG-10"
+  "message": "apruebo CHG-10, sin repetir la revisión crítica",
+  "critique": {
+    "status": "other_version",
+    "round": "C2",
+    "verdict": "pass"
+  },
+  "confirmed_over_warning": true
 }

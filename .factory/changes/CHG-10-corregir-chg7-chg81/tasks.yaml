@@ -1,5 +1,5 @@
 change: CHG-10
-design_digest: sha256:7b820f280bbda82f6b4611d7e2f2a143eaa6a79aba93a3951adc8bd8502fc792
+design_digest: sha256:419d445a3c9f4916ee6495fef53635b11911d10e1cbde0ea548bedcc770adb58
 tasks:
 - id: CHG-10.1
   title: Vigencia de fecha y líneas afectadas en el motor de diálogo (F2, F8)
@@ -31,7 +31,6 @@ tasks:
     `owner/dialog.py:417-460,504-573`.
 
     '
-  integrate: pr
   acceptance:
     AC-01: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
       uv run pytest tests/platform/owner/test_owner_dialog.py -k vigencia'
@@ -65,7 +64,6 @@ tasks:
     `owner/actions.py` completo y `tenancy/store/validate.py:54` (`lock`).
 
     '
-  integrate: pr
   acceptance:
     AC-03: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
       uv run pytest tests/platform/tenancy/test_owner_bounded_change.py -k motivo_distinto'
@@ -103,7 +101,6 @@ tasks:
     `runtime/notifications.py:65-110` y `runtime/jobs.py:210-260`.
 
     '
-  integrate: pr
   acceptance:
     AC-07: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
       uv run pytest tests/platform/owner/test_worker_owner.py -k aviso_al_fallar'
@@ -138,7 +135,6 @@ tasks:
     `owner/dialog.py:_pack_context` y `core/pack.py` (`OwnerAction`, `OwnerActionWrite`).
 
     '
-  integrate: pr
   acceptance:
     AC-09: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
       uv run pytest tests/platform/owner/test_worker_owner.py -k recalcula_desde_catalogo'
@@ -168,7 +164,6 @@ tasks:
     primero `packs/salon/slots.py` completo y `packs/salon/conversation.py:108-153`.
 
     '
-  integrate: pr
   acceptance:
     AC-06: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
       uv run pytest tests/packs/salon/test_conversation.py -k manana_tarde_varios_tramos'
@@ -198,7 +193,6 @@ tasks:
     de `worker-owner` en la tabla.
 
     '
-  integrate: pr
   acceptance:
     AC-13: manual
     AC-14: make docs-check
@@ -228,7 +222,6 @@ tasks:
     una ventana de 7 días. Lee primero `owner/menu.py` completo y `runtime/retention.py:66-133`.
 
     '
-  integrate: pr
   acceptance:
     AC-10: bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev
       uv run pytest tests/platform/owner/test_mis_cambios.py -k nombre_del_pueblo'
@@ -259,6 +252,5 @@ tasks:
     F7 de este mismo cambio es el ejemplo de lo que faltó.
 
     '
-  integrate: pr
   acceptance:
     AC-15: make docs-check

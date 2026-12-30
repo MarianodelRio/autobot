@@ -277,7 +277,6 @@ reprocesen a mano.
     afectadas con `horarios.modelo.lineas[lid].nombre_corto`). `salon` no declara ninguno de
     los dos campos: no tiene owner_actions todavía. Lee primero `core/pack.py:146-178` y
     `owner/dialog.py:417-460,504-573`.
-  integrate: pr
   acceptance:
     AC-01: "bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev uv run pytest tests/platform/owner/test_owner_dialog.py -k vigencia'"
     AC-02: "bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev uv run pytest tests/platform/owner/test_owner_dialog.py -k lineas_afectadas'"
@@ -295,7 +294,6 @@ reprocesen a mano.
     `latest_version` (F4). En `tenancy/dataset_library.py:apply_to_tenant`, bloquea con
     `LibraryError` si hay `OwnerBoundedChange` activos sobre ese dataset (F3). Lee primero
     `owner/actions.py` completo y `tenancy/store/validate.py:54` (`lock`).
-  integrate: pr
   acceptance:
     AC-03: "bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev uv run pytest tests/platform/tenancy/test_owner_bounded_change.py -k motivo_distinto'"
     AC-04: "bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev uv run pytest tests/platform/tenancy/test_dataset_library.py -k bloquea_con_cambios_activos'"
@@ -315,7 +313,6 @@ reprocesen a mano.
     Approach, F1). Reproduce con el dataset demo real de `bus` (dos acciones que afectan a la
     misma línea el mismo día). Lee primero `owner/worker.py` completo,
     `runtime/notifications.py:65-110` y `runtime/jobs.py:210-260`.
-  integrate: pr
   acceptance:
     AC-07: "bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev uv run pytest tests/platform/owner/test_worker_owner.py -k aviso_al_fallar'"
     AC-08: "bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev uv run pytest tests/platform/owner/test_worker_owner.py -k reintentos_agotados'"
@@ -334,7 +331,6 @@ reprocesen a mano.
     igual que CHG-10.3 (reaprovecha su aviso al dueño). Depende de CHG-10.3 por tocar el mismo
     fichero; haz rebase sobre su resultado antes de empezar. Lee primero
     `owner/dialog.py:_pack_context` y `core/pack.py` (`OwnerAction`, `OwnerActionWrite`).
-  integrate: pr
   acceptance:
     AC-09: "bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev uv run pytest tests/platform/owner/test_worker_owner.py -k recalcula_desde_catalogo'"
 
@@ -352,7 +348,6 @@ reprocesen a mano.
     que compruebe lo que ve el cliente en `conversation.py:hours`. No rompas
     `test_slots.py:134` (tramo único, la tarde se corta por el final real de la mañana). Lee
     primero `packs/salon/slots.py` completo y `packs/salon/conversation.py:108-153`.
-  integrate: pr
   acceptance:
     AC-06: "bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev uv run pytest tests/packs/salon/test_conversation.py -k manana_tarde_varios_tramos'"
 
@@ -368,7 +363,6 @@ reprocesen a mano.
     documentación citada; cambia "cuatro workers" por "cinco" donde aparezca. Usa
     `docs/arquitectura/cola-y-workers.md:59-88` como referencia de formato para la fila nueva
     de `worker-owner` en la tabla.
-  integrate: pr
   acceptance:
     AC-13: manual
     AC-14: "make docs-check"
@@ -386,7 +380,6 @@ reprocesen a mano.
     `menu_reply` (sin llamadas). En `runtime/retention.py`, añade `OwnerChangeRequest`
     (terminales, por `processed_at`) y `OwnerDialogState` (por `expires_at`) a `cleanup()` con
     una ventana de 7 días. Lee primero `owner/menu.py` completo y `runtime/retention.py:66-133`.
-  integrate: pr
   acceptance:
     AC-10: "bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev uv run pytest tests/platform/owner/test_mis_cambios.py -k nombre_del_pueblo'"
     AC-11: "bash -c 'cd apps/backend && DJANGO_SETTINGS_MODULE=config.settings_dev uv run pytest tests/platform/runtime/test_retention.py -k owner_change_request_and_dialog_state'"
@@ -405,7 +398,6 @@ reprocesen a mano.
     (`runtime/retention.py`), catálogo del panel si aplica, scripts de
     despliegue/restauración (`deploy/scripts/`), procedimientos de operación (`docs/procedimientos/`).
     F7 de este mismo cambio es el ejemplo de lo que faltó.
-  integrate: pr
   acceptance:
     AC-15: "make docs-check"
 ```
