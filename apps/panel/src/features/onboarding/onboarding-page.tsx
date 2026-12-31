@@ -429,7 +429,10 @@ export function OnboardingPage({
       ) : packs.data.length === 0 ? (
         <p>No hay packs disponibles.</p>
       ) : (
+        // Sin la validación nativa: bloquearía el envío con el aviso genérico del
+        // navegador antes de que salga el mensaje de cada campo.
         <form
+          noValidate
           onSubmit={(e) => void handleSubmit(e)}
           className="max-w-lg space-y-4"
         >

@@ -12,7 +12,8 @@
       "!public",
       "!src/api/schema.d.ts",
       "!src/routeTree.gen.ts",
-      "!openapi.json"
+      "!openapi.json",
+      "!src/lib/esquemas-packs.fixture.json"
     ]
   },
   "formatter": {

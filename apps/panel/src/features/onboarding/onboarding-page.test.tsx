@@ -322,3 +322,61 @@ test("debounces slug availability checks and explains missing requirements when 
   ).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Crear cliente" })).toBeEnabled();
 });
+
+test("un campo vacío o fuera de límite se avisa junto a él y no se envía nada", async () => {
+  const post = vi.fn(() => json({ version: 1 }));
+  const { contact_phone } = salonSchema.document.properties.config.properties;
+  const schema = structuredClone(salonSchema);
+  Object.assign(schema.document.properties.config.properties, {
+    contact_phone: { ...contact_phone, minLength: 9 },
+  });
+  vi.stubGlobal("fetch", vi.fn(router(new Set(), post, salonPacks, schema)));
+  provider(<OnboardingPage onCreated={vi.fn()} />);
+  const user = userEvent.setup();
+
+  const nombre = await screen.findByLabelText(/Nombre del negocio/);
+  await user.type(screen.getByLabelText("Nombre"), "Taller Centro");
+  await screen.findByText("Slug disponible.");
+  // Escrito y borrado: como si no se hubiera rellenado.
+  await user.type(nombre, "Taller");
+  await user.clear(nombre);
+  await user.type(screen.getByLabelText(/Teléfono de contacto/), "600");
+  await user.click(screen.getByRole("button", { name: "Crear cliente" }));
+
+  expect(
+    await screen.findByText("«Nombre del negocio» es obligatorio."),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "«Teléfono de contacto» debe tener al menos 9 caracteres.",
+    ),
+  ).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+});
+
+test("un campo opcional borrado no se envía", async () => {
+  let sent: { config: Record<string, unknown> } | undefined;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      router(new Set(), (body) => {
+        sent = body as typeof sent;
+        return json({ version: 1 });
+      }),
+    ),
+  );
+  provider(<OnboardingPage onCreated={vi.fn()} />);
+  const user = userEvent.setup();
+
+  const info = await screen.findByLabelText(/Texto informativo/);
+  await user.type(screen.getByLabelText("Nombre"), "Taller Centro");
+  await screen.findByText("Slug disponible.");
+  await user.type(info, "Algo");
+  await user.clear(info);
+  await user.type(screen.getByLabelText(/Nombre del negocio/), "Taller");
+  await user.type(screen.getByLabelText(/Teléfono de contacto/), "600 111 222");
+  await user.click(screen.getByRole("button", { name: "Crear cliente" }));
+
+  await waitFor(() => expect(sent).toBeDefined());
+  expect(sent?.config).not.toHaveProperty("info_text");
+});

@@ -29,7 +29,8 @@ export default defineConfig({
     },
   },
   test: {
-    environment: "jsdom",
+    // jsdom with `eval`/`new Function` disabled, as the panel's CSP does.
+    environment: "./vitest.environment.ts",
     // One jsdom per worker instead of one per file (it was ~80% of the run time),
     // keeping each file isolated.
     pool: "vmThreads",
