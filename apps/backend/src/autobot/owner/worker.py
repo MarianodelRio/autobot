@@ -7,6 +7,7 @@ real en `autobot.owner.actions.apply` y `revert` sin modificar su lógica."""
 from __future__ import annotations
 
 import logging
+from pathlib import PurePosixPath
 from uuid import UUID
 
 from django.db import transaction
@@ -15,8 +16,11 @@ from django.utils import timezone
 from autobot.ops.logging import bind, contextual
 from autobot.owner import actions
 from autobot.runtime import notifications
+from autobot.runtime.context import build_context
 from autobot.runtime.jobs import RETRYABLE
-from autobot.runtime.models import OwnerChangeRequest
+from autobot.runtime.models import Channel, OwnerChangeRequest
+from autobot.tenancy.registry import tenant_by_id
+from core.pack import OwnerActionAnswers, OwnerActionWrite
 
 log = logging.getLogger(__name__)
 MAX_ERROR_LENGTH = 500
@@ -42,6 +46,21 @@ def _mark_failed_and_notify(
     )
     if updated and tenant_id is not None:
         notifications.notify_owner_change_failed(tenant_id, request_id, reason)
+
+
+def _recalculate_write(req: OwnerChangeRequest) -> OwnerActionWrite:
+    """Lo que hay que escribir para `req`, según la acción del catálogo del negocio. Los
+    campos `dataset`, `path`, `content` y `special_id` de la fila no se usan: `fp_app` puede
+    insertar en la tabla y aquí se escribe sin RLS."""
+    tenant = tenant_by_id(req.tenant_id)
+    if tenant is None or tenant.pack is None or tenant.pack.name != req.pack:
+        raise ValueError(f"El negocio de la petición no tiene el pack '{req.pack}'")
+    action = next((a for a in tenant.pack.owner_actions if a.id == req.action), None)
+    if action is None:
+        raise ValueError(f"El pack '{req.pack}' no tiene la acción '{req.action}'")
+    ctx = build_context(tenant, Channel.MAIN, contact=None, state={}, event_id=None)
+    answers = OwnerActionAnswers(target=req.target or None, date=req.date, text=req.reason or None)
+    return action.apply(ctx, answers)
 
 
 @contextual
@@ -75,6 +94,7 @@ def process_request(request_id: UUID, *, last_attempt: bool = False) -> None:
             if req.kind == OwnerChangeRequest.Kind.APPLY:
                 if req.date is None:
                     raise ValueError("La petición apply requiere fecha")
+                write = _recalculate_write(req)
                 change = actions.apply(
                     req.tenant,
                     pack=req.pack,
@@ -82,10 +102,10 @@ def process_request(request_id: UUID, *, last_attempt: bool = False) -> None:
                     target=req.target,
                     fecha=req.date,
                     reason=req.reason,
-                    special_id=req.special_id,
-                    dataset=req.dataset,
-                    path=req.path,
-                    content=req.content,
+                    special_id=PurePosixPath(write.path).stem,
+                    dataset=write.dataset,
+                    path=write.path,
+                    content=write.content,
                 )
                 req.bounded_change = change
             elif req.kind == OwnerChangeRequest.Kind.REVERT:

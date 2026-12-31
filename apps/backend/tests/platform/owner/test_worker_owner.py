@@ -19,6 +19,7 @@ import json
 import logging
 import threading
 import time
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -35,12 +36,19 @@ from autobot.runtime.models import Notification, OwnerChangeRequest
 from autobot.tenancy.models import OwnerBoundedChange, Tenant, TenantDatasetVersion
 from autobot.tenancy.store import StoreError
 from core.idem import IdemKeys
-from core.pack import OwnerActionWrite, PackContext
+from core.pack import (
+    OwnerAction,
+    OwnerActionAnswers,
+    OwnerActionConfirmStep,
+    OwnerActionWrite,
+    PackContext,
+)
 from core.testing.clock import FixedClock
 from core.testing.harness import sample_tenant
 from packs.bus import owner_actions as bus_owner_actions
 from packs.bus.config import BusConfig
 from packs.bus.datos import cargar as cargar_bus_datos
+from packs.bus.pack import pack as bus_pack
 from packs.registry import PACKS as REGISTERED
 from tests.helpers.integration import tg_tenant
 from tests.platform.tenancy.helpers import PACKS, TG_SECRETS, seed_db
@@ -54,9 +62,41 @@ OWNER_SRC = Path(__file__).resolve().parents[3] / "src" / "autobot" / "owner"
 BUS_TEMPLATE = Path(__file__).resolve().parents[3] / "src" / "packs" / "bus" / "template"
 
 
+def _toy_apply(ctx: PackContext, answers: OwnerActionAnswers) -> OwnerActionWrite:
+    assert answers.target is not None and answers.date is not None
+    special_id = f"dueno-anular_pueblo-{answers.target.lower()}-{answers.date:%Y%m%d}"
+    return OwnerActionWrite(
+        dataset="horarios",
+        path=f"especiales/{special_id}.yaml",
+        content="resto: sin_servicio\n",
+    )
+
+
+# `worker-owner` recalcula la escritura desde el catálogo del pack: el pack `toy` necesita
+# declarar la acción que usan estos tests, y `bus` la de «Anular por pueblo», hoy retirada
+# de su menú.
+TOY_WITH_ACTION = replace(
+    PACKS["toy"],
+    owner_actions=(
+        OwnerAction(
+            id="anular_pueblo",
+            title="Anular pueblo",
+            steps=(OwnerActionConfirmStep(label="¿Confirmas?"),),
+            apply=_toy_apply,
+        ),
+    ),
+)
+BUS_WITH_ANULAR = replace(
+    bus_pack, owner_actions=(*bus_pack.owner_actions, bus_owner_actions.ANULAR_POR_PUEBLO)
+)
+
+
 @pytest.fixture(autouse=True)
 def packs(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("packs.registry.PACKS", PACKS | REGISTERED)
+    monkeypatch.setattr(
+        "packs.registry.PACKS",
+        PACKS | REGISTERED | {"toy": TOY_WITH_ACTION, "bus": BUS_WITH_ANULAR},
+    )
 
 
 def seed(slug: str = "tg") -> Tenant:
@@ -532,3 +572,72 @@ def test_worker_owner_marca_failed_y_avisa_cuando_los_reintentos_agotados(
     notif = Notification.objects.using("owner").get(tenant_id=tenant.id)
     assert notif.kind == notifications.OWNER_CHANGE_FAILED_KIND
     assert notif.idem_key == f"owner_change_failed:{req.id}"
+
+
+# Un especial válido, para que solo el recálculo (y no la validación del dataset) lo frene.
+_FORGED_ESPECIAL = (
+    "nombre: Manipulado\nfechas:\n- 03/05/2027\nresto: habitual\nlineas: {}\nhorario_normal: true\n"
+)
+
+
+def _forged_apply(tenant: Tenant, *, pack: str, action: str, fecha: date) -> OwnerChangeRequest:
+    """Una fila como la que podría insertar `fp_app` sin pasar por el diálogo: la acción y
+    la fecha son legítimas o no según el caso, lo que dice escribir nunca lo es."""
+    return requests.enqueue_apply(
+        tenant.id,
+        pack=pack,
+        action=action,
+        target="",
+        fecha=fecha,
+        reason="",
+        special_id="otro-especial",
+        dataset="timetable",
+        path="especiales/otro-especial.yaml",
+        content=_FORGED_ESPECIAL,
+    )
+
+
+def test_worker_owner_recalcula_desde_catalogo_e_ignora_lo_que_dice_la_fila() -> None:
+    """AC-09: el dataset, la ruta, el contenido y el `special_id` salen de la acción del
+    catálogo real de `bus`, no de la fila."""
+    tenant = seed_bus("bustgac09")
+    antes = latest(tenant, "timetable").files
+    req = _forged_apply(
+        tenant, pack="bus", action=bus_owner_actions.HORARIO_NORMAL_ID, fecha=date(2027, 5, 1)
+    )
+
+    run_owner_worker()
+
+    req.refresh_from_db(using="owner")
+    assert req.status == OwnerChangeRequest.Status.DONE
+    path = "especiales/dueno-horario-normal-20270501.yaml"
+    despues = latest(tenant, "timetable").files
+    assert set(despues) - set(antes) == {path}
+    assert "horario_normal: true" in despues[path]
+    assert all("Manipulado" not in texto for texto in despues.values())
+    assert req.bounded_change_id is not None
+    change = OwnerBoundedChange.objects.using("owner").get(pk=req.bounded_change_id)
+    assert (change.dataset, change.path) == ("timetable", path)
+    assert change.special_id == "dueno-horario-normal-20270501"
+
+
+@pytest.mark.parametrize(
+    ("pack", "action"),
+    [("bus", "accion-que-ya-no-existe"), ("toy", "anular_pueblo")],
+    ids=["accion-fuera-del-catalogo", "pack-de-otro-negocio"],
+)
+def test_worker_owner_recalcula_desde_catalogo_y_falla_si_no_esta(pack: str, action: str) -> None:
+    """AC-09: si el pack o la acción no están en el catálogo del negocio, no se escribe nada,
+    la petición queda `failed` y el dueño recibe el aviso."""
+    tenant = seed_bus("bustgac09b")
+    version = latest(tenant, "timetable").version
+    req = _forged_apply(tenant, pack=pack, action=action, fecha=date(2027, 5, 1))
+
+    run_owner_worker()
+
+    req.refresh_from_db(using="owner")
+    assert req.status == OwnerChangeRequest.Status.FAILED
+    assert latest(tenant, "timetable").version == version
+    assert not OwnerBoundedChange.objects.using("owner").filter(tenant=tenant).exists()
+    notif = Notification.objects.using("owner").get(tenant_id=tenant.id)
+    assert notif.kind == notifications.OWNER_CHANGE_FAILED_KIND
