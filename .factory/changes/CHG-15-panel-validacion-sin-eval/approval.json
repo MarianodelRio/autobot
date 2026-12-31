@@ -1,0 +1,14 @@
+{
+  "change": "CHG-15",
+  "design_digest": "sha256:a66b6989dfd4634bcc5a6d1e4d28618901661980684d920c3f0c7415dbc47404",
+  "approved_by": "marianorio24@gmail.com",
+  "approved_at": "2026-12-31T11:22:00Z",
+  "method": "board",
+  "message": "approve CHG-15 (board)",
+  "critique": {
+    "status": "reviewed",
+    "round": "C3",
+    "verdict": "pass"
+  },
+  "confirmed_over_warning": false
+}
