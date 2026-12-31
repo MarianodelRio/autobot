@@ -1,0 +1,1726 @@
+{
+  "bus": {
+    "document_schema": {
+      "$defs": {
+        "DemoInfo": {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "description": "Se muestra bajo el nombre del negocio al elegir la demo.",
+              "maxLength": 72,
+              "minLength": 1,
+              "title": "Descripción en el selector de demos",
+              "type": "string"
+            }
+          },
+          "required": [
+            "description"
+          ],
+          "title": "DemoInfo",
+          "type": "object"
+        },
+        "Owner": {
+          "additionalProperties": false,
+          "properties": {
+            "notify": {
+              "default": [],
+              "description": "Tipos de aviso que recibe por su chat enlazado (p. ej. una cita nueva).",
+              "items": {
+                "type": "string"
+              },
+              "title": "Avisos al dueño",
+              "type": "array"
+            },
+            "summary_monthly": {
+              "default": false,
+              "title": "Resumen mensual automático",
+              "type": "boolean"
+            }
+          },
+          "title": "Owner",
+          "type": "object"
+        },
+        "Privacy": {
+          "additionalProperties": false,
+          "description": "The privacy link the bot's privacy line cites.",
+          "properties": {
+            "policy_url": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Se muestra en la línea de privacidad del bot (https://…); si falta, la línea no lo cita.",
+              "title": "Enlace a la política de privacidad"
+            }
+          },
+          "title": "Privacy",
+          "type": "object"
+        },
+        "TelegramChannel": {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "telegram",
+              "title": "Tipo de canal",
+              "type": "string"
+            },
+            "public_id": {
+              "description": "Parte de la URL del webhook.",
+              "pattern": "^[a-z0-9]{8,32}$",
+              "title": "Identificador público",
+              "type": "string"
+            },
+            "bot_username": {
+              "pattern": "^[A-Za-z0-9_]{5,32}$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Sin la @; forma el enlace público (t.me/<usuario>).",
+              "title": "Usuario del bot"
+            }
+          },
+          "required": [
+            "type",
+            "public_id"
+          ],
+          "title": "TelegramChannel",
+          "type": "object"
+        },
+        "Testers": {
+          "additionalProperties": false,
+          "properties": {
+            "main": {
+              "default": [],
+              "description": "Los únicos ids que pueden escribir por el canal principal durante el alta.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Testers del canal principal",
+              "type": "array"
+            }
+          },
+          "title": "Testers",
+          "type": "object"
+        },
+        "WhatsAppChannel": {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "whatsapp",
+              "title": "Tipo de canal",
+              "type": "string"
+            },
+            "public_id": {
+              "description": "Parte de la URL del webhook.",
+              "pattern": "^[a-z0-9]{8,32}$",
+              "title": "Identificador público",
+              "type": "string"
+            },
+            "app_id": {
+              "pattern": "^\\d{1,32}$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "title": "Id de la app de Meta"
+            },
+            "waba_id": {
+              "pattern": "^\\d{1,32}$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "title": "Id de la cuenta de WhatsApp Business"
+            },
+            "phone_number_id": {
+              "pattern": "^\\d{1,32}$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "title": "Id del número de teléfono (Meta)"
+            },
+            "display_phone": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Número internacional mostrado en el enlace y el QR (wa.me/<número>).",
+              "title": "Teléfono público"
+            },
+            "monthly_alert_threshold": {
+              "default": 2000,
+              "description": "Mensajes facturables al mes a partir del cual se avisa.",
+              "exclusiveMinimum": 0,
+              "title": "Umbral de aviso mensual",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "public_id"
+          ],
+          "title": "WhatsAppChannel",
+          "type": "object"
+        },
+        "pack_OfficeHours": {
+          "additionalProperties": false,
+          "properties": {
+            "days": {
+              "items": {
+                "enum": [
+                  "lunes",
+                  "martes",
+                  "miercoles",
+                  "jueves",
+                  "viernes",
+                  "sabado",
+                  "domingo"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "title": "Days",
+              "type": "array"
+            },
+            "ranges": {
+              "items": {
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d-([01]\\d|2[0-3]):[0-5]\\d$",
+                "type": "string"
+              },
+              "minItems": 1,
+              "title": "Ranges",
+              "type": "array"
+            }
+          },
+          "required": [
+            "days",
+            "ranges"
+          ],
+          "title": "OfficeHours",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "The common tenant document; `config` is checked later by the pack.",
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Identificador",
+          "type": "string"
+        },
+        "slug": {
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "title": "Slug",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Nombre del negocio",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "onboarding",
+            "active",
+            "paused",
+            "offboarded"
+          ],
+          "title": "Estado",
+          "type": "string"
+        },
+        "timezone": {
+          "description": "Nombre IANA, p. ej. Europe/Madrid.",
+          "title": "Zona horaria",
+          "type": "string"
+        },
+        "pack": {
+          "title": "Pack",
+          "type": "string"
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "telegram": "#/$defs/TelegramChannel",
+                  "whatsapp": "#/$defs/WhatsAppChannel"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/WhatsAppChannel"
+                },
+                {
+                  "$ref": "#/$defs/TelegramChannel"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Canal"
+        },
+        "testers": {
+          "$ref": "#/$defs/Testers",
+          "default": {
+            "main": []
+          }
+        },
+        "owner": {
+          "additionalProperties": false,
+          "properties": {
+            "notify": {
+              "default": [],
+              "description": "Tipos de aviso que recibe por su chat enlazado (p. ej. una cita nueva).",
+              "items": {
+                "type": "string"
+              },
+              "title": "Avisos al dueño",
+              "type": "array"
+            },
+            "summary_monthly": {
+              "default": false,
+              "title": "Resumen mensual automático",
+              "type": "boolean"
+            }
+          },
+          "title": "Dueño",
+          "type": [
+            "object",
+            "null"
+          ],
+          "default": null
+        },
+        "demo": {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "description": "Se muestra bajo el nombre del negocio al elegir la demo.",
+              "maxLength": 72,
+              "minLength": 1,
+              "title": "Descripción en el selector de demos",
+              "type": "string"
+            }
+          },
+          "required": [
+            "description"
+          ],
+          "title": "Demo",
+          "type": [
+            "object",
+            "null"
+          ],
+          "default": null
+        },
+        "privacy": {
+          "additionalProperties": false,
+          "description": "El enlace a la política de privacidad que cita la línea de privacidad del bot.",
+          "properties": {
+            "policy_url": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Se muestra en la línea de privacidad del bot (https://…); si falta, la línea no lo cita.",
+              "title": "Enlace a la política de privacidad"
+            }
+          },
+          "title": "Privacidad",
+          "type": [
+            "object",
+            "null"
+          ],
+          "default": null
+        },
+        "config": {
+          "additionalProperties": false,
+          "properties": {
+            "business_name": {
+              "description": "El nombre de la empresa en los mensajes del bot.",
+              "minLength": 1,
+              "title": "Nombre del negocio",
+              "type": "string"
+            },
+            "contact_phone": {
+              "description": "Para los mensajes del bot.",
+              "maxLength": 30,
+              "minLength": 1,
+              "title": "Teléfono de contacto",
+              "type": "string"
+            },
+            "office_hours": {
+              "default": [],
+              "description": "Cuándo atiende la oficina; un día solo puede estar en un bloque.",
+              "items": {
+                "$ref": "#/$defs/pack_OfficeHours"
+              },
+              "title": "Horario de oficina",
+              "type": "array"
+            },
+            "links": {
+              "additionalProperties": {
+                "format": "uri",
+                "maxLength": 2083,
+                "minLength": 1,
+                "type": "string"
+              },
+              "default": {},
+              "description": "Web, compra online, bonos y PDF de horarios.",
+              "propertyNames": {
+                "enum": [
+                  "web",
+                  "compra_online",
+                  "bonos",
+                  "pdf_horarios"
+                ]
+              },
+              "title": "Enlaces",
+              "type": "object"
+            },
+            "start_menu_towns": {
+              "description": "Hasta 9; deben existir en el dataset de horarios.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 9,
+              "minItems": 1,
+              "title": "Localidades del menú inicial",
+              "type": "array"
+            },
+            "next_day_search_days": {
+              "default": 45,
+              "description": "Cuántos días se buscan al pedir «el próximo bus».",
+              "minimum": 1,
+              "title": "Días de búsqueda hacia delante",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "business_name",
+            "contact_phone",
+            "start_menu_towns"
+          ],
+          "title": "BusConfig",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "slug",
+        "name",
+        "status",
+        "timezone",
+        "pack"
+      ],
+      "title": "TenantDocument",
+      "type": "object"
+    },
+    "ui_schema": {
+      "groups": [
+        {
+          "key": "business",
+          "label": "Negocio",
+          "description": "Cómo se llama el negocio, en qué zona horaria trabaja y el teléfono que el bot da a sus clientes.",
+          "fields": [
+            "name",
+            "timezone",
+            "config.business_name",
+            "config.contact_phone",
+            "demo"
+          ],
+          "summary": [
+            "name",
+            "timezone"
+          ],
+          "docs": "/docs/procedimientos/alta-baja-negocio/#alta"
+        },
+        {
+          "key": "channel",
+          "label": "Canal",
+          "description": "Por dónde le escriben los clientes (WhatsApp o Telegram): los ids del proveedor, las credenciales, el enlace público y el QR.",
+          "fields": [
+            "channel"
+          ],
+          "summary": [
+            "channel.type",
+            "channel.display_phone",
+            "channel.bot_username"
+          ],
+          "docs": "/docs/procedimientos/alta-baja-negocio/#alta"
+        },
+        {
+          "key": "people",
+          "label": "Dueño y testers",
+          "description": "El dueño recibe avisos y resúmenes en su propio chat. Los testers son los únicos que pueden escribir al bot mientras el negocio está en alta.",
+          "fields": [
+            "owner",
+            "testers"
+          ],
+          "summary": [],
+          "docs": "/docs/arquitectura/bot-de-duenos/"
+        },
+        {
+          "key": "legal",
+          "label": "Privacidad",
+          "description": "El enlace a la política de privacidad que el bot muestra en su línea de privacidad. Es recomendable, pero no hace falta para activar.",
+          "fields": [
+            "privacy"
+          ],
+          "summary": [
+            "privacy.policy_url"
+          ],
+          "docs": "/docs/arquitectura/packs/#aviso-inicial"
+        },
+        {
+          "key": "office",
+          "label": "Oficina y enlaces",
+          "description": "El horario de atención de la oficina y los enlaces a la web, la compra online, los bonos y los horarios en PDF.",
+          "fields": [
+            "config.office_hours",
+            "config.links"
+          ],
+          "summary": [],
+          "docs": "/docs/referencia/packs/bus/#configuracion"
+        },
+        {
+          "key": "datasets",
+          "label": "Horarios y búsqueda",
+          "description": "Los horarios que consulta el bot (de la biblioteca), las localidades del menú inicial y cómo busca el próximo autobús.",
+          "fields": [
+            "config.start_menu_towns",
+            "config.next_day_search_days"
+          ],
+          "summary": [
+            "config.start_menu_towns"
+          ],
+          "docs": "/docs/referencia/packs/bus/#dataset-de-horarios"
+        }
+      ],
+      "show_if": {
+        "config.reminder_window_hours": "config.reminders_enabled",
+        "config.manual_confirmations_since": "config.manual_confirmations_enabled"
+      },
+      "read_only": [
+        "id",
+        "slug",
+        "pack",
+        "status",
+        "channel.type",
+        "channel.public_id"
+      ],
+      "hidden": [
+        "id",
+        "slug",
+        "pack",
+        "status"
+      ],
+      "fields": {},
+      "widgets": {
+        "timezone": "timezone"
+      }
+    },
+    "pack_template": {
+      "business_name": null,
+      "contact_phone": null,
+      "office_hours": [
+        {
+          "days": [
+            "lunes",
+            "martes",
+            "miercoles",
+            "jueves",
+            "viernes"
+          ],
+          "ranges": [
+            "09:00-14:00"
+          ]
+        }
+      ],
+      "links": {},
+      "start_menu_towns": null,
+      "next_day_search_days": 45
+    },
+    "template_blank_fields": [
+      "business_name",
+      "contact_phone",
+      "start_menu_towns"
+    ]
+  },
+  "salon": {
+    "document_schema": {
+      "$defs": {
+        "DemoInfo": {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "description": "Se muestra bajo el nombre del negocio al elegir la demo.",
+              "maxLength": 72,
+              "minLength": 1,
+              "title": "Descripción en el selector de demos",
+              "type": "string"
+            }
+          },
+          "required": [
+            "description"
+          ],
+          "title": "DemoInfo",
+          "type": "object"
+        },
+        "Owner": {
+          "additionalProperties": false,
+          "properties": {
+            "notify": {
+              "default": [],
+              "description": "Tipos de aviso que recibe por su chat enlazado (p. ej. una cita nueva).",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "booking_created",
+                  "booking_cancelled",
+                  "booking_moved",
+                  "move_cancel_failed"
+                ],
+                "enumNames": [
+                  "Cita nueva",
+                  "Cita cancelada",
+                  "Cita movida",
+                  "No se pudo cancelar al mover una cita"
+                ]
+              },
+              "title": "Avisos al dueño",
+              "type": "array",
+              "uniqueItems": true
+            },
+            "summary_monthly": {
+              "default": false,
+              "title": "Resumen mensual automático",
+              "type": "boolean"
+            }
+          },
+          "title": "Owner",
+          "type": "object"
+        },
+        "Privacy": {
+          "additionalProperties": false,
+          "description": "The privacy link the bot's privacy line cites.",
+          "properties": {
+            "policy_url": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Se muestra en la línea de privacidad del bot (https://…); si falta, la línea no lo cita.",
+              "title": "Enlace a la política de privacidad"
+            }
+          },
+          "title": "Privacy",
+          "type": "object"
+        },
+        "TelegramChannel": {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "telegram",
+              "title": "Tipo de canal",
+              "type": "string"
+            },
+            "public_id": {
+              "description": "Parte de la URL del webhook.",
+              "pattern": "^[a-z0-9]{8,32}$",
+              "title": "Identificador público",
+              "type": "string"
+            },
+            "bot_username": {
+              "pattern": "^[A-Za-z0-9_]{5,32}$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Sin la @; forma el enlace público (t.me/<usuario>).",
+              "title": "Usuario del bot"
+            }
+          },
+          "required": [
+            "type",
+            "public_id"
+          ],
+          "title": "TelegramChannel",
+          "type": "object"
+        },
+        "Testers": {
+          "additionalProperties": false,
+          "properties": {
+            "main": {
+              "default": [],
+              "description": "Los únicos ids que pueden escribir por el canal principal durante el alta.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Testers del canal principal",
+              "type": "array"
+            }
+          },
+          "title": "Testers",
+          "type": "object"
+        },
+        "WhatsAppChannel": {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "whatsapp",
+              "title": "Tipo de canal",
+              "type": "string"
+            },
+            "public_id": {
+              "description": "Parte de la URL del webhook.",
+              "pattern": "^[a-z0-9]{8,32}$",
+              "title": "Identificador público",
+              "type": "string"
+            },
+            "app_id": {
+              "pattern": "^\\d{1,32}$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "title": "Id de la app de Meta"
+            },
+            "waba_id": {
+              "pattern": "^\\d{1,32}$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "title": "Id de la cuenta de WhatsApp Business"
+            },
+            "phone_number_id": {
+              "pattern": "^\\d{1,32}$",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "title": "Id del número de teléfono (Meta)"
+            },
+            "display_phone": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Número internacional mostrado en el enlace y el QR (wa.me/<número>).",
+              "title": "Teléfono público"
+            },
+            "monthly_alert_threshold": {
+              "default": 2000,
+              "description": "Mensajes facturables al mes a partir del cual se avisa.",
+              "exclusiveMinimum": 0,
+              "title": "Umbral de aviso mensual",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "public_id"
+          ],
+          "title": "WhatsAppChannel",
+          "type": "object"
+        },
+        "pack_HolidaysConfig": {
+          "additionalProperties": false,
+          "description": "Public-holiday calendar (library `holidays`): those days are closed, unless listed in\n`open_dates`. `closed_dates` adds local feasts, holidays or any other closing day.",
+          "properties": {
+            "country": {
+              "default": "ES",
+              "description": "Código ISO del país, p. ej. ES.",
+              "title": "País",
+              "type": "string"
+            },
+            "subdivision": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Código de la comunidad autónoma (p. ej. MD, AN, CT) o vacío.",
+              "title": "Comunidad o región"
+            },
+            "closed_dates": {
+              "default": [],
+              "description": "Fiestas locales, vacaciones u otros días cerrados.",
+              "items": {
+                "format": "date",
+                "type": "string"
+              },
+              "maxItems": 366,
+              "title": "Días de cierre adicionales",
+              "type": "array"
+            },
+            "open_dates": {
+              "default": [],
+              "description": "Días festivos en los que el negocio sí abre.",
+              "items": {
+                "format": "date",
+                "type": "string"
+              },
+              "maxItems": 366,
+              "title": "Festivos en los que se abre",
+              "type": "array"
+            }
+          },
+          "title": "HolidaysConfig",
+          "type": "object"
+        },
+        "pack_SalonTexts": {
+          "additionalProperties": false,
+          "properties": {
+            "welcome": {
+              "default": "💈 ¡Bienvenido! ¿En qué podemos ayudarte hoy?",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Welcome",
+              "type": "string"
+            },
+            "name_prompt": {
+              "default": "¿A nombre de quién reservamos? Escribe tu nombre.",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Name Prompt",
+              "type": "string"
+            },
+            "name_text_only": {
+              "default": "Por favor, escribe tu nombre en un mensaje de texto 🙂",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Name Text Only",
+              "type": "string"
+            },
+            "no_slots": {
+              "default": "No hay horarios disponibles para ese día. Prueba con otro día.",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "No Slots",
+              "type": "string"
+            },
+            "no_days": {
+              "default": "Ahora mismo no hay ningún día con horarios disponibles. Inténtalo más adelante o llámanos.",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "No Days",
+              "type": "string"
+            },
+            "unsupported": {
+              "default": "No puedo leer audios, imágenes ni stickers 🙂 Usa las opciones o escribe *menú*.",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Unsupported",
+              "type": "string"
+            },
+            "list_hint": {
+              "default": "Elige una opción de la lista o escribe *menú*.",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "List Hint",
+              "type": "string"
+            },
+            "button_hint": {
+              "default": "Elige una opción pulsando un botón o escribe *menú*.",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Button Hint",
+              "type": "string"
+            },
+            "past_booking": {
+              "default": "Esa cita ya ha pasado, así que no se puede cambiar ni cancelar.",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Past Booking",
+              "type": "string"
+            },
+            "cancel_kept": {
+              "default": "Perfecto, tu cita sigue en pie ✅",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Cancel Kept",
+              "type": "string"
+            },
+            "slot_taken": {
+              "default": "Ese horario ya no está disponible",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Slot Taken",
+              "type": "string"
+            },
+            "no_bookings": {
+              "default": "No tienes ninguna cita próxima.",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "No Bookings",
+              "type": "string"
+            },
+            "cancelled": {
+              "default": "Tu cita ha sido cancelada ✅",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Cancelled",
+              "type": "string"
+            },
+            "missing": {
+              "default": "No se encontró esa cita.",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Missing",
+              "type": "string"
+            },
+            "confirmed": {
+              "default": "¡Tu cita está confirmada! ✅",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Confirmed",
+              "type": "string"
+            },
+            "moved": {
+              "default": "Tu cita ha sido movida ✅",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Moved",
+              "type": "string"
+            },
+            "move_same_slot": {
+              "default": "Ya tienes la cita a esa hora. Elige otra para moverla.",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Move Same Slot",
+              "type": "string"
+            },
+            "booking_confirming": {
+              "default": "⏳ Estoy confirmando tu cita. Está tardando un poco más de lo normal: te escribo en unos minutos. No hace falta que la pidas otra vez.",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Booking Confirming",
+              "type": "string"
+            },
+            "move_confirming": {
+              "default": "⏳ Estoy confirmando el cambio de tu cita. Está tardando un poco más de lo normal: te escribo en unos minutos. No hace falta que lo pidas otra vez.",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Move Confirming",
+              "type": "string"
+            },
+            "booking_pending": {
+              "default": "Sigo confirmando tu cita, te aviso enseguida. No hace falta que hagas nada.",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Booking Pending",
+              "type": "string"
+            },
+            "booking_unconfirmed": {
+              "default": "No hemos podido confirmar tu cita. Por favor, llámanos y lo vemos enseguida.",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Booking Unconfirmed",
+              "type": "string"
+            },
+            "move_unconfirmed": {
+              "default": "No hemos podido confirmar el cambio de tu cita; la que tenías sigue como estaba. Por favor, llámanos y lo vemos enseguida.",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Move Unconfirmed",
+              "type": "string"
+            },
+            "move_cancel_failed": {
+              "default": "Tu nueva cita está reservada. No hemos podido cancelar la anterior; hemos avisado al negocio.",
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Move Cancel Failed",
+              "type": "string"
+            }
+          },
+          "title": "SalonTexts",
+          "type": "object"
+        },
+        "pack_Service": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "maxLength": 24,
+              "minLength": 1,
+              "title": "Name",
+              "type": "string"
+            },
+            "price_eur": {
+              "anyOf": [
+                {
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Price Eur"
+            },
+            "duration_min": {
+              "exclusiveMinimum": 0,
+              "title": "Duration Min",
+              "type": "integer"
+            },
+            "client_presence_min": {
+              "exclusiveMinimum": 0,
+              "title": "Client Presence Min",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "name",
+            "duration_min",
+            "client_presence_min"
+          ],
+          "title": "Service",
+          "type": "object"
+        },
+        "pack_SpecialEvent": {
+          "additionalProperties": false,
+          "properties": {
+            "active": {
+              "default": false,
+              "description": "Si está activo, añade «Cita <nombre>» al menú con sus propios días.",
+              "title": "Evento especial activo",
+              "type": "boolean"
+            },
+            "name": {
+              "default": "",
+              "description": "Aparece en el menú como «Cita <nombre>» y en los avisos al dueño.",
+              "maxLength": 80,
+              "title": "Nombre del evento",
+              "type": "string"
+            },
+            "days": {
+              "additionalProperties": {
+                "items": {
+                  "pattern": "^([01]\\d|2[0-3]):[0-5]\\d-([01]\\d|2[0-3]):[0-5]\\d$",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "default": {},
+              "description": "Para cada día del evento, sus propias franjas horarias.",
+              "propertyNames": {
+                "format": "date"
+              },
+              "title": "Días y horario del evento",
+              "type": "object"
+            }
+          },
+          "title": "SpecialEvent",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "The common tenant document; `config` is checked later by the pack.",
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Identificador",
+          "type": "string"
+        },
+        "slug": {
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "title": "Slug",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Nombre del negocio",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "onboarding",
+            "active",
+            "paused",
+            "offboarded"
+          ],
+          "title": "Estado",
+          "type": "string"
+        },
+        "timezone": {
+          "description": "Nombre IANA, p. ej. Europe/Madrid.",
+          "title": "Zona horaria",
+          "type": "string"
+        },
+        "pack": {
+          "title": "Pack",
+          "type": "string"
+        },
+        "channel": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "telegram": "#/$defs/TelegramChannel",
+                  "whatsapp": "#/$defs/WhatsAppChannel"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/WhatsAppChannel"
+                },
+                {
+                  "$ref": "#/$defs/TelegramChannel"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Canal"
+        },
+        "testers": {
+          "$ref": "#/$defs/Testers",
+          "default": {
+            "main": []
+          }
+        },
+        "owner": {
+          "additionalProperties": false,
+          "properties": {
+            "notify": {
+              "default": [],
+              "description": "Tipos de aviso que recibe por su chat enlazado (p. ej. una cita nueva).",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "booking_created",
+                  "booking_cancelled",
+                  "booking_moved",
+                  "move_cancel_failed"
+                ],
+                "enumNames": [
+                  "Cita nueva",
+                  "Cita cancelada",
+                  "Cita movida",
+                  "No se pudo cancelar al mover una cita"
+                ]
+              },
+              "title": "Avisos al dueño",
+              "type": "array",
+              "uniqueItems": true
+            },
+            "summary_monthly": {
+              "default": false,
+              "title": "Resumen mensual automático",
+              "type": "boolean"
+            }
+          },
+          "title": "Dueño",
+          "type": [
+            "object",
+            "null"
+          ],
+          "default": null
+        },
+        "demo": {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "description": "Se muestra bajo el nombre del negocio al elegir la demo.",
+              "maxLength": 72,
+              "minLength": 1,
+              "title": "Descripción en el selector de demos",
+              "type": "string"
+            }
+          },
+          "required": [
+            "description"
+          ],
+          "title": "Demo",
+          "type": [
+            "object",
+            "null"
+          ],
+          "default": null
+        },
+        "privacy": {
+          "additionalProperties": false,
+          "description": "El enlace a la política de privacidad que cita la línea de privacidad del bot.",
+          "properties": {
+            "policy_url": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Se muestra en la línea de privacidad del bot (https://…); si falta, la línea no lo cita.",
+              "title": "Enlace a la política de privacidad"
+            }
+          },
+          "title": "Privacidad",
+          "type": [
+            "object",
+            "null"
+          ],
+          "default": null
+        },
+        "config": {
+          "additionalProperties": false,
+          "properties": {
+            "business_name": {
+              "description": "El nombre que ven los clientes en el menú del bot.",
+              "maxLength": 60,
+              "minLength": 1,
+              "title": "Nombre del negocio",
+              "type": "string"
+            },
+            "contact_phone": {
+              "description": "Para los mensajes del bot.",
+              "maxLength": 30,
+              "minLength": 1,
+              "title": "Teléfono de contacto",
+              "type": "string"
+            },
+            "calendar_id": {
+              "description": "Id del calendario de Google Calendar usado para las reservas.",
+              "minLength": 1,
+              "title": "Calendario de Google",
+              "type": "string"
+            },
+            "services": {
+              "additionalProperties": {
+                "$ref": "#/$defs/pack_Service"
+              },
+              "description": "Hasta 9; la clave es el id interno.",
+              "maxProperties": 9,
+              "minProperties": 1,
+              "title": "Servicios",
+              "type": "object"
+            },
+            "opening_hours": {
+              "additionalProperties": {
+                "items": {
+                  "pattern": "^([01]\\d|2[0-3]):[0-5]\\d-([01]\\d|2[0-3]):[0-5]\\d$",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "description": "Franjas de cada día de la semana; un día sin franjas está cerrado.",
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "lunes",
+                  "martes",
+                  "miercoles",
+                  "jueves",
+                  "viernes",
+                  "sabado",
+                  "domingo"
+                ]
+              },
+              "title": "Horario de apertura",
+              "type": "object"
+            },
+            "slot_step_min": {
+              "default": 30,
+              "description": "Cada cuántos minutos empieza una hora ofrecida (30: 10:00, 10:30…).",
+              "exclusiveMinimum": 0,
+              "title": "Paso de los huecos (min)",
+              "type": "integer"
+            },
+            "min_notice_min": {
+              "default": 0,
+              "description": "Con cuánta antelación como mínimo se puede reservar; 0, sin límite.",
+              "minimum": 0,
+              "title": "Antelación mínima (min)",
+              "type": "integer"
+            },
+            "booking_window_days": {
+              "default": 21,
+              "description": "Cuántos días hacia delante se puede reservar (de 1 a 90).",
+              "maximum": 90,
+              "minimum": 1,
+              "title": "Ventana de reserva (días)",
+              "type": "integer"
+            },
+            "max_active_bookings": {
+              "default": 5,
+              "description": "Citas futuras que puede tener a la vez un cliente; al llegar, no puede pedir otra.",
+              "minimum": 1,
+              "title": "Citas activas máximas por cliente",
+              "type": "integer"
+            },
+            "reminders_enabled": {
+              "default": false,
+              "description": "Envía a cada cliente un recordatorio antes de su cita.",
+              "title": "Recordatorios activados",
+              "type": "boolean"
+            },
+            "reminder_window_hours": {
+              "default": [
+                23,
+                25
+              ],
+              "description": "Entre cuántas horas antes de la cita se envía el recordatorio (mínimo y máximo).",
+              "maxItems": 2,
+              "minItems": 2,
+              "title": "Ventana de recordatorio (horas antes)",
+              "type": "array",
+              "items": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "additionalItems": false
+            },
+            "manual_confirmations_enabled": {
+              "default": false,
+              "description": "Avisa a los clientes de las citas que el negocio crea a mano en su calendario.",
+              "title": "Confirmación manual activada",
+              "type": "boolean"
+            },
+            "manual_confirmations_since": {
+              "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Fecha de creación en Google Calendar a partir de la cual una cita manual (creada a mano, no por el bot) pide confirmación al cliente.",
+              "title": "Confirmación manual desde"
+            },
+            "holidays": {
+              "additionalProperties": false,
+              "description": "Calendario de festivos: esos días no se puede reservar.",
+              "properties": {
+                "country": {
+                  "default": "ES",
+                  "description": "Código ISO del país, p. ej. ES.",
+                  "title": "País",
+                  "type": "string"
+                },
+                "subdivision": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null,
+                  "description": "Código de la comunidad autónoma (p. ej. MD, AN, CT) o vacío.",
+                  "title": "Comunidad o región"
+                },
+                "closed_dates": {
+                  "default": [],
+                  "description": "Fiestas locales, vacaciones u otros días cerrados.",
+                  "items": {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  "maxItems": 366,
+                  "title": "Días de cierre adicionales",
+                  "type": "array"
+                },
+                "open_dates": {
+                  "default": [],
+                  "description": "Días festivos en los que el negocio sí abre.",
+                  "items": {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  "maxItems": 366,
+                  "title": "Festivos en los que se abre",
+                  "type": "array"
+                }
+              },
+              "title": "Festivos",
+              "type": [
+                "object",
+                "null"
+              ],
+              "default": null
+            },
+            "special_event": {
+              "$ref": "#/$defs/pack_SpecialEvent",
+              "default": {
+                "active": false,
+                "name": "",
+                "days": {}
+              },
+              "description": "Activo, añade «Cita <nombre>» al menú con sus propios días y franjas.",
+              "title": "Evento especial"
+            },
+            "info_text": {
+              "default": "",
+              "description": "Se muestra al pedir información general del negocio.",
+              "maxLength": 4096,
+              "title": "Texto informativo",
+              "type": "string"
+            },
+            "texts": {
+              "$ref": "#/$defs/pack_SalonTexts",
+              "default": {
+                "welcome": "💈 ¡Bienvenido! ¿En qué podemos ayudarte hoy?",
+                "name_prompt": "¿A nombre de quién reservamos? Escribe tu nombre.",
+                "name_text_only": "Por favor, escribe tu nombre en un mensaje de texto 🙂",
+                "no_slots": "No hay horarios disponibles para ese día. Prueba con otro día.",
+                "no_days": "Ahora mismo no hay ningún día con horarios disponibles. Inténtalo más adelante o llámanos.",
+                "unsupported": "No puedo leer audios, imágenes ni stickers 🙂 Usa las opciones o escribe *menú*.",
+                "list_hint": "Elige una opción de la lista o escribe *menú*.",
+                "button_hint": "Elige una opción pulsando un botón o escribe *menú*.",
+                "past_booking": "Esa cita ya ha pasado, así que no se puede cambiar ni cancelar.",
+                "cancel_kept": "Perfecto, tu cita sigue en pie ✅",
+                "slot_taken": "Ese horario ya no está disponible",
+                "no_bookings": "No tienes ninguna cita próxima.",
+                "cancelled": "Tu cita ha sido cancelada ✅",
+                "missing": "No se encontró esa cita.",
+                "confirmed": "¡Tu cita está confirmada! ✅",
+                "moved": "Tu cita ha sido movida ✅",
+                "move_same_slot": "Ya tienes la cita a esa hora. Elige otra para moverla.",
+                "booking_confirming": "⏳ Estoy confirmando tu cita. Está tardando un poco más de lo normal: te escribo en unos minutos. No hace falta que la pidas otra vez.",
+                "move_confirming": "⏳ Estoy confirmando el cambio de tu cita. Está tardando un poco más de lo normal: te escribo en unos minutos. No hace falta que lo pidas otra vez.",
+                "booking_pending": "Sigo confirmando tu cita, te aviso enseguida. No hace falta que hagas nada.",
+                "booking_unconfirmed": "No hemos podido confirmar tu cita. Por favor, llámanos y lo vemos enseguida.",
+                "move_unconfirmed": "No hemos podido confirmar el cambio de tu cita; la que tenías sigue como estaba. Por favor, llámanos y lo vemos enseguida.",
+                "move_cancel_failed": "Tu nueva cita está reservada. No hemos podido cancelar la anterior; hemos avisado al negocio."
+              },
+              "description": "Las frases que dice el bot; cada una trae un texto de serie que se puede cambiar.",
+              "title": "Textos del bot"
+            }
+          },
+          "required": [
+            "business_name",
+            "contact_phone",
+            "calendar_id",
+            "services",
+            "opening_hours"
+          ],
+          "title": "SalonConfig",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "slug",
+        "name",
+        "status",
+        "timezone",
+        "pack"
+      ],
+      "title": "TenantDocument",
+      "type": "object"
+    },
+    "ui_schema": {
+      "groups": [
+        {
+          "key": "business",
+          "label": "Negocio",
+          "description": "Cómo se llama el negocio, en qué zona horaria trabaja y el teléfono que el bot da a sus clientes.",
+          "fields": [
+            "name",
+            "timezone",
+            "config.business_name",
+            "config.contact_phone",
+            "demo"
+          ],
+          "summary": [
+            "name",
+            "timezone"
+          ],
+          "docs": "/docs/procedimientos/alta-baja-negocio/#alta"
+        },
+        {
+          "key": "channel",
+          "label": "Canal",
+          "description": "Por dónde le escriben los clientes (WhatsApp o Telegram): los ids del proveedor, las credenciales, el enlace público y el QR.",
+          "fields": [
+            "channel"
+          ],
+          "summary": [
+            "channel.type",
+            "channel.display_phone",
+            "channel.bot_username"
+          ],
+          "docs": "/docs/procedimientos/alta-baja-negocio/#alta"
+        },
+        {
+          "key": "people",
+          "label": "Dueño y testers",
+          "description": "El dueño recibe avisos y resúmenes en su propio chat. Los testers son los únicos que pueden escribir al bot mientras el negocio está en alta.",
+          "fields": [
+            "owner",
+            "testers"
+          ],
+          "summary": [],
+          "docs": "/docs/arquitectura/bot-de-duenos/"
+        },
+        {
+          "key": "legal",
+          "label": "Privacidad",
+          "description": "El enlace a la política de privacidad que el bot muestra en su línea de privacidad. Es recomendable, pero no hace falta para activar.",
+          "fields": [
+            "privacy"
+          ],
+          "summary": [
+            "privacy.policy_url"
+          ],
+          "docs": "/docs/arquitectura/packs/#aviso-inicial"
+        },
+        {
+          "key": "services",
+          "label": "Servicios y horario",
+          "description": "Qué se puede reservar, cuándo abre el negocio y qué días cierra.",
+          "fields": [
+            "config.services",
+            "config.opening_hours",
+            "config.holidays",
+            "config.info_text"
+          ],
+          "summary": [
+            "config.services"
+          ],
+          "docs": "/docs/referencia/packs/salon/#servicios"
+        },
+        {
+          "key": "bookings",
+          "label": "Reservas y recordatorios",
+          "description": "Las reglas de las citas: cada cuánto empieza un hueco, con cuánta antelación se reserva, cuántas citas puede tener cada cliente y los recordatorios.",
+          "fields": [
+            "config.slot_step_min",
+            "config.min_notice_min",
+            "config.booking_window_days",
+            "config.max_active_bookings",
+            "config.reminders_enabled",
+            "config.reminder_window_hours",
+            "config.manual_confirmations_enabled",
+            "config.manual_confirmations_since"
+          ],
+          "summary": [
+            "config.booking_window_days",
+            "config.reminders_enabled"
+          ],
+          "docs": "/docs/referencia/packs/salon/#configuracion"
+        },
+        {
+          "key": "calendar",
+          "label": "Calendario de Google",
+          "description": "Las citas se guardan en el calendario del propio negocio, que debe compartirse con la cuenta de servicio de la plataforma.",
+          "fields": [
+            "config.calendar_id"
+          ],
+          "summary": [
+            "config.calendar_id"
+          ],
+          "docs": "/docs/referencia/packs/salon/#el-calendario"
+        },
+        {
+          "key": "special_event",
+          "label": "Evento especial",
+          "description": "Un periodo con condiciones propias (por ejemplo, una campaña o unas fiestas).",
+          "fields": [
+            "config.special_event"
+          ],
+          "summary": [],
+          "docs": "/docs/referencia/packs/salon/#evento-especial"
+        },
+        {
+          "key": "texts",
+          "label": "Textos del bot",
+          "description": "Las frases que el bot usa en cada situación. Solo hace falta tocarlas para personalizar el tono.",
+          "fields": [
+            "config.texts"
+          ],
+          "summary": [],
+          "docs": "/docs/referencia/packs/salon/#textos"
+        }
+      ],
+      "show_if": {
+        "config.reminder_window_hours": "config.reminders_enabled",
+        "config.manual_confirmations_since": "config.manual_confirmations_enabled"
+      },
+      "read_only": [
+        "id",
+        "slug",
+        "pack",
+        "status",
+        "channel.type",
+        "channel.public_id"
+      ],
+      "hidden": [
+        "id",
+        "slug",
+        "pack",
+        "status"
+      ],
+      "fields": {
+        "config.opening_hours": "OpeningHours",
+        "config.services": "Services"
+      },
+      "widgets": {
+        "config.info_text": "textarea",
+        "config.texts.welcome": "textarea",
+        "config.texts.name_prompt": "textarea",
+        "config.texts.name_text_only": "textarea",
+        "config.texts.no_slots": "textarea",
+        "config.texts.no_days": "textarea",
+        "config.texts.unsupported": "textarea",
+        "config.texts.list_hint": "textarea",
+        "config.texts.button_hint": "textarea",
+        "config.texts.past_booking": "textarea",
+        "config.texts.cancel_kept": "textarea",
+        "config.texts.slot_taken": "textarea",
+        "config.texts.no_bookings": "textarea",
+        "config.texts.cancelled": "textarea",
+        "config.texts.missing": "textarea",
+        "config.texts.confirmed": "textarea",
+        "config.texts.moved": "textarea",
+        "config.texts.move_same_slot": "textarea",
+        "config.texts.booking_confirming": "textarea",
+        "config.texts.move_confirming": "textarea",
+        "config.texts.booking_pending": "textarea",
+        "config.texts.booking_unconfirmed": "textarea",
+        "config.texts.move_unconfirmed": "textarea",
+        "config.texts.move_cancel_failed": "textarea",
+        "timezone": "timezone"
+      }
+    },
+    "pack_template": {
+      "business_name": null,
+      "contact_phone": null,
+      "calendar_id": null,
+      "services": {
+        "corte": {
+          "name": "Corte de pelo",
+          "price_eur": 15,
+          "duration_min": 30,
+          "client_presence_min": 30
+        },
+        "corte_barba": {
+          "name": "Corte y barba",
+          "price_eur": 20,
+          "duration_min": 45,
+          "client_presence_min": 45
+        },
+        "tinte": {
+          "name": "Tinte",
+          "price_eur": 35,
+          "duration_min": 60,
+          "client_presence_min": 90
+        },
+        "peinado": {
+          "name": "Lavado y peinado",
+          "price_eur": 18,
+          "duration_min": 30,
+          "client_presence_min": 30
+        }
+      },
+      "opening_hours": {
+        "lunes": [
+          "09:30-14:00",
+          "17:00-20:30"
+        ],
+        "martes": [
+          "09:30-14:00",
+          "17:00-20:30"
+        ],
+        "miercoles": [
+          "09:30-14:00",
+          "17:00-20:30"
+        ],
+        "jueves": [
+          "09:30-14:00",
+          "17:00-20:30"
+        ],
+        "viernes": [
+          "09:30-14:00",
+          "17:00-20:30"
+        ],
+        "sabado": [
+          "09:30-14:00"
+        ]
+      },
+      "slot_step_min": 30,
+      "min_notice_min": 30,
+      "booking_window_days": 14,
+      "max_active_bookings": 3,
+      "reminders_enabled": false,
+      "reminder_window_hours": [
+        23,
+        25
+      ],
+      "manual_confirmations_enabled": false,
+      "manual_confirmations_since": null,
+      "holidays": {
+        "country": "ES",
+        "subdivision": null,
+        "closed_dates": [],
+        "open_dates": []
+      },
+      "special_event": {
+        "active": false,
+        "name": "",
+        "days": {}
+      },
+      "info_text": null,
+      "texts": {
+        "welcome": "💈 ¡Bienvenido! ¿En qué podemos ayudarte hoy?",
+        "name_prompt": "¿A nombre de quién reservamos? Escribe tu nombre.",
+        "name_text_only": "Por favor, escribe tu nombre en un mensaje de texto 🙂",
+        "no_slots": "No hay horarios disponibles para ese día. Prueba con otro día.",
+        "no_days": "Ahora mismo no hay ningún día con horarios disponibles. Inténtalo más adelante o llámanos.",
+        "unsupported": "No puedo leer audios, imágenes ni stickers 🙂 Usa las opciones o escribe *menú*.",
+        "list_hint": "Elige una opción de la lista o escribe *menú*.",
+        "past_booking": "Esa cita ya ha pasado, así que no se puede cambiar ni cancelar.",
+        "cancel_kept": "Perfecto, tu cita sigue en pie ✅",
+        "slot_taken": "Ese horario ya no está disponible",
+        "no_bookings": "No tienes ninguna cita próxima.",
+        "cancelled": "Tu cita ha sido cancelada ✅",
+        "missing": "No se encontró esa cita.",
+        "confirmed": "¡Tu cita está confirmada! ✅",
+        "moved": "Tu cita ha sido movida ✅",
+        "booking_confirming": "⏳ Estoy confirmando tu cita. Está tardando un poco más de lo normal: te escribo en unos minutos. No hace falta que la pidas otra vez.",
+        "move_confirming": "⏳ Estoy confirmando el cambio de tu cita. Está tardando un poco más de lo normal: te escribo en unos minutos. No hace falta que lo pidas otra vez.",
+        "booking_pending": "Sigo confirmando tu cita, te aviso enseguida. No hace falta que hagas nada.",
+        "booking_unconfirmed": "No hemos podido confirmar tu cita. Por favor, llámanos y lo vemos enseguida.",
+        "move_unconfirmed": "No hemos podido confirmar el cambio de tu cita; la que tenías sigue como estaba. Por favor, llámanos y lo vemos enseguida.",
+        "move_cancel_failed": "Tu nueva cita está reservada. No hemos podido cancelar la anterior; hemos avisado al negocio."
+      }
+    },
+    "template_blank_fields": [
+      "calendar_id",
+      "contact_phone",
+      "business_name",
+      "info_text"
+    ]
+  }
+}

@@ -55,6 +55,12 @@ Las rutas de `routes/` son finas: solo declaran la ruta y apuntan al componente 
 - **Enlaces:** a una pantalla del panel siempre con `<Link>` de TanStack Router (`to="/clientes/$slug"` con `params`), nunca `<a href>`: un `<a>` interno sale de la SPA y recarga la página entera (vuelve a cargar el JavaScript y la sesión y pierde la caché de react-query y la precarga al pasar el ratón). Si la ruta llega del backend como texto, `AppLink` (`src/components/app-link.tsx`) navega con el router dentro del panel y deja un `<a>` normal para lo demás. Solo son `<a>` la documentación (`/docs/`, en pestaña nueva) y las páginas externas. En los tests, `renderWithRouter` (`src/lib/test-router.tsx`) monta el componente dentro de un router.
 - **Estilo:** Biome formatea y lintea (`pnpm -C apps/panel check`); `make fix` lo aplica.
 
+## Formularios y CSP
+
+La CSP del panel (`apps/panel/Caddyfile`) no permite `eval` ni `new Function`, así que **el código del panel no puede generar código**, ni el nuestro ni el de una librería. Vite en desarrollo no aplica la CSP: un fallo así solo se ve en el panel desplegado y en los tests (ver «Tests del panel»).
+
+Los formularios rjsf validan con `lib/form-validator.ts`, que interpreta el esquema con `@cfworker/json-schema` (Ajv lo compila, y el navegador lo bloquea). Sus mensajes en español están en `lib/form-validator-mensajes.ts`. `@rjsf/validator-ajv8` sigue en `package.json` solo porque `@rjsf/core` lo importa por dentro: no se usa en el panel ni llega a la versión construida. Un formulario que se envíe lleva `noValidate`, o el navegador lo detiene con su aviso genérico antes de validar. La CSP tampoco admite fuentes incrustadas como `data:`: `vite.config.ts` evita que la compilación las incruste.
+
 ## Refresco de datos
 
 - **Toda mutación de un cliente pasa `tenant: slug`** a `useApiMutation`: invalida con `invalidateTenantEverything` (`src/lib/queries.ts`) todas las claves del cliente (las de `qk` con el slug en la segunda posición, incluidas `activity` y `audit`) y las vistas globales (`tenants`, `overview`, `incidents`, `system`). Una clave nueva con slug se añade a `TENANT_SCOPED` y al test de `queries.test.tsx`. Se puede añadir `invalidate` para claves ajenas al cliente.
@@ -114,6 +120,8 @@ Si el endpoint escribe en tablas de datos de cliente o nuevas, mira antes [Migra
 
 Vitest con jsdom (`vitest.setup.ts`), Testing Library y `user-event`. Se ejecutan con `pnpm -C apps/panel test` o con `make panel-check`.
 
+- El entorno es jsdom **sin generación de código** (`apps/panel/vitest.environment.ts`), como el panel desplegado: `eval` y `new Function` lanzan. El flag de Node `--disallow-code-generation-from-strings` no sirve, porque no llega a los contextos de `node:vm` en los que corren los tests.
+- `lib/esquemas-packs.fixture.json` es una copia de los esquemas reales de cada pack; `tests/repo/test_fixture_esquemas_panel.py` (backend) falla si se queda atrás y dice cómo regenerarlo. `lib/defectos-packs.fixture.json` guarda los valores por defecto que daba Ajv: si un cambio de esquema los altera, se revisa y se actualiza a mano.
 - `pool: "vmThreads"`: un jsdom por worker, no por fichero. Los tests que renderizan una ruta con carga diferida precargan la página en un `beforeAll`.
 - Los tests de pantalla montan el árbol real (`routeTree` con un `createMemoryHistory`) y sustituyen `fetch` con `vi.stubGlobal`, devolviendo respuestas JSON según el método y la ruta. Ejemplo: `features/demo-invites/demo-invites-page.test.tsx`. Restaura el global en `afterEach(() => vi.unstubAllGlobals())`.
 - Cuando un test cambia lo que muestra una pantalla, comprueba el efecto visible y la petición enviada, no los detalles de implementación.
