@@ -59,7 +59,7 @@ Las rutas de `routes/` son finas: solo declaran la ruta y apuntan al componente 
 
 La CSP del panel (`apps/panel/Caddyfile`) no permite `eval` ni `new Function`, así que **el código del panel no puede generar código**, ni el nuestro ni el de una librería. Vite en desarrollo no aplica la CSP: un fallo así solo se ve en el panel desplegado y en los tests (ver «Tests del panel»).
 
-Los formularios rjsf validan con `lib/form-validator.ts`, que interpreta el esquema con `@cfworker/json-schema` (Ajv lo compila, y el navegador lo bloquea). Sus mensajes en español están en `lib/form-validator-mensajes.ts`. `@rjsf/validator-ajv8` sigue en `package.json` solo porque `@rjsf/core` lo importa por dentro: no se usa en el panel ni llega a la versión construida. Un formulario que se envíe lleva `noValidate`, o el navegador lo detiene con su aviso genérico antes de validar.
+Los formularios rjsf validan con `lib/form-validator.ts`, que interpreta el esquema con `@cfworker/json-schema` (Ajv lo compila, y el navegador lo bloquea). Sus mensajes en español están en `lib/form-validator-mensajes.ts`. `@rjsf/validator-ajv8` sigue en `package.json` solo porque `@rjsf/core` lo importa por dentro: no se usa en el panel ni llega a la versión construida. Un formulario que se envíe lleva `noValidate`, o el navegador lo detiene con su aviso genérico antes de validar. La CSP tampoco admite fuentes incrustadas como `data:`: `vite.config.ts` evita que la compilación las incruste.
 
 ## Refresco de datos
 

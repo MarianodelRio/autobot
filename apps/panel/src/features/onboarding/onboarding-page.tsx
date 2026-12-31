@@ -569,6 +569,7 @@ export function OnboardingPage({
                 validator={validator}
                 formData={blankValues}
                 extraErrors={validationErrors}
+                showErrorList={false}
                 onChange={({ formData }) => {
                   if (formData && typeof formData === "object")
                     setBlankValues(formData as Record<string, unknown>);

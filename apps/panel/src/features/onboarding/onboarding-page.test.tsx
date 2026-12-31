@@ -351,6 +351,8 @@ test("un campo vacío o fuera de límite se avisa junto a él y no se envía nad
       "«Teléfono de contacto» debe tener al menos 9 caracteres.",
     ),
   ).toBeInTheDocument();
+  // Sin el resumen de rjsf, que sale en inglés y con el nombre interno.
+  expect(screen.queryByText(/business_name/)).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
 

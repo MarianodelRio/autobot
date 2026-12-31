@@ -20,6 +20,10 @@ export default defineConfig({
       "@": path.resolve(path.dirname(fileURLToPath(import.meta.url)), "src"),
     },
   },
+  build: {
+    // Una fuente incrustada como `data:` la bloquea la CSP del panel.
+    assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),
+  },
   server: {
     proxy: {
       "/api": { target: "http://127.0.0.1:8000", changeOrigin: false },
