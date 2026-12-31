@@ -1,0 +1,36 @@
+change: CHG-15
+design_digest: sha256:a66b6989dfd4634bcc5a6d1e4d28618901661980684d920c3f0c7415dbc47404
+tasks:
+- id: CHG-15.1
+  title: El alta de clientes funciona en el panel desplegado
+  depends_on: []
+  complexity: normal
+  review: true
+  scope:
+  - apps/panel/**
+  - apps/backend/tests/**
+  - docs/desarrollo/panel.md
+  brief: 'Cambiar el validador de formularios por uno que no genere código y ejecutar
+    Vitest con la generación bloqueada.
+
+    Leer primero: apps/panel/src/lib/form-validator.ts, las notas de implementación
+    de este diseño y onboarding-page.tsx.
+
+    Empezar por el bloqueo en vite.config.ts y ver fallar los tests del alta.
+
+    No tocar la CSP ni la validación del servidor; pasar a la librería copias del
+    esquema y de los datos (sin undefined).
+
+    Crear: fixture en apps/panel/src/lib/, apps/backend/tests/repo/test_fixture_esquemas_panel.py,
+
+    form-validator.test.ts y sin-generar-codigo.test.ts en apps/panel/src/lib/.
+
+    '
+  acceptance:
+    AC-01: pnpm -C apps/panel exec vitest run src/features/onboarding
+    AC-02: pnpm -C apps/panel exec vitest run src/lib/form-validator.test.ts src/features/onboarding
+    AC-03: pnpm -C apps/panel exec vitest run src/lib/form-validator.test.ts
+    AC-04: uv run --directory apps/backend pytest tests/repo/test_fixture_esquemas_panel.py
+    AC-05: pnpm -C apps/panel exec vitest run src/features/tenants/config
+    AC-06: pnpm -C apps/panel exec vitest run src/lib/sin-generar-codigo.test.ts
+    AC-07: manual
