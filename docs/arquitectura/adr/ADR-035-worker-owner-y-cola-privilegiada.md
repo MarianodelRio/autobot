@@ -44,7 +44,8 @@ del mismo negocio podría perder una de las dos.
   porque `fp_app` necesita insertar peticiones. Se revocan `UPDATE` y `DELETE` a `fp_app` para
   que la tabla sea de solo inserción desde procesos no privilegiados; solo `worker-owner`
   (como `fp_owner`) lee la fila, valida que `bounded_change` pertenece al mismo negocio en las
-  reversiones, invoca `owner.actions.apply` o `revert` y marca la petición como `done` o
+  reversiones, recalcula desde el catálogo del pack lo que se escribe al aplicar (no se fía del
+  dataset, la ruta ni el contenido de la fila), invoca `owner.actions.apply` o `revert` y marca la petición como `done` o
   `failed` en la misma transacción `"owner"`.
 - **Serialización por negocio.** `worker-owner` corre con `--concurrency 1` (y sondeo cada
   `0.5 s`), y cada trabajo lleva además el candado por negocio `ownerchange:<tenant_id>`. Así,

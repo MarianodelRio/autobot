@@ -132,7 +132,12 @@ de la petición** (regla de trabajos solo con ids) con un candado por negocio
 
 `worker-owner` es un quinto worker aislado que consume solo esa cola, con la conexión `"owner"`
 (`fp_owner`) pero **sin red `egress` ni `edge`**: no llama a Meta, Google ni Telegram, y no es
-alcanzable desde Internet. Lee la petición por su id, llama a `owner.actions.apply` o `revert`
+alcanzable desde Internet. Lee la petición por su id y, para aplicar, **recalcula qué escribir**:
+vuelve a llamar a la acción del catálogo del pack del negocio con lo que el dueño contestó
+(objetivo, fecha y motivo) e ignora el dataset, la ruta, el contenido y el `special_id` que traiga
+la fila, porque `fp_app` puede insertarla y aquí se escribe sin RLS. Si el negocio ya no tiene ese
+pack o esa acción, o la acción la rechaza, la petición falla y el dueño recibe un aviso. Después
+llama a `owner.actions.apply` o `revert`
 (lectura-modificación-escritura del dataset vigente vía `import_dataset`, con concurrencia 1 y el
 mismo candado por negocio, para que dos peticiones del mismo negocio nunca se pisen) y marca la
 petición como `done` o `failed`. El cambio aplicado queda registrado en `owner_bounded_change`
